@@ -2,7 +2,7 @@
 
 **Data:** 2026-12-02  
 **Destinatario:** prossimo agente di sviluppo/revisione  
-**Stato:** specifica funzionale approvata, revisione tecnica integrata, mockup disponibile; nessun firmware implementato, nessuna PoC fisica eseguita.
+**Stato:** specifica funzionale approvata, revisione tecnica integrata, mockup disponibile e piano di implementazione redatto; nessun firmware implementato, nessuna PoC fisica eseguita.
 
 ## 1. Repository e documenti autorevoli
 
@@ -12,6 +12,7 @@
 - Branch `main`: inizializzazione della repository; SPEC e mockup non ancora integrati in main.
 - [SPEC 01 — Smart USB Manager](specs/01-smart-usb-manager.md), versione 1.1-design: fonte autorevole dei requisiti approvati e della revisione embedded.
 - [Mockup HTML interattivo](mockups/smart-usb-manager.html): riferimento grafico approvato; scaricare e aprire localmente nel browser. Password demo delle impostazioni: `demo`. Dati sintetici, nessuna connessione reale. Il file è stato verificato in lettura dopo il salvataggio, ma non collaudato graficamente in un browser reale.
+- [Piano di implementazione SPEC 01](plans/2026-12-02-smart-usb-manager-implementation.md), versione 1.0-plan: PRE-HARDWARE, cinque gate fisici, POST-GATE e collaudo; commit di creazione 96d3ca6fc84d391515e18aee72cfeae10670c912. Da eseguire, non ancora implementato.
 - SPEC 02 — Report Manager: ancora da definire; non inventare formato analitico o schema CSV reale.
 
 Leggere la SPEC 01 integrale prima di formulare il piano. In caso di discrepanza tra mockup e SPEC 01 v1.1, prevale la specifica. Questo handoff non sostituisce la specifica e non autorizza modifiche funzionali aggiuntive.
@@ -97,9 +98,9 @@ Operazioni lunghe serializzate con un worker, buffer limitati/riutilizzabili, st
 
 Integrità dei dati, protezione delle credenziali, recovery minimo e serializzazione non sono overengineering: sono requisiti essenziali. Non eliminarli per risparmiare codice.
 
-## 6. Prossimo lavoro: piano di implementazione
+## 6. Prossimo lavoro: esecuzione del piano di implementazione
 
-Preparare un piano di implementazione incrementale in `docs/plans/`, coerente con SPEC 01 v1.1. Non iniziare implementazione completa prima della validazione dei gate. Non aprire un nuovo filone di redesign UI: l'utente ha scelto di lasciare il mockup com'è e affinarlo successivamente.
+Il [piano di implementazione incrementale](plans/2026-12-02-smart-usb-manager-implementation.md) è stato redatto. Rileggerlo contro SPEC 01 v1.1 e iniziare i task A1–A5 (PRE-HARDWARE) dopo eventuale revisione/approvazione del piano; non dichiarare completate build o prove non eseguite. Non iniziare implementazione completa prima della validazione dei gate. Non aprire un nuovo filone di redesign UI: l'utente ha scelto di lasciare il mockup com'è e affinarlo successivamente.
 
 ### Attività PRE-HARDWARE e HARDWARE REQUIRED
 
@@ -159,7 +160,7 @@ Il mockup HTML è un artefatto di design autonomo e contiene simulazioni, non AP
 - [x] Requisiti funzionali SPEC 01 approvati.
 - [x] Mockup HTML approvato come riferimento.
 - [x] Revisione tecnica e anti-overengineering integrata nella SPEC 01 v1.1.
-- [ ] Piano di implementazione.
+- [x] Piano di implementazione redatto, da eseguire.
 - [ ] PoC e validazione del dispositivo reale.
 - [ ] Firmware.
 - [ ] Test di sicurezza, recovery e collaudo reale.
@@ -167,4 +168,4 @@ Il mockup HTML è un artefatto di design autonomo e contiene simulazioni, non AP
 
 Lavorare nel branch corrente per la documentazione salvo nuova istruzione dell'utente. Non effettuare merge in main, cambiare visibilità del repository o aggiungere licenza senza richiesta esplicita. Prima di ogni modifica leggere i file effettivamente presenti, poi verificare il commit e riportare link e limiti del lavoro svolto.
 
-**Prima attività consigliata al prossimo agente:** leggere SPEC 01 v1.1, produrre il piano dettagliato dei cinque gate in `docs/plans/`, con priorità alla fattibilità USB sul T-Dongle-S3 standard, senza anticipare lo sviluppo completo.
+**Prima attività consigliata al prossimo agente:** leggere SPEC 01 v1.1 e il piano redatto, quindi iniziare A1–A5 quando autorizzato: toolchain, build riproducibile, CI, test software e firmware PoC minimo. Fermarsi alle verifiche fisiche non eseguibili prima della consegna. Conservare il mockup invariato e non anticipare lo sviluppo completo.
