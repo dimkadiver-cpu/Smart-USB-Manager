@@ -101,6 +101,20 @@ Integrità dei dati, protezione delle credenziali, recovery minimo e serializzaz
 
 Preparare un piano di implementazione incrementale in `docs/plans/`, coerente con SPEC 01 v1.1. Non iniziare implementazione completa prima della validazione dei gate. Non aprire un nuovo filone di redesign UI: l'utente ha scelto di lasciare il mockup com'è e affinarlo successivamente.
 
+### Attività PRE-HARDWARE e HARDWARE REQUIRED
+
+Decisione successiva approvata dall'utente: predisporre il software nella repository mentre si attende la consegna del T-Dongle-S3 standard. Il piano deve distinguere esplicitamente le attività eseguibili prima della consegna da quelle che richiedono hardware o rete aziendale reali.
+
+| Fase | Attività |
+|---|---|
+| PRE-HARDWARE | Predisporre struttura firmware, toolchain ESP-IDF e dipendenze versionate, build riproducibile, compilazione automatica GitHub Actions e firmware minimo delle PoC. Preparare integrazioni iniziali MSC, Wi-Fi/HTTP, NVS, SD, display e SMB sulla base delle API e del pinout documentati, marcando le assunzioni da verificare. Testare la logica pura con fixture sintetiche e test software mirati, senza introdurre un simulatore generalista. |
+| HARDWARE REQUIRED | Caricare il firmware, verificare la revisione della scheda e misurare risorse/alimentazione; eseguire i cinque gate sul dispositivo, sul TL2310 e sulla rete SMB autorizzata. |
+| POST-GATE | Dopo superamento dei gate, completare configurazione, archivio e mensili, backup schedulato, interfaccia e collaudo; riutilizzare il codice preparato quando compatibile con le evidenze reali. |
+
+Prima della consegna si possono predisporre anche contratti minimi degli endpoint, test della macchina operativa, logica di archiviazione/recupero e adattamento preliminare delle risorse web, ma senza implementare integralmente il prodotto o cristallizzare le parti dipendenti dal comportamento USB, dal formato CSV reale e dalle risorse SMB. Privilegiare codice delle PoC compilabile e direttamente flashabile, senza credenziali reali o configurazioni aziendali nel repository.
+
+Una build riuscita o un test software riuscito non equivale a un gate hardware superato. Registrare separatamente lo stato di compilazione/test software e la validazione fisica. Non dichiarare compatibilità TL2310, sicurezza dell'handoff, stabilità elettrica o funzionamento SMB prima delle prove corrispondenti.
+
 ### Sequenza dei gate
 
 | Gate | Prova minima | Condizione per proseguire |
