@@ -1,7 +1,7 @@
 # SPEC 01 — Smart USB Manager
 
 - Data: 2026-12-04
-- Versione: 1.2-design — revisione del flusso operativo
+- Versione: 1.3-design — criterio mensile confermato
 - Stato: decisioni funzionali concordate; dettagli aperti esplicitati; nessuna validazione hardware
 - Target: LILYGO T-Dongle-S3 standard (non Plus), Hach TL2310
 - Interfaccia: italiano; [mockup concordato](../mockups/smart-usb-manager.html), invariato
@@ -93,7 +93,7 @@ Per un singolo strumento la gerarchia anno/mese è sufficiente; ID strumento con
 - Non deduplicare per ID, valore o timestamp; non ordinare o ricalcolare i risultati sul dongle. L'idempotenza riguarda esclusivamente la ripetizione tecnica della stessa chiusura.
 - Un cumulativo elaborato non è ricostruibile automaticamente dai grezzi: la selezione e le trasformazioni non sono memorizzate nei CSV Hach. Proteggerlo come dato originale ai fini del backup.
 
-**Attribuzione del mese (proposta aperta):** per ridurre complessità e permettere la pulizia delle cartelle concluse, raggruppare originali e risultati per mese di chiusura/elaborazione, conservando la data effettiva di misura nel dato elaborato. L'utente deve confermare questo criterio nella SPEC 02 prima dell'integrazione reale. Se richiede il mese della misura, definire esplicitamente come aggiungere risultati tardivi a un mese già trasferito/pulito senza sovrascrivere la copia remota. Non applicare silenziosamente un criterio non confermato. Nessun ripristino automatico da SMB previsto. In assenza di ora attendibile non inventare un mese: conservare i CSV correnti e consentire il ritorno senza archiviare; eventuale data manuale o archivio SenzaData da concordare prima dell'uso operativo. Il clock non blocca l'acquisizione.
+**Attribuzione del mese (decisione confermata):** originali e cumulativo elaborato sono archiviati nello stesso anno/mese, determinato dalla data locale di avvio della chiusura accettata dal firmware. La destinazione viene fissata nel lavoro persistente e non cambia durante retry o recupero, anche a cavallo della mezzanotte. Tutti i CSV grezzi restano interi e byte-identici; tutti i risultati elaborati della chiusura confluiscono nel cumulativo di quel mese. La data effettiva della misura resta nel dato elaborato, ma non determina la destinazione. Esempio: misure del 30 novembre e del 1 dicembre archiviate il 1 dicembre finiscono tutte in Backup/2026/12, originali e risultati. Non occorre analizzare le date Hach nel firmware, dividere i file o riaprire i mesi precedenti nel flusso ordinario. In assenza di ora attendibile non inventare un mese: conservare i CSV correnti e consentire il ritorno senza archiviare; eventuale data manuale o archivio SenzaData da concordare prima dell'uso operativo. Il clock non blocca l'acquisizione.
 
 ### 5.2 Chiusura e recupero minimo
 
@@ -120,7 +120,7 @@ Copia della cartella mensile completa (originali e cumulativo), mantenendo la st
 - Mantieni archivi (default).
 - Elimina gli archivi dei mesi conclusi dopo backup completo verificato.
 
-Eliminazione ammessa solo dopo verifica della copia di tutti i file della versione effettiva e pubblicazione remota riuscita; persistere l'evidenza minima prima di iniziare. Non eliminare logger, mese corrente, lavori pendenti, archivi parziali o file non verificati. Se interruzione durante pulizia, riconciliare i file rimasti e verificare la destinazione prima di continuare. Se destinazione non raggiungibile o contenuto in conflitto, fermarsi. Non cancellare mai file remoti in automatico. Se un mese già rimosso deve essere riaperto, bloccare qualsiasi sovrascrittura automatica e segnalare necessità di riconciliazione manuale fino alla definizione del criterio temporale. Recupero storico dal PC accedendo alla cartella aziendale; niente restore automatico. Attivare la pulizia solo dopo collaudo dedicato del backup e del recupero.
+Eliminazione ammessa solo dopo verifica della copia di tutti i file della versione effettiva e pubblicazione remota riuscita; persistere l'evidenza minima prima di iniziare. Non eliminare logger, mese corrente, lavori pendenti, archivi parziali o file non verificati. Se interruzione durante pulizia, riconciliare i file rimasti e verificare la destinazione prima di continuare. Se destinazione non raggiungibile o contenuto in conflitto, fermarsi. Non cancellare mai file remoti in automatico. La data di archiviazione evita la riapertura di mesi precedenti per misure tardive. Se un'anomalia dell'orologio o un intervento manuale punta a un mese già trasferito e rimosso, bloccare la sovrascrittura automatica e segnalare il conflitto. Recupero storico dal PC accedendo alla cartella aziendale; niente restore automatico. Attivare la pulizia solo dopo collaudo dedicato del backup e del recupero.
 
 Mostrare ultimo backup verificato, mese/i pendenti, errore, spazio residuo e avviso spazio insufficiente. Se SD piena, non promettere nuovi salvataggi, non eliminare dati arbitrariamente.
 
@@ -155,7 +155,7 @@ La sigla della misura rimane immutabile nei grezzi; mappa amministrativa sigla/n
 
 Stampa A4 e PDF tramite browser/sistema operativo (window.print e CSS di stampa); nessun driver stampante, PowerShell o accesso Windows nel dongle. Stampante fisica configurata sul PC; eventuale stampa IP diretta solo dopo verifica della necessità e compatibilità, non bloccante. Copia negli appunti da validare nel contesto browser/HTTPS; alternativa manuale se limitata. Nessun parsing Hach definitivo nella SPEC 01.
 
-Contratto tra specifiche da fissare prima dell'integrazione: revisione input, payload risultati confermati, schema CSV versionato, intestazione e delimitatori/codifica, mese di destinazione, zero risultati esplicito, limiti dimensione, risposta di commit. Non costruire API di elaborazione generica.
+Contratto tra specifiche da fissare prima dell'integrazione: revisione input, payload risultati confermati, schema CSV versionato, intestazione e delimitatori/codifica, data effettiva della misura conservata (mese di destinazione assegnato dal firmware), zero risultati esplicito, limiti dimensione, risposta di commit. Non costruire API di elaborazione generica.
 
 ## 9. Implementazione embedded
 
@@ -183,6 +183,6 @@ Prima PoC minima, poi estendere lo stesso firmware. Gate pertinenti bloccano le 
 | 4 — SMB | Autenticazione reale, scrittura/lettura verificata, timeout, copia e recupero |
 | 5 — Integrazione | USB, Wi-Fi, HTTP, display, SMB e sicurezza nello stesso firmware; stabilità, risorse, interruzioni |
 
-Minimo proposto 20 cicli con misure indipendentemente registrate: 0 mancanti, 0 duplicati introdotti dal sistema, 0 originali alterati, 0 corruzioni e 0 riavvii Hach necessari nell'handoff supportato. Non è una garanzia assoluta di assenza guasti. Testare dimenticanza, più CSV, più PC, revisione obsoleta, retry chiusura, zero risultati espliciti, reset a ogni fase critica, SD piena, clock e rete assenti, backup arretrati, conflitti, pulizia interrotta e recupero da rete. Nessuna cancellazione non verificata. Testare stampa reale con browser aziendale, e il contratto SPEC 02 prima di dichiarare il flusso completo.
+Minimo proposto 20 cicli con misure indipendentemente registrate: 0 mancanti, 0 duplicati introdotti dal sistema, 0 originali alterati, 0 corruzioni e 0 riavvii Hach necessari nell'handoff supportato. Non è una garanzia assoluta di assenza guasti. Testare dimenticanza, più CSV, più PC, revisione obsoleta, retry chiusura, zero risultati espliciti, reset a ogni fase critica, chiusura a cavallo di mese e retry con destinazione invariata, SD piena, clock e rete assenti, backup arretrati, conflitti, pulizia interrotta e recupero da rete. Nessuna cancellazione non verificata. Testare stampa reale con browser aziendale, e il contratto SPEC 02 prima di dichiarare il flusso completo.
 
-Decisioni aperte: criterio mese dei risultati e trattamento tardivi; formato reale Hach e schema di output; comportamento senza USB e ricreazione; RAM/alimentazione; SMB e policy IT; data non attendibile; stampante fisica e dettagli report. Non inventare evidenze. I default proposti sono regolabili e non risultano misurati. Nessun dato di laboratorio reale, credenziale o log sensibile in GitHub; non cambiare visibilità o licenza del repository.
+Decisioni aperte: formato reale Hach e schema di output; comportamento senza USB e ricreazione; RAM/alimentazione; SMB e policy IT; data non attendibile; stampante fisica e dettagli report. Non inventare evidenze. I default proposti sono regolabili e non risultano misurati. Nessun dato di laboratorio reale, credenziale o log sensibile in GitHub; non cambiare visibilità o licenza del repository.

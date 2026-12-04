@@ -1,9 +1,9 @@
 # Piano di implementazione — Smart USB Manager
 
 - Data aggiornamento: 2026-12-04
-- Versione: 1.1-plan
-- Baseline documentale precedente: e2e3d425b01e1a30eb093380f76081ed810f1ea5
-- Requisiti: [SPEC 01 v1.2](../specs/01-smart-usb-manager.md)
+- Versione: 1.2-plan
+- Baseline documentale precedente: 573c8265f05ee291cab0d650832d92faaec93cb3
+- Requisiti: [SPEC 01 v1.3](../specs/01-smart-usb-manager.md)
 - [Handoff](../HANDOFF.md) · [Mockup invariato](../mockups/smart-usb-manager.html)
 - Stato: da eseguire; nessun firmware, build o gate dichiarato completato
 
@@ -76,12 +76,12 @@ Gate 1–3 precedono l'implementazione produttiva locale. I lavori indipendenti 
 
 ### C2 — Chiusura locale (gate 3)
 - [ ] Struttura Backup/anno/mese/Originali, nessuna entità sessione, collisioni case-insensitive gestite senza sovrascrittura. Tutti i CSV ammessi archiviati, non solo quelli selezionati.
-- [ ] Definire contratto minimo con SPEC 02: revisione input, schema/versione/intestazione CSV elaborato, payload confermato, zero risultati esplicito, mese e dimensione massima. Per test usare fixture sintetiche; prima uso reale confermare criterio mese e gestione clock assente. Proposta aperta: mese di chiusura con data misura preservata. Se richiesto mese misura, definire gestione mesi già rimossi prima dell'integrazione.
+- [ ] Definire contratto minimo con SPEC 02: revisione input, schema/versione/intestazione CSV elaborato, payload confermato, zero risultati esplicito, data effettiva della misura e dimensione massima. Il firmware assegna a tutti gli originali interi e al cumulativo il mese locale della chiusura accettata, fissato nel lavoro persistente anche per retry/recupero. Nessuna suddivisione per data misura. Fixture sintetiche per test; definire gestione clock assente prima dell'uso reale.
 - [ ] Un solo lavoro persistente, payload elaborato e destinazioni stabili prima di modifiche. Verificare disponibilità spazio, nomi, hash e condizioni attuali.
 - [ ] Spostare direttamente nella destinazione definitiva, con rename soltanto se collaudato per recupero, altrimenti copia/flush/lettura verificata e rimozione sorgente. Originali byte-identici.
 - [ ] Accorpare righe elaborate al cumulativo; intestazione unica. Iniziare con temporaneo streaming del vecchio cumulativo più nuove righe e pubblicazione recuperabile; non rileggere i grezzi per ricostruire risultati. Nessun append cieco dopo reset.
 - [ ] Confermare chiusura solo a originali e risultati persistiti, logger priva dei CSV archiviati; restituzione USB. Backup non blocca il commit locale.
-- [ ] Recovery minimo: riconciliare stesso lavoro/payload e riscontri, nessuna doppia aggiunta. Test power cut prima/dopo trasferimento originale, rimozione sorgente, pubblicazione cumulativo e conferma; retry HTTP, due PC, pagina obsoleta, zero risultati, assenza payload, conflitto, SD piena e ora non attendibile.
+- [ ] Recovery minimo: riconciliare stesso lavoro/payload e riscontri, nessuna doppia aggiunta. Test power cut prima/dopo trasferimento originale, rimozione sorgente, pubblicazione cumulativo e conferma; retry HTTP, due PC, pagina obsoleta, zero risultati, assenza payload, conflitto, SD piena e ora non attendibile. Testare misure del mese precedente archiviate nel corrente, file a cavallo di mese conservato intero e retry dopo cambio mese con destinazione invariata.
 - Uscita: percorso verificato con risultati sintetici, non prodotto analitico completo. SPEC 02 necessaria per uso reale.
 
 ### C3 — Backup mensile e pulizia (gate 4)
@@ -92,7 +92,7 @@ Gate 4 può essere eseguito parallelamente a C1/C2 quando rete disponibile:
 Implementazione:
 - [ ] Giorno 1–28 configurabile, default proposto 5, backup dei mesi conclusi dovuti (anche arretrati); manuale per mesi conclusi. Controllo all'apertura e durante consultazione/archiviazione, mai commutazione USB autonoma. Nessuno scheduler giornaliero o settimanale.
 - [ ] Copiare cartella completa originali + cumulativo; unico trasferimento seriale con riscontro minimo per file/mese e destinazione, non sync engine. Riconciliare temporanei, non sovrascrivere conflitti. Nuova destinazione invalida le precedenti conferme. Timeout/stop sicuro, stato pendente e retry alla prossima occasione.
-- [ ] Solo dopo gate 4 e test recovery: aggiungere opzione pulizia disattivata di default. Verifica integrale della versione corrente, registrare conferma prima di cancellare. Mai logger, mese corrente, lavori incompleti o cancellazioni remote. Ripresa prudente dopo reset; se remoto non verificabile, stop. Segnalare mese già rimosso da riaprire, non sovrascriverlo automaticamente.
+- [ ] Solo dopo gate 4 e test recovery: aggiungere opzione pulizia disattivata di default. Verifica integrale della versione corrente, registrare conferma prima di cancellare. Mai logger, mese corrente, lavori incompleti o cancellazioni remote. Ripresa prudente dopo reset; se remoto non verificabile, stop. Non riaprire mesi per misure tardive; bloccare e segnalare eventuali conflitti anomali con mesi già rimossi, senza sovrascriverli.
 - [ ] Test giorno di scadenza, arretrati, mese corrente escluso, server offline, copia incompleta, conflitto, cambio destinazione, interruzione cleanup, ripristino manuale da SMB. Backup verificato non equivale a garanzia di futura disponibilità del server.
 
 ### C4 — Interfaccia, configurazione e sicurezza
@@ -104,7 +104,7 @@ Implementazione:
 
 ### D — SPEC 02 e integrazione
 - [ ] Definire separatamente la SPEC 02 usando CSV reale anonimizzato, output desiderato, regole selezione/calcoli e contratto con C2.
-- [ ] Implementare nel browser apertura singolo/tutti, mapping operatore, selezione e trasformazioni; operatore misura immutabile, operatore report automatico modificabile. Pannello admin comune. Confermare mese, schema CSV e gestione risultati tardivi.
+- [ ] Implementare nel browser apertura singolo/tutti, mapping operatore, selezione e trasformazioni; operatore misura immutabile, operatore report automatico modificabile. Pannello admin comune. Confermare schema CSV, preservando la data effettiva della misura; la destinazione mensile per data di archiviazione è già decisa.
 - [ ] Report grafico, stampa A4, PDF tramite browser/Windows, copia. Verificare stampante aziendale reale; IP diretto solo se necessario, niente PowerShell o driver ESP32.
 - [ ] Integrare comando unico di chiusura con payload finale, convalida revisione, esito persistito. Test che selezionare pochi risultati non escluda originali; più file, più operatori, zero selezioni esplicite, doppio clic e retry.
 

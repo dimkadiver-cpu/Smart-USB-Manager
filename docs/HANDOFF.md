@@ -4,8 +4,8 @@ Aggiornato 2026-12-04. La revisione operativa sostituisce le precedenti decision
 
 ## Documenti autorevoli
 
-- [SPEC 01 v1.2 — Smart USB Manager](specs/01-smart-usb-manager.md)
-- [Piano v1.1](plans/2026-12-02-smart-usb-manager-implementation.md)
+- [SPEC 01 v1.3 — Smart USB Manager](specs/01-smart-usb-manager.md)
+- [Piano v1.2](plans/2026-12-02-smart-usb-manager-implementation.md)
 - [Mockup HTML approvato](mockups/smart-usb-manager.html), invariato: riferimento grafico, non simulazione da usare come logica di produzione.
 - SPEC 02 Report Manager: da definire con CSV reale anonimizzato e formato finale.
 
@@ -23,10 +23,10 @@ Backup SMB autonomo mensile dal giorno configurato, copia originale + cumulativo
 
 Esclusività FAT, persistenza cache host, handoff, ricreazione CSV e non modifica archivi esposti allo strumento da provare. Nessun formato automatico. Un solo piccolo lavoro recuperabile, payload elaborato persistito prima della chiusura; il cumulativo non è ricostruibile dai grezzi. Nessuna doppia aggiunta al retry. Gate hardware/SMB con evidenze reali, non dichiarare PASS da build.
 
-Criterio mese ancora da confermare: proposta mese di chiusura con data misura conservata, per ridurre i casi tardivi dopo pulizia; se per mese di misura, definire gestione dei mesi già rimossi. Non assumere approvazione, non sovrascrivere copie remote. Ora non attendibile, formato CSV e contratto SPEC 02 da chiudere prima dell'uso. Stampante fisica e IT/SMB da verificare.
+Criterio mese confermato: data locale della chiusura accettata per tutti gli originali interi e il cumulativo, fissata prima delle modifiche e stabile nei retry. La data misura resta nel risultato ma non determina la cartella. Nessuna riapertura ordinaria dei mesi precedenti o suddivisione dei grezzi; bloccare eventuali conflitti anomali con archivi già rimossi. Ora non attendibile, formato CSV e contratto SPEC 02 da chiudere prima dell'uso. Stampante fisica e IT/SMB da verificare.
 
 Stack candidato ESP-IDF/C++, TinyUSB/esp_tinyusb, microSD FAT32, NVS, HTTP/HTTPS, libsmb2, SNTP, display/LED. Scheda standard senza PSRAM secondo documentazione, verifica fisica e misure risorse. Un solo progetto; niente database, motore universale, sync engine o frontend pesante.
 
 ## Prossimo lavoro
 
-Seguire il piano v1.1: preparare PoC minimale USB/SD/web e build riproducibile prima dell'arrivo; SMB compilabile separatamente se possibile. Poi gate 1–3 sul TL2310; gate 4 sulla rete autorizzata anche in parallelo; sviluppo incrementale per gate pertinenti; gate 5 e SPEC 02 prima del rilascio completo. Non anticipare UI completa, parser o cleanup prima delle prove pertinenti. Tenere documentazione gate con evidenze, commit e esiti separati. Non cambiare main, licenza o visibilità senza richiesta; nessun dato reale o segreto nel repo.
+Seguire il piano v1.2: preparare PoC minimale USB/SD/web e build riproducibile prima dell'arrivo; SMB compilabile separatamente se possibile. Poi gate 1–3 sul TL2310; gate 4 sulla rete autorizzata anche in parallelo; sviluppo incrementale per gate pertinenti; gate 5 e SPEC 02 prima del rilascio completo. Non anticipare UI completa, parser o cleanup prima delle prove pertinenti. Tenere documentazione gate con evidenze, commit e esiti separati. Non cambiare main, licenza o visibilità senza richiesta; nessun dato reale o segreto nel repo.
