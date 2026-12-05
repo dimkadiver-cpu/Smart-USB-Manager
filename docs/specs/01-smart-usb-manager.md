@@ -1,7 +1,7 @@
 # SPEC 01 — Smart USB Manager
 
 - Data: 2026-12-04
-- Versione: 1.4-design — integrazione SPEC 02
+- Versione: 1.5-design — consultazione e ricerca archivio
 - Stato: decisioni funzionali concordate; dettagli aperti esplicitati; nessuna validazione hardware
 - Target: LILYGO T-Dongle-S3 standard (non Plus), Hach TL2310
 - Interfaccia: italiano; [mockup interattivo aggiornato](../mockups/smart-usb-manager.html), dati dimostrativi e stile invariato
@@ -126,7 +126,7 @@ Mostrare ultimo backup verificato, mese/i pendenti, errore, spazio residuo e avv
 
 ## 7. Unica interfaccia e configurazione amministrativa
 
-Mantenere stile e struttura del mockup concordato, aggiornando Misurazioni e impostazioni secondo SPEC 02: top bar con stato USB/Wi-Fi/SD/backup, due tab **Misurazioni** e **Archivio**, impostazioni tramite ingranaggio. Misurazioni mostra stato, elenco file e accesso singolo/complessivo (elaborazione SPEC 02). Archivio naviga anno/mese, originali e cumulativo processato, download singoli; archivio rimosso accessibile dalla rete tramite PC, senza fingere disponibilità locale. HTML/CSS/JS statici in flash, senza CDN/framework pesanti.
+Mantenere stile e struttura del mockup concordato, aggiornando Misurazioni e impostazioni secondo SPEC 02: top bar con stato USB/Wi-Fi/SD/backup, due tab **Misurazioni** e **Archivio**, impostazioni tramite ingranaggio. Misurazioni mostra stato, elenco file e accesso singolo/complessivo (elaborazione SPEC 02). Archivio naviga anno/mese, originali e cumulativo elaborato, apertura in sola lettura nel browser e download singoli. Ricerca per ID nei cumulativi del mese selezionato o di tutti i mesi locali, secondo SPEC 02; nessun database, accesso SMB remoto o indice persistente. Archivio rimosso accessibile dalla rete tramite PC, senza fingere disponibilità locale. Lettura esclusivamente durante consultazione e ownership firmware, con limiti di memoria, cancellazione e ritorno sicuro in acquisizione. HTML/CSS/JS statici in flash, senza CDN/framework pesanti.
 
 Prima installazione mediante AP di setup protetto, poi STA; IP sul display. Disabilitare AP dopo configurazione, riattivarlo fisicamente quando necessario; perdita rete non apre AP non protetto. Configurazione condivisa persistente fuori dalla SD (NVS/flash), un solo pannello protetto da password:
 

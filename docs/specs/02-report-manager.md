@@ -1,9 +1,9 @@
 # SPEC 02 — Report Manager
 
 - Data: 2026-12-05
-- Versione: 0.1-design
+- Versione: 0.2-design
 - Stato: requisiti funzionali concordati; dettagli di formato e collaudo ancora aperti
-- Infrastruttura: [SPEC 01 v1.4](01-smart-usb-manager.md)
+- Infrastruttura: [SPEC 01 v1.5](01-smart-usb-manager.md)
 - Unico prodotto, unica interfaccia e [piano coordinato](../plans/2026-12-02-smart-usb-manager-implementation.md).
 
 ## 1. Obiettivo e perimetro
@@ -92,6 +92,14 @@ Data misura;Ora misura;ID campione;NTU;Operatore misura;Operatore report;Data re
 05/12/2026;08:36;126101;<0.10;DN;DN;05/12/2026;ABI;TURB-001
 ```
 UTF-8, separatore ;, punto decimale, escaping CSV corretto, intestazione unica. I valori sono dimostrativi; nessun dato reale. Per correzione manuale NTU senza timestamp reale della nuova misura non inventare data/ora: decidere con il CSV reale come rappresentare il dato disponibile. Il firmware non ricalcola né ordina i record del cumulativo.
+
+### 8.1 Consultazione e ricerca nell'Archivio
+
+In consultazione, aprire sia i CSV originali sia il cumulativo elaborato direttamente nel browser, in sola lettura, oltre al download. Una sola anteprima per volta, richiudibile. I valori del cumulativo vanno mostrati come salvati (incluse stringhe LOQ e precisione storica), senza applicare le impostazioni analitiche attuali; per gli originali mostrare i record senza ricalcoli o trasformazioni. Nessun editing, rigenerazione o ristampa storica in questo intervento.
+
+Ricerca per ID campione completo (proposta: confronto case-insensitive, spazi esterni ignorati, zeri iniziali preservati), limitabile a un mese di archiviazione locale oppure a tutti i mesi locali. Utilizzare esclusivamente i cumulativi elaborati; riportare tutte le occorrenze senza deduplicare, con data/ora misura, ID, valore salvato, operatore misura e mese di archiviazione, accesso al cumulativo di provenienza. Non inferire mese da data misura. Nessun database, indice persistente, ricerca SMB o ripristino automatico. Dichiarare che i mesi solo rete sono esclusi; nessun risultato non equivale ad assenza nei grezzi o sul server.
+
+Produzione: leggere i CSV in modo sequenziale, un file alla volta, parser CSV nel browser, evitare caricamento contemporaneo di tutti i mesi; limitare buffer e paginare i risultati se necessario, mostrare errori e ricerca incompleta senza presentarla come esito esaustivo. La scansione e l'anteprima rispettano ownership, serializzazione I/O, timeout/annullamento e ritorno in acquisizione della SPEC 01. Non conservare copie operative dello storico nel browser dopo il ritorno. Il mockup lavora su dati sintetici già in memoria, non dimostra prestazioni o I/O reali.
 
 ## 9. Stampa/PDF
 

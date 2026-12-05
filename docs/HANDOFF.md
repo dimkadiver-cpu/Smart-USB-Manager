@@ -4,10 +4,10 @@ Aggiornato 2026-12-04. La revisione operativa sostituisce le precedenti decision
 
 ## Documenti autorevoli
 
-- [SPEC 01 v1.4 — Smart USB Manager](specs/01-smart-usb-manager.md)
-- [Piano v1.3](plans/2026-12-02-smart-usb-manager-implementation.md)
+- [SPEC 01 v1.5 — Smart USB Manager](specs/01-smart-usb-manager.md)
+- [Piano v1.4](plans/2026-12-02-smart-usb-manager-implementation.md)
 - [Mockup HTML aggiornato](mockups/smart-usb-manager.html), stile approvato conservato: riferimento grafico, non simulazione da usare come logica di produzione.
-- [SPEC 02 v0.1 — Report Manager](specs/02-report-manager.md): requisiti funzionali concordati, formato Hach e contratto da verificare su CSV reale.
+- [SPEC 02 v0.2 — Report Manager](specs/02-report-manager.md): requisiti funzionali concordati, formato Hach e contratto da verificare su CSV reale.
 
 ## Visione confermata
 
@@ -29,8 +29,10 @@ Stack candidato ESP-IDF/C++, TinyUSB/esp_tinyusb, microSD FAT32, NVS, HTTP/HTTPS
 
 ## Prossimo lavoro
 
-Seguire il piano v1.3: preparare PoC minimale USB/SD/web e build riproducibile prima dell'arrivo; SMB compilabile separatamente se possibile. Poi gate 1–3 sul TL2310; gate 4 sulla rete autorizzata anche in parallelo; sviluppo incrementale per gate pertinenti; gate 5 e SPEC 02 prima del rilascio completo. Non anticipare UI completa, parser o cleanup prima delle prove pertinenti. Tenere documentazione gate con evidenze, commit e esiti separati. Non cambiare main, licenza o visibilità senza richiesta; nessun dato reale o segreto nel repo.
+Seguire il piano v1.4: preparare PoC minimale USB/SD/web e build riproducibile prima dell'arrivo; SMB compilabile separatamente se possibile. Poi gate 1–3 sul TL2310; gate 4 sulla rete autorizzata anche in parallelo; sviluppo incrementale per gate pertinenti; gate 5 e SPEC 02 prima del rilascio completo. Non anticipare UI completa, parser o cleanup prima delle prove pertinenti. Tenere documentazione gate con evidenze, commit e esiti separati. Non cambiare main, licenza o visibilità senza richiesta; nessun dato reale o segreto nel repo.
 
 ## Report Manager
 
 Seguire SPEC 02: tabella editabile, QC10 più vicino al target, QC02 prima valida, duplicati selezionabili, soglie visive QC/valori elevati, LOQ, decimali, ordinamento originale o crescente con anomalie strutturali in coda, copia stile Excel e pulsanti, stampa/PDF, cumulativo. Valori NTU manuali solo nell'elaborato, correzioni ID anche nel grezzo; niente audit. Non inventare campioni assenti dal file. Mockup aggiornato secondo SPEC 02 senza redesign generale; verificare interazioni effettive nel browser prima della UI produttiva. Dati e backup sono simulati. Formato CSV reale, scope QC su più file/giorni, limiti numerici e prova gestionale ancora da chiudere.
+
+Archivio: anteprima in sola lettura dei grezzi e cumulativi, ricerca ID nei cumulativi locali per mese o tutti i mesi; mantenere valori storici e tutte le occorrenze, non cercare sul server SMB. Nessun indice/database. Scansione sequenziale, annullabile e con limiti in produzione; mockup interattivo su dati sintetici aggiornato. Nessuna ristampa storica prevista.
