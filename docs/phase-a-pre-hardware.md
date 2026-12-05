@@ -1,6 +1,6 @@
 # Phase A — pre-hardware evidence
 
-Date: 2026-12-05. Base main efc0c28621a97066eb03a7086a0629c2b0926341. Branch feature/firmware-foundation. Initial embedded builds and native tests passed. Lockfile captured from the actual CI log and checked against its SHA-256. Locked rebuild and AP-enabled link check pending. No merge, mockup/spec/plan changes or production features.
+Date: 2026-12-05. Base main efc0c28621a97066eb03a7086a0629c2b0926341. Branch feature/firmware-foundation. **Phase A PRE-HARDWARE complete (software gate only).** Locked rebuild, AP-enabled link check and artifact download/hash validation passed in CI run 47544129199. Hardware gates remain NOT-RUN. No merge, mockup/spec/plan changes or production features.
 
 ## Executed locally (real native execution)
 
@@ -51,20 +51,54 @@ b9880f42807db251cb2c20e979b05475c00b82db85a1814de8bf76df3ae77513  ./sdkconfig.ci
 
 Corrective action: explicitly trust only GITHUB_WORKSPACE in both container jobs, record the generated lock before checking changes, and compare the SMB probe's full resolved metadata except manifest_hash (the separate extra-component graph can change this hash). Restore the original lock after the probe and check the Git diff. The primary firmware still requires byte-for-byte unchanged lock. Independently recomputed the committed lock SHA-256 and Git blob hash locally: 0474fdbbc468e5f4af4ca4103f798df5ebe4a5ad8dee0affac0e64ac3a860e02 and 5133aff8ba79ed76da489b66ac2b35cb50dc7fd0 respectively (matches remote). No firmware source change. Corrected CI result pending.
 
+## Final locked CI evidence (run 47544129199)
+
+[Successful run](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199), tested source commit 76d8cc53fdab687f6b3a29c72f49b29b0be1e70c. All three jobs completed successfully. 9 native C++ test groups and 5 synthetic Python recovery tests passed. The primary lockfile stayed byte-for-byte unchanged; optional SMB probe resolved metadata matched the baseline (except manifest graph hash), then restored the baseline lock. All 14 listed file checksums passed before upload and after artifact download; uploaded and downloaded ZIP digest matched.
+
+| Configuration | Application BIN (bytes) | App partition (bytes) | Static DIRAM (bytes) |
+|---|---:|---:|---:|
+| Default, AP disabled | 319552 | 1536000 | 62399 / 341760 |
+| Experimental handoff, AP disabled | 319552 | 1536000 | 62399 / 341760 |
+| AP-enabled compile/link check | 911152 | 1536000 | 116263 / 341760 |
+
+AP-enabled image: 911029 bytes before BIN padding; 624848 bytes app partition free (40.68%); static DIRAM 34.02%; dedicated IRAM 16384/16384. Confirmed configuration CONFIG_SMART_USB_POC_HANDOFF=y and public compile-only AP string; linked symbols esp_wifi_start, httpd_start, esp_vfs_fat_sdmmc_mount all present. This third variant was not published as a binary. Build locally with a disposable password for physical HTTP testing. Runtime heap, stack, power, USB, SD/FAT and host behavior remain unmeasured.
+
+- [Verified firmware ZIP](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199/artifacts/15943186883), 479003 bytes, SHA-256 e18571e752a380497398eb284c774125d27dc922f0791d16da22264a8e7f926f (CI upload/download matched). Contains default and experimental blank-password BINs, flash parameters, lock, configs and logs; expires 2026-12-19, regenerate from pinned source and toolchain if needed.
+- [SMB compile log ZIP](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199/artifacts/15942308362), 15995 bytes, metadata SHA-256 6e333688ba0a0212e4e3e3577acb56cfb0cf35fa1057a739bad21bc840ed0062. Library archive SHA-256 7cd1876df98be075305fc09093219478abe17602c200ceca6889d87a7e09bc7a. Third-party warnings remain (unsigned comparison, implicit fallthrough); no SMB functionality or security approval.
+- Reproducible dependency/toolchain baseline and successful rebuild, not a claim of bit-identical binaries across different commits or timestamps.
+- Final checked file checksums:
+
+```text
+3e904a5a7f746a808f7ca8b3a2cce671ddfd7938955274487826a52f9685613a  ./build-default/bootloader/bootloader.bin
+0e11290e21347d14a39a6ad378895398511e37c73c6ab60492b861fc7a8d81c0  ./build-default/flash_args
+651c5105600916b4d1bfd6f1c19617bc765f4b8e103c43a62088bef0b5b307f2  ./build-default/flasher_args.json
+5295e8c42d6fb5f95e4e8a185932c6191d27cfc5078322475347e40e71af815a  ./build-default/partition_table/partition-table.bin
+5b72331cb60c76fd469eff63cb9dc4e074bb5d1d1060c57462f5b44b2ea27df8  ./build-default/smart_usb_manager.bin
+673a1067cbe8103fb1efcbd0f821ba918e5c7817a36f94e96b7e3731dc96a91e  ./build-poc/bootloader/bootloader.bin
+0e11290e21347d14a39a6ad378895398511e37c73c6ab60492b861fc7a8d81c0  ./build-poc/flash_args
+651c5105600916b4d1bfd6f1c19617bc765f4b8e103c43a62088bef0b5b307f2  ./build-poc/flasher_args.json
+5295e8c42d6fb5f95e4e8a185932c6191d27cfc5078322475347e40e71af815a  ./build-poc/partition_table/partition-table.bin
+b69f476a4700982de6694219a090c2a1872d6c45906db3e3a8a4fc998220f247  ./build-poc/smart_usb_manager.bin
+6f3a212de0b088fc0051fe396f89fc4a5584c5e7e3d17ed6d8cb75d0eb2400d1  ./commit.txt
+0474fdbbc468e5f4af4ca4103f798df5ebe4a5ad8dee0affac0e64ac3a860e02  ./dependencies.lock
+6259cee7c496adebbd209060b09c76ccefdf6b2ccee0d46f959d135397951401  ./sdkconfig.ci-default
+b9880f42807db251cb2c20e979b05475c00b82db85a1814de8bf76df3ae77513  ./sdkconfig.ci-poc
+```
+
 ## Status
 
 | Work | Status | Evidence / remaining |
 |---|---|---|
 | A1 source review, candidate pinout and single project | PASS (build baseline) | Source review, locked versions, CI build; physical pin verification pending |
 | Native coordinator | PASS | 9 test groups, UBSan, compiler warnings as errors |
-| A2 USB/SD/Wi-Fi/web PoC | PARTIAL | Initial target builds pass; AP-enabled link check and physical behavior pending |
+| A2 USB/SD/Wi-Fi/web PoC | PASS (pre-hardware) | All three builds/link checks passed; physical behavior pending |
 | Recovery acceptance examples | PASS (model only) | 5 unittest tests; no actual recovery engine |
 | A3 SMB source/license review | PASS (compile only) | Pinned upstream library compiled in CI; license obligations before distribution |
-| A3 hardware checklist/flash | PREPARED | hardware/gates.md; all physical gates pending |
-| ESP-IDF target build, size, BIN, hashes, dependency lock | PASS (initial CI) | Local toolchain unavailable; CI artifacts and generated lock recorded; locked rebuild pending |
+| A3 hardware checklist/flash | PASS (documentation) | hardware/gates.md; all physical gates pending |
+| ESP-IDF target build, size, BIN, hashes, dependency lock | PASS | Locked rebuild, size, hashes and downloaded artifact validated in CI; local toolchain unavailable |
 | SMB compile | PASS (compile only) | Separate CI job; no real SMB connection |
 | Hardware | BLOCKED / NOT-RUN | No board, no TL2310 or authorized SMB share in this environment |
 
-Known limits: PoC uses full driver teardown/reinit rather than mount-point setter because pinned library does not propagate helper failure. Human safe-eject required; no host-cache proof. Handoff disabled by default; no real data. HTTP synchronous, fixed download fixture, local disposable AP credentials only. No fake production adapter. Initial firmware builds pass; full AP-enabled link check and locked rebuild still pending. No production authorization.
+Known limits: PoC uses full driver teardown/reinit rather than mount-point setter because pinned library does not propagate helper failure. Human safe-eject required; no host-cache proof. Handoff disabled by default; no real data. HTTP synchronous, fixed download fixture, local disposable AP credentials only. No fake production adapter. Full AP-enabled link check and locked rebuild passed. No production authorization.
 
-Next: verify locked rebuild, AP-enabled link check and artifact checksums. Then physical gate 1, PC gate 2/3 first; do not advance production C1–D while gates block.
+Next: physical gate 1 (board revision, power and flash), PC gate 2/3 before TL2310 experiments, authorized SMB gate thereafter. Do not advance production C1–D while hardware gates block. See hardware/gates.md. No merge or production authorization.
