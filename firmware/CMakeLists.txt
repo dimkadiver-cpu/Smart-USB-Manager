@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+set(IDF_TARGET esp32s3 CACHE STRING "Target")
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(smart_usb_manager)
+if(NOT IDF_VERSION_MAJOR EQUAL 5 OR NOT IDF_VERSION_MINOR EQUAL 5 OR NOT IDF_VERSION_PATCH EQUAL 4)
+    message(FATAL_ERROR "Use ESP-IDF v5.5.4 for phase A")
+endif()
