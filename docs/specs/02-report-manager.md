@@ -10,7 +10,7 @@
 
 Consultare e preparare i risultati di torbidità per il trasferimento nel gestionale, stampa/PDF e cumulativo mensile. Elaborazione in JavaScript nel browser; il firmware conserva i file, coordina la USB, la chiusura e il backup. Nessun software PC, collegamento diretto al gestionale, database, audit delle modifiche, motore universale, calcoli statistici, gestione diluizioni o profili complessi.
 
-Il Report Manager VBA è un riferimento concettuale, non un requisito di replica. Il mockup attuale è la base grafica da aggiornare, non la dimostrazione di funzionalità già implementate.
+Il Report Manager VBA è un riferimento concettuale, non un requisito di replica. Il [mockup HTML aggiornato](../mockups/smart-usb-manager.html) mostra le funzionalità con dati sintetici e simulazione locale; non dimostra l'implementazione produttiva.
 
 ## 2. Importazione e identificativi
 

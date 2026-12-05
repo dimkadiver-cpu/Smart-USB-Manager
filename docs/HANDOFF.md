@@ -6,7 +6,7 @@ Aggiornato 2026-12-04. La revisione operativa sostituisce le precedenti decision
 
 - [SPEC 01 v1.4 — Smart USB Manager](specs/01-smart-usb-manager.md)
 - [Piano v1.3](plans/2026-12-02-smart-usb-manager-implementation.md)
-- [Mockup HTML approvato](mockups/smart-usb-manager.html), invariato: riferimento grafico, non simulazione da usare come logica di produzione.
+- [Mockup HTML aggiornato](mockups/smart-usb-manager.html), stile approvato conservato: riferimento grafico, non simulazione da usare come logica di produzione.
 - [SPEC 02 v0.1 — Report Manager](specs/02-report-manager.md): requisiti funzionali concordati, formato Hach e contratto da verificare su CSV reale.
 
 ## Visione confermata
@@ -33,4 +33,4 @@ Seguire il piano v1.3: preparare PoC minimale USB/SD/web e build riproducibile p
 
 ## Report Manager
 
-Seguire SPEC 02: tabella editabile, QC10 più vicino al target, QC02 prima valida, duplicati selezionabili, soglie visive QC/valori elevati, LOQ, decimali, ordinamento originale o crescente con anomalie strutturali in coda, copia stile Excel e pulsanti, stampa/PDF, cumulativo. Valori NTU manuali solo nell'elaborato, correzioni ID anche nel grezzo; niente audit. Non inventare campioni assenti dal file. Aggiornare il mockup esistente secondo SPEC 02 senza redesign generale; non dichiararlo già aggiornato. Formato CSV reale, scope QC su più file/giorni, limiti numerici e prova gestionale ancora da chiudere.
+Seguire SPEC 02: tabella editabile, QC10 più vicino al target, QC02 prima valida, duplicati selezionabili, soglie visive QC/valori elevati, LOQ, decimali, ordinamento originale o crescente con anomalie strutturali in coda, copia stile Excel e pulsanti, stampa/PDF, cumulativo. Valori NTU manuali solo nell'elaborato, correzioni ID anche nel grezzo; niente audit. Non inventare campioni assenti dal file. Mockup aggiornato secondo SPEC 02 senza redesign generale; verificare interazioni effettive nel browser prima della UI produttiva. Dati e backup sono simulati. Formato CSV reale, scope QC su più file/giorni, limiti numerici e prova gestionale ancora da chiudere.

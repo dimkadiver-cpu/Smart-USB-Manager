@@ -4,7 +4,7 @@
 - Versione: 1.4-design — integrazione SPEC 02
 - Stato: decisioni funzionali concordate; dettagli aperti esplicitati; nessuna validazione hardware
 - Target: LILYGO T-Dongle-S3 standard (non Plus), Hach TL2310
-- Interfaccia: italiano; [mockup di base](../mockups/smart-usb-manager.html), da aggiornare secondo SPEC 02 mantenendo lo stile
+- Interfaccia: italiano; [mockup interattivo aggiornato](../mockups/smart-usb-manager.html), dati dimostrativi e stile invariato
 
 ## 1. Obiettivo
 

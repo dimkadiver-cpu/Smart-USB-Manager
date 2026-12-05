@@ -4,7 +4,7 @@
 - Versione: 1.3-plan
 - Baseline documentale precedente: 573c8265f05ee291cab0d650832d92faaec93cb3
 - Requisiti: [SPEC 01 v1.4](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.1](../specs/02-report-manager.md)
-- [Handoff](../HANDOFF.md) · [Mockup di base](../mockups/smart-usb-manager.html)
+- [Handoff](../HANDOFF.md) · [Mockup interattivo aggiornato](../mockups/smart-usb-manager.html)
 - Stato: da eseguire; nessun firmware, build o gate dichiarato completato
 
 ## 1. Strategia
@@ -96,14 +96,14 @@ Implementazione:
 - [ ] Test giorno di scadenza, arretrati, mese corrente escluso, server offline, copia incompleta, conflitto, cambio destinazione, interruzione cleanup, ripristino manuale da SMB. Backup verificato non equivale a garanzia di futura disponibilità del server.
 
 ### C4 — Interfaccia, configurazione e sicurezza
-- [ ] Aggiornare il mockup mantenendo lo stile: top bar, Misurazioni, Archivio, ingranaggio, stato globale; niente redesign e niente simulazioni in produzione.
+- [x] Aggiornare il mockup dimostrativo mantenendo lo stile: top bar, Misurazioni, Archivio, ingranaggio, stato globale; niente redesign e niente simulazioni in produzione.
 - [ ] Pannello unico admin: Wi-Fi/AP protetto, NTP, sede/nome/modello/cespite, cartella acquisizione, ritorno e timeout, backup e pulizia, display/LED/branding/tema, diagnostica e import/export senza segreti. Sezioni operatori e stampa integrate da SPEC 02.
 - [ ] NVS cifrata, provisioning e trasporto admin protetti, password non restituita, validazione input/CSRF/origin, no credenziali in log; rete autorizzata per operazioni condivise o protezione operativa se IT la richiede. Nessuna eFuse senza procedura approvata. Test isolamento, password errata, richieste non autorizzate e path traversal.
 - [ ] Display/LED stati coerenti; pulsante breve/3 s/10 s al rilascio; logo browser in formato limitato; avviso SD e spazio cached esplicito. Test BOOT e risparmio.
 - [ ] Funzioni accessorie dopo il percorso principale; nessun account o meccanismo proprietario browser.
 
 ### D — SPEC 02 e integrazione
-- [ ] Completare il formato Hach e il contratto della [SPEC 02](../specs/02-report-manager.md) su CSV reale anonimizzato. Aggiornare la vista Misurazioni e il pannello admin nel mockup esistente, mantenendo stile e struttura; verificare i flussi prima della UI produttiva.
+- [ ] Completare il formato Hach e il contratto della [SPEC 02](../specs/02-report-manager.md) su CSV reale anonimizzato. Vista Misurazioni e pannello admin già aggiornati nel mockup; verificare i flussi nel browser prima della UI produttiva.
 - [ ] Implementare nel browser apertura singolo/tutti, raggruppamento duplicati, QC10 più vicino al target e QC02 prima valida, override manuale, soglie QC e campioni, LOQ/decimali, anomalie, ordinamento originale/crescente con anomalie in fondo, editing ID e valori. Selezione report indipendente dalla selezione celle. Mapping operatore e identificazione strumento; pannello admin comune. Confermare schema CSV con data misura; mese archiviazione già deciso. Testare riordinamento dopo correzioni, duplicati, limiti e parsing errori.
 - [ ] Report grafico, stampa A4, PDF tramite browser/Windows, copia stile Excel (click/drag, Shift+click, Ctrl+C, intestazione colonna) e pulsanti risultati/tabella; preservare celle vuote e ordine nel range, formato TSV per più colonne. Test sul gestionale reale. Verificare stampante aziendale reale; IP diretto solo se necessario, niente PowerShell o driver ESP32.
 - [ ] Integrare comando unico di chiusura con payload finale e correzioni ID, convalida revisione, esito persistito. Test ID persistito solo nel campo corretto, NTU manuale solo nell'elaborato, record esclusi conservati, rifiuto sorgenti obsolete, reset durante correzione. Test che selezionare pochi risultati non escluda originali; più file, più operatori, zero selezioni esplicite, doppio clic e retry.
