@@ -1,16 +1,16 @@
 # SPEC 01 — Smart USB Manager
 
 - Data: 2026-12-04
-- Versione: 1.3-design — criterio mensile confermato
+- Versione: 1.4-design — integrazione SPEC 02
 - Stato: decisioni funzionali concordate; dettagli aperti esplicitati; nessuna validazione hardware
 - Target: LILYGO T-Dongle-S3 standard (non Plus), Hach TL2310
-- Interfaccia: italiano; [mockup concordato](../mockups/smart-usb-manager.html), invariato
+- Interfaccia: italiano; [mockup di base](../mockups/smart-usb-manager.html), da aggiornare secondo SPEC 02 mantenendo lo stile
 
 ## 1. Obiettivo
 
 Sostituire il trasferimento fisico della chiavetta tra torbidimetro e PC con l'accesso via browser. Il dongle rimane normalmente inserito nello strumento, riceve i CSV via USB, li rende disponibili via Wi-Fi, li archivia a fine lavoro e trasferisce gli archivi mensili sulla rete aziendale. Nessun agente PC, cloud o Internet richiesto nell'uso ordinario.
 
-Il dispositivo gestisce file e modalità USB. Il browser gestisce i dati analitici (SPEC 02). Non costruire un LIMS, un sistema documentale, un servizio di sincronizzazione generale o una gestione utenti.
+Il dispositivo gestisce file e modalità USB. Il browser gestisce i dati analitici ([SPEC 02](02-report-manager.md)). Non costruire un LIMS, un sistema documentale, un servizio di sincronizzazione generale o una gestione utenti.
 
 ## 2. Evidenze e limiti
 
@@ -29,7 +29,7 @@ Non sono ancora dimostrati: compatibilità MSC del dongle, persistenza delle scr
 2. L'operatore effettua le misure.
 3. Dal PC apre l'indirizzo IP o hostname del dongle e preme **Consulta misure**. L'apertura della pagina da sola non cambia modalità.
 4. In consultazione vengono elencati tutti i CSV non archiviati. SPEC 02 consente apertura di un file o vista complessiva, selezione, elaborazione, copia, stampa e PDF.
-5. Con **Archivia e torna in acquisizione**, il browser invia i risultati elaborati confermati; il dongle li aggiunge al cumulativo mensile, conserva integralmente tutti i CSV grezzi nella destinazione definitiva e svuota la cartella di acquisizione dai CSV archiviati.
+5. Con **Archivia e torna in acquisizione**, il browser invia i risultati elaborati confermati e le eventuali correzioni degli identificativi nei CSV sorgente; il dongle li aggiunge al cumulativo mensile, conserva integralmente tutti i CSV grezzi nella destinazione definitiva e svuota la cartella di acquisizione dai CSV archiviati.
 6. Completata la chiusura locale, il dongle restituisce la USB allo strumento. La nuova misura deve poter generare un nuovo CSV, secondo comportamento da validare.
 7. **Torna in acquisizione senza archiviare** conserva tutti i CSV correnti. Il ritorno automatico ha lo stesso effetto.
 
@@ -83,17 +83,17 @@ Cartella di acquisizione configurabile, default /logger da verificare. Estension
       2026-12.csv
 ```
 
-Per un singolo strumento la gerarchia anno/mese è sufficiente; ID strumento configurabile e usato per distinguere destinazioni/archivi se necessario. Non creare un catalogo o una cartella per ogni sessione. Conservare il nome originale quando possibile; in caso di collisione usare un suffisso univoco senza sovrascrivere. Contenuto originale byte-identico, anche quando il file contiene misure di più giorni o più operatori.
+Per un singolo strumento la gerarchia anno/mese è sufficiente; sede, nome, marca/modello e identificativo/cespite sono configurabili, ma non determinano automaticamente la destinazione SMB. Ogni dongle ha hostname e percorso completo di backup propri; il percorso deve essere assegnato dall'amministratore evitando sovrapposizioni. Il firmware aggiunge solo anno/mese. Non creare un catalogo o una cartella per ogni sessione. Conservare il nome originale quando possibile; in caso di collisione usare un suffisso univoco senza sovrascrivere. Contenuto originale byte-identico in assenza di correzioni esplicite dell'ID campione; in presenza di correzioni, conservare tutti i record, ordine, valori analitici e ogni altro campo, senza suddivisione, anche con più giorni o operatori.
 
 ### 5.1 Originali e cumulativo sono distinti
 
-- Originali: tutti i CSV prodotti dallo strumento, non modificati.
+- Originali: tutti i CSV prodotti dallo strumento, con la sola eventuale correzione esplicita dell'identificativo campione (campo nota nel flusso Hach atteso, da verificare su CSV reale). Non alterare ID operatore, risultati, unità, timestamp o altri campi; non eliminare record. Modifiche manuali NTU, LOQ, arrotondamenti e scelta duplicati riguardano solo il dataset elaborato. Nessuna copia storica permanente o audit aggiuntivo.
 - Cumulativo: un CSV mensile con i soli risultati selezionati ed elaborati dalla SPEC 02. Non è un accorpamento grezzo.
 - Il formato dei risultati è indipendente dallo schema Hach. Il browser produce righe, intestazione e dati finali secondo il contratto SPEC 02. Il firmware controlla limiti, versione/formato di scambio e coerenza, non interpreta le misure.
 - Non deduplicare per ID, valore o timestamp; non ordinare o ricalcolare i risultati sul dongle. L'idempotenza riguarda esclusivamente la ripetizione tecnica della stessa chiusura.
 - Un cumulativo elaborato non è ricostruibile automaticamente dai grezzi: la selezione e le trasformazioni non sono memorizzate nei CSV Hach. Proteggerlo come dato originale ai fini del backup.
 
-**Attribuzione del mese (decisione confermata):** originali e cumulativo elaborato sono archiviati nello stesso anno/mese, determinato dalla data locale di avvio della chiusura accettata dal firmware. La destinazione viene fissata nel lavoro persistente e non cambia durante retry o recupero, anche a cavallo della mezzanotte. Tutti i CSV grezzi restano interi e byte-identici; tutti i risultati elaborati della chiusura confluiscono nel cumulativo di quel mese. La data effettiva della misura resta nel dato elaborato, ma non determina la destinazione. Esempio: misure del 30 novembre e del 1 dicembre archiviate il 1 dicembre finiscono tutte in Backup/2026/12, originali e risultati. Non occorre analizzare le date Hach nel firmware, dividere i file o riaprire i mesi precedenti nel flusso ordinario. In assenza di ora attendibile non inventare un mese: conservare i CSV correnti e consentire il ritorno senza archiviare; eventuale data manuale o archivio SenzaData da concordare prima dell'uso operativo. Il clock non blocca l'acquisizione.
+**Attribuzione del mese (decisione confermata):** originali e cumulativo elaborato sono archiviati nello stesso anno/mese, determinato dalla data locale di avvio della chiusura accettata dal firmware. La destinazione viene fissata nel lavoro persistente e non cambia durante retry o recupero, anche a cavallo della mezzanotte. Tutti i CSV grezzi restano interi, byte-identici salvo correzioni esplicite dell'ID campione; tutti i risultati elaborati della chiusura confluiscono nel cumulativo di quel mese. La data effettiva della misura resta nel dato elaborato, ma non determina la destinazione. Esempio: misure del 30 novembre e del 1 dicembre archiviate il 1 dicembre finiscono tutte in Backup/2026/12, originali e risultati. Non occorre analizzare le date Hach nel firmware, dividere i file o riaprire i mesi precedenti nel flusso ordinario. In assenza di ora attendibile non inventare un mese: conservare i CSV correnti e consentire il ritorno senza archiviare; eventuale data manuale o archivio SenzaData da concordare prima dell'uso operativo. Il clock non blocca l'acquisizione.
 
 ### 5.2 Chiusura e recupero minimo
 
@@ -101,8 +101,8 @@ Comando unico, con esito esplicito, non collegato alla stampa o alla chiusura de
 
 Sequenza logica, in proprietà FIRMWARE:
 1. Validare revisione dei file, risultati, destinazioni e spazio necessario. Se nessun CSV, nessuna nuova chiusura.
-2. Rendere persistente il minimo lavoro pendente, incluse le righe elaborate inviate e le destinazioni definitive, prima di modificare o rimuovere file. Un solo lavoro alla volta. Un marker interno può segnalare recupero al boot.
-3. Conservare gli originali nella destinazione definitiva: preferire lo spostamento sullo stesso volume solo se la procedura di recupero è validata su FAT; altrimenti copia verificata e rimozione sorgente. Nessuna sovrascrittura. Temporanei tecnici solo se necessari all'integrità, non cartelle intermedie operative.
+2. Rendere persistente il minimo lavoro pendente, incluse le righe elaborate inviate, le eventuali correzioni ID e le destinazioni definitive, prima di modificare o rimuovere file. Un solo lavoro alla volta. Un marker interno può segnalare recupero al boot.
+3. Conservare gli originali nella destinazione definitiva: per file non corretti preferire lo spostamento sullo stesso volume solo se il recupero è validato su FAT; altrimenti copia verificata e rimozione sorgente. Per file con ID corretti, il browser prepara sostituzioni puntuali del solo campo identificativo, associate al file e alla revisione/riscontro del contenuto di partenza. Contratto puntuale da fissare su CSV reale (offset byte, lunghezza, campo autorizzato e nuova sequenza codificata sono candidati). Il firmware verifica identità sorgente, limiti e validità delle sostituzioni; scrive in streaming un file temporaneo, verifica il risultato e pubblica prima di rimuovere la sorgente. Vietato accettare un CSV sostitutivo arbitrario senza verifica che le sole modifiche consentite siano agli ID. Validare il meccanismo prima di attivare correzioni persistenti; non introdurre parser analitico o storico permanente. Nessuna sovrascrittura. Temporanei tecnici solo se necessari all'integrità, non cartelle intermedie operative.
 4. Accorpare le sole nuove righe al cumulativo con intestazione unica. Implementazione iniziale consigliata: costruire in streaming un temporaneo a partire dal cumulativo già esistente e dal payload persistito, verificare e pubblicare preservando la versione precedente fino a conferma. Non riscrivere lo storico dei grezzi. Un append diretto è ammesso solo con recupero verificato che impedisca perdita o duplicazione dopo reset.
 5. Concludere il lavoro solo quando originali e risultati sono al sicuro; i CSV archiviati non sono più in logger. Restituire USB appena concluso il lavoro locale sicuro. Backup di rete separato, non prerequisito della chiusura.
 
@@ -126,18 +126,18 @@ Mostrare ultimo backup verificato, mese/i pendenti, errore, spazio residuo e avv
 
 ## 7. Unica interfaccia e configurazione amministrativa
 
-Mantenere mockup e stile concordati: top bar con stato USB/Wi-Fi/SD/backup, due tab **Misurazioni** e **Archivio**, impostazioni tramite ingranaggio. Misurazioni mostra stato, elenco file e accesso singolo/complessivo (elaborazione SPEC 02). Archivio naviga anno/mese, originali e cumulativo processato, download singoli; archivio rimosso accessibile dalla rete tramite PC, senza fingere disponibilità locale. HTML/CSS/JS statici in flash, senza CDN/framework pesanti.
+Mantenere stile e struttura del mockup concordato, aggiornando Misurazioni e impostazioni secondo SPEC 02: top bar con stato USB/Wi-Fi/SD/backup, due tab **Misurazioni** e **Archivio**, impostazioni tramite ingranaggio. Misurazioni mostra stato, elenco file e accesso singolo/complessivo (elaborazione SPEC 02). Archivio naviga anno/mese, originali e cumulativo processato, download singoli; archivio rimosso accessibile dalla rete tramite PC, senza fingere disponibilità locale. HTML/CSS/JS statici in flash, senza CDN/framework pesanti.
 
 Prima installazione mediante AP di setup protetto, poi STA; IP sul display. Disabilitare AP dopo configurazione, riattivarlo fisicamente quando necessario; perdita rete non apre AP non protetto. Configurazione condivisa persistente fuori dalla SD (NVS/flash), un solo pannello protetto da password:
 
 | Sezione | Contenuto |
 |---|---|
 | Rete | SSID/password, DHCP o statico, hostname, fuso orario Europe/Rome, NTP |
-| Strumento | Nome/ID, cartella acquisizione, estensioni |
+| Strumento | Sede/laboratorio, nome, marca e modello, identificativo/cespite, cartella acquisizione, estensioni |
 | Comportamento | Ritorno manuale/automatico, timeout |
 | Backup | Abilitazione, percorso, credenziali opzionali, giorno del mese, verifica connessione (lettura/scrittura), esecuzione manuale, conservazione |
 | Operatori (SPEC 02) | Mappa sigla → nome e cognome |
-| Stampa e report (SPEC 02) | Intestazione, logo, formato e preferenze |
+| Stampa e report (SPEC 02) | QC, LOQ, decimali, soglia valori elevati, ordinamento iniziale, intestazione, logo, firma e preferenze |
 | Display/interfaccia | Luminosità, risparmio, LED, rotazione, tema e branding già concordati |
 | Amministrazione | Password, diagnostica essenziale, import/export configurazione senza segreti, riavvio sicuro |
 
@@ -149,13 +149,13 @@ Display 160×80 da confermare, stato leggibile con IP, USB pronta/in pausa, offl
 
 ## 8. Confine con SPEC 02 — Report Manager
 
-Da definire su CSV reale anonimizzato e output desiderato. Il browser interpreta il formato Hach, mostra file singoli o insieme, seleziona campioni, gestisce ripetizioni, controlli, mapping, calcoli, precisione, codifiche e campi aggiuntivi. Produce un dataset finale e un CSV con schema proprio; report grafico può differire. Il firmware salva senza conoscere semantica analitica.
+Requisiti funzionali nella [SPEC 02 — Report Manager](02-report-manager.md); formato Hach, dettagli del contratto e collaudo da completare su CSV reale anonimizzato. Il browser interpreta il formato Hach, mostra file singoli o insieme, seleziona campioni, gestisce ripetizioni, controlli, mapping, calcoli, precisione, codifiche e campi aggiuntivi. Produce un dataset finale e un CSV con schema proprio; report grafico può differire. Il firmware salva senza conoscere semantica analitica.
 
 La sigla della misura rimane immutabile nei grezzi; mappa amministrativa sigla/nominativo. Operatore del report proposto dal riconoscimento automatico, modificabile mediante selezione senza alterare identità della misura. Se più operatori o sigla ignota, scelta esplicita. Conservazione dei due riferimenti nel cumulativo proposta, colonne definitive da concordare.
 
 Stampa A4 e PDF tramite browser/sistema operativo (window.print e CSS di stampa); nessun driver stampante, PowerShell o accesso Windows nel dongle. Stampante fisica configurata sul PC; eventuale stampa IP diretta solo dopo verifica della necessità e compatibilità, non bloccante. Copia negli appunti da validare nel contesto browser/HTTPS; alternativa manuale se limitata. Nessun parsing Hach definitivo nella SPEC 01.
 
-Contratto tra specifiche da fissare prima dell'integrazione: revisione input, payload risultati confermati, schema CSV versionato, intestazione e delimitatori/codifica, data effettiva della misura conservata (mese di destinazione assegnato dal firmware), zero risultati esplicito, limiti dimensione, risposta di commit. Non costruire API di elaborazione generica.
+Contratto tra specifiche da fissare prima dell'integrazione: revisione input, payload risultati confermati e correzioni ID puntuali, schema CSV versionato, intestazione e delimitatori/codifica, data effettiva della misura conservata (mese di destinazione assegnato dal firmware), zero risultati esplicito, limiti dimensione, risposta di commit. Non costruire API di elaborazione generica.
 
 ## 9. Implementazione embedded
 
@@ -183,6 +183,6 @@ Prima PoC minima, poi estendere lo stesso firmware. Gate pertinenti bloccano le 
 | 4 — SMB | Autenticazione reale, scrittura/lettura verificata, timeout, copia e recupero |
 | 5 — Integrazione | USB, Wi-Fi, HTTP, display, SMB e sicurezza nello stesso firmware; stabilità, risorse, interruzioni |
 
-Minimo proposto 20 cicli con misure indipendentemente registrate: 0 mancanti, 0 duplicati introdotti dal sistema, 0 originali alterati, 0 corruzioni e 0 riavvii Hach necessari nell'handoff supportato. Non è una garanzia assoluta di assenza guasti. Testare dimenticanza, più CSV, più PC, revisione obsoleta, retry chiusura, zero risultati espliciti, reset a ogni fase critica, chiusura a cavallo di mese e retry con destinazione invariata, SD piena, clock e rete assenti, backup arretrati, conflitti, pulizia interrotta e recupero da rete. Nessuna cancellazione non verificata. Testare stampa reale con browser aziendale, e il contratto SPEC 02 prima di dichiarare il flusso completo.
+Minimo proposto 20 cicli con misure indipendentemente registrate: 0 mancanti, 0 duplicati introdotti dal sistema, 0 alterazioni non autorizzate dei grezzi, 0 corruzioni e 0 riavvii Hach necessari nell'handoff supportato. Non è una garanzia assoluta di assenza guasti. Testare dimenticanza, più CSV, più PC, revisione obsoleta, retry chiusura, zero risultati espliciti, reset a ogni fase critica, chiusura a cavallo di mese e retry con destinazione invariata, SD piena, clock e rete assenti, backup arretrati, conflitti, pulizia interrotta e recupero da rete. Nessuna cancellazione non verificata. Testare stampa reale con browser aziendale, e il contratto SPEC 02 prima di dichiarare il flusso completo.
 
-Decisioni aperte: formato reale Hach e schema di output; comportamento senza USB e ricreazione; RAM/alimentazione; SMB e policy IT; data non attendibile; stampante fisica e dettagli report. Non inventare evidenze. I default proposti sono regolabili e non risultano misurati. Nessun dato di laboratorio reale, credenziale o log sensibile in GitHub; non cambiare visibilità o licenza del repository.
+Decisioni aperte: formato reale Hach, contratto correzioni ID e conferma schema di output; comportamento senza USB e ricreazione; RAM/alimentazione; SMB e policy IT; data non attendibile; stampante fisica e dettagli report. Non inventare evidenze. I default proposti sono regolabili e non risultano misurati. Nessun dato di laboratorio reale, credenziale o log sensibile in GitHub; non cambiare visibilità o licenza del repository.

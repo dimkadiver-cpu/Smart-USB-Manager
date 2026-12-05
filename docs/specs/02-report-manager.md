@@ -1,0 +1,110 @@
+# SPEC 02 — Report Manager
+
+- Data: 2026-12-05
+- Versione: 0.1-design
+- Stato: requisiti funzionali concordati; dettagli di formato e collaudo ancora aperti
+- Infrastruttura: [SPEC 01 v1.4](01-smart-usb-manager.md)
+- Unico prodotto, unica interfaccia e [piano coordinato](../plans/2026-12-02-smart-usb-manager-implementation.md).
+
+## 1. Obiettivo e perimetro
+
+Consultare e preparare i risultati di torbidità per il trasferimento nel gestionale, stampa/PDF e cumulativo mensile. Elaborazione in JavaScript nel browser; il firmware conserva i file, coordina la USB, la chiusura e il backup. Nessun software PC, collegamento diretto al gestionale, database, audit delle modifiche, motore universale, calcoli statistici, gestione diluizioni o profili complessi.
+
+Il Report Manager VBA è un riferimento concettuale, non un requisito di replica. Il mockup attuale è la base grafica da aggiornare, non la dimostrazione di funzionalità già implementate.
+
+## 2. Importazione e identificativi
+
+Accesso durante consultazione ai CSV disponibili: singolo file o insieme. Il browser interpreta il formato Hach reale. Nel flusso noto, ID campione del TL2310 = sigla operatore; nota = identificativo del campione/barcode. Verificare su file reale nomi colonne, codifica, separatore, unità, timestamp, precisione, record errore e campo esatto da correggere. Non confondere sigla operatore con ID campione del report.
+
+Conservare identificativi come stringhe, inclusi zeri iniziali e QC; non generare ID per intervalli mancanti. Mantenere associazione stabile di ogni misura con file e posizione originale; non usare il numero di riga della tabella ordinata come riferimento sorgente. Per vista di più file, definire ordine dei file deterministico e conservare ordine interno; proposta: ordine cronologico verificabile, altrimenti ordine stabile dei nomi. Non inventare timestamp.
+
+Misure non registrate dallo strumento non generano righe. Non è richiesta la creazione manuale di nuovi campioni. Se una misura non stabile non compare nel CSV non serve una gestione speciale; se compare, classificare secondo il formato effettivo.
+
+## 3. Regole di scelta delle misure
+
+Una riga elaborata per ID nel materiale consultato, con accesso a tutte le misure candidate. Un duplicato non è un errore, nessuna media automatica.
+
+| Tipo | Selezione iniziale |
+|---|---|
+| Campione ordinario | Prima misura valida disponibile (proposta di default semplice) |
+| QC10 | Misura valida con minima distanza assoluta dal target configurato |
+| QC02 | Prima misura valida disponibile |
+
+A parità di distanza QC10 scegliere la prima in ordine originale (regola tecnica proposta). Se più misure, l'operatore può sempre scegliere un'altra candidata, con valori originali visibili e riferimento alla misura. Confronti prima di arrotondamento; non scegliere un valore non valido. Se nessuna valida, anomalia. I QC sono identificati tramite sigle configurabili. Non aggregare definitivamente QC di giornate diverse senza confermare lo scope in caso di più file/giorni; nessuna entità sessione applicativa. Fino a conferma, il mockup dimostra un insieme di una giornata.
+
+## 4. Validità, modifiche e formattazione
+
+- ID assente, risultato assente/non interpretabile o errore Hach: anomalia strutturale visibile, esclusa per default dai risultati finali; mai sostituita da zero. Nessuna deduzione automatica del valore mancante.
+- Valore numerico valido elevato: evidenziazione visiva, non esclusione. Limite configurabile per campioni ordinari. Valore sotto LOQ è valido.
+- QC10: target, limite minimo/massimo configurabili; QC02: limite massimo, minimo opzionale. Fuori limite evidenziazione rossa, nessun blocco o esclusione automatica. Mostrare le alternative nei duplicati. Confronto sui valori non arrotondati; proposta: limiti inclusivi, soglia alta superata solo se valore maggiore.
+- LOQ configurabile e disattivabile, per campioni ordinari; se valore < LOQ, visualizzare/esportare ad es. <0.10. Non applicarlo ai QC. Confronto prima del rounding. Decimali configurabili, punto decimale; stessa formattazione per UI, copia, stampa e cumulativo.
+- Valori effettivi di LOQ, target, limiti, decimali e soglia da confermare in laboratorio; gli esempi non sono criteri metrologici approvati.
+
+L'operatore può correggere/inserire ID in una riga esistente, inserire o modificare NTU, svuotare un valore, scegliere un duplicato ed escludere/includere una riga. Doppio click per editing, non input sempre aperti. Al termine della modifica ricalcolare validità, formattazione e ordinamento; correggere ID può far confluire la riga in un gruppo di duplicati. Non perdere le alternative. I record senza ID non sono raggruppati tra loro. Una correzione ID riguarda il record sorgente effettivamente modificato; se un gruppo contiene più record, rendere esplicito il record o i record interessati, senza aggiornare in silenzio identificativi non selezionati.
+
+### Persistenza
+
+Alla chiusura, le correzioni esplicite degli ID campione vengono salvate anche nel CSV grezzo archiviato. Tutti gli altri campi e record, inclusi i valori analitici originari, rimangono invariati. Modifiche/inserimenti manuali NTU, svuotamento, scelta duplicati, LOQ, esclusione e ordinamento si applicano solo al risultato elaborato. Non riscrivere il file sorgente a ogni modifica. Niente storico delle correzioni o colonne di tracciabilità delle modifiche. I temporanei tecnici necessari al recupero non sono un audit.
+
+Il contratto con SPEC 01 deve vincolare ogni correzione al file e alla revisione consultata, e garantire che cambi solo il campo ID consentito. Prima di attivare la persistenza verificare quoting, codifica, separatore e campo reale Hach; non sostituire arbitrariamente interi file dal browser. Ritorno senza archiviare/timeout non salva modifiche; avvisare in caso di modifiche non confermate e consentire di rientrare senza perdere i CSV grezzi. Le modifiche restano locali al browser fino alla chiusura; nessuna sincronizzazione tra PC.
+
+## 5. Tabella web e interazione
+
+Scheda Misurazioni, stile del mockup esistente, stato globale USB. Elenco file e accesso singolo/tutti, vista elaborata principale e grezzo separato. Conteggi essenziali di campioni, QC e misure grezze. Selettore operatore report, data, identificazione strumento. Tabella proposta:
+
+| Inclusione | ID campione | Risultato (NTU) | Misure / note |
+|---|---|---|---|
+| sì | QC10 | 10.03 | 3, scelta manuale disponibile |
+| sì | QC02 | 0.21 | 2, scelta manuale disponibile |
+| sì | 126101 | <0.10 | |
+| sì | 126102 | 1.42 | valore elevato |
+| no | (vuoto) | 0.42 | ID assente |
+| no | 126104 | (vuoto) | valore assente |
+
+Valori illustrativi. Colonna risultati con testo selezionabile, controlli per scelta duplicati separati dalla copia; evidenziazioni visive accompagnate da note o simboli, non solo colore. Dettagli facoltativi per data/ora, valore grezzo, operatore originale e alternative. Evitare di appesantire la tabella.
+
+Due ordinamenti, default configurabile e scelta immediata nella vista:
+- Originale: posizione dei record nel file, gruppi nella posizione della prima occorrenza; anomalie nelle posizioni originali.
+- ID crescente: campioni/QC validi in ordinamento naturale per ID (numerici 2 prima di 10), anomalie strutturali in fondo preservando il loro ordine relativo. Valori elevati o sotto LOQ rimangono tra i validi. Dopo correzione rientrano nella sequenza. Non modificare la sequenza del grezzo.
+
+## 6. Copia nel gestionale
+
+Requisito obbligatorio: comportamento essenziale da foglio Excel. Click cella; click+trascinamento; Shift+click per estendere intervallo; click intestazione per selezionare colonna; Ctrl+C copia l'intervallo; doppio click entra in modifica. Durante editing i normali comandi di testo restano disponibili. Non serve un componente spreadsheet completo. Implementare selezione rettangolare in tabella HTML leggera e verificare clipboard su browser aziendale, anche in relazione al secure context.
+
+Copia manuale: rispettare esattamente celle, ordine e vuoti dell'intervallo, senza decorazioni, conteggi, unità o intestazioni automatiche. Una colonna = un valore per riga; più colonne = TSV. Ctrl+C deve funzionare anche su intervalli parziali contenenti QC o celle vuote. Nessuna inclusione/esclusione automatica dentro l'intervallo manuale.
+
+Pulsante Copia risultati: tutti i risultati validi inclusi nel report, in ordine visualizzato; niente intestazione. Pulsante Copia tabella: ID e risultato delle stesse righe, TSV. Per escludere QC usare selezione manuale o inclusione report; non aggiungere flag QC dedicato senza necessità. Selezione per il report e selezione delle celle da copiare indipendenti. Esplicitare che le righe escluse non compaiono nella copia tramite pulsante; verificare l'allineamento nel gestionale. Non generare valori o righe mancanti.
+
+## 7. Operatori e strumenti
+
+Pannello admin comune: mappa sigla → nominativo. Operatore misura desunto dal campo Hach originale; operatore report proposto automaticamente e modificabile, senza cambiare sigla originale. Se più operatori o sigla ignota, scelta esplicita dell'operatore report. Nessun account individuale.
+
+Ogni chiavetta ha configurazione autonoma: sede/laboratorio, nome strumento, marca/modello (es. Hach TL2310), identificativo/cespite, hostname. Sede e identificativo disponibili nel CSV e stampa, nome/modello nel web e stampa. Il percorso SMB è completo, indipendente, impostato da amministratore secondo la struttura aziendale; non derivarlo da sede o cespite. Niente aggregazione tra dongle. Identificativo univoco aziendale e hostname distinti; evitare destinazioni sovrapposte.
+
+## 8. Cumulativo mensile
+
+Dataset di sole righe finali confermate, stesso risultato e ordinamento del report. Anomalie non corrette e righe escluse non sono aggiunte. QC validi inclusi per default. Il file mensile si aggiorna per data di archiviazione, non data misura; nessuna riscrittura o suddivisione dei grezzi per mese di misura. La data effettiva della misura è conservata. Nessuna colonna di audit o origine modifica. I risultati manuali appartengono al dataset finale, non al grezzo NTU.
+
+Schema proposto, da confermare prima dell'integrazione reale:
+```csv
+Data misura;Ora misura;ID campione;NTU;Operatore misura;Operatore report;Data report;Sede;ID strumento
+05/12/2026;08:31;QC10;10.03;DN;DN;05/12/2026;ABI;TURB-001
+05/12/2026;08:36;126101;<0.10;DN;DN;05/12/2026;ABI;TURB-001
+```
+UTF-8, separatore ;, punto decimale, escaping CSV corretto, intestazione unica. I valori sono dimostrativi; nessun dato reale. Per correzione manuale NTU senza timestamp reale della nuova misura non inventare data/ora: decidere con il CSV reale come rappresentare il dato disponibile. Il firmware non ricalcola né ordina i record del cumulativo.
+
+## 9. Stampa/PDF
+
+Anteprima A4, intestazione e logo configurabili, sede, nome, marca/modello e cespite, data report, operatore report, parametro e UM. Tabella N., ID campione, Torbidità (NTU), righe valide incluse nell'ordine corrente; QC inclusi se selezionati. Conteggio campioni con risultato (esclusi QC), LOQ se attivo, firma opzionale, paginazione. Nessun controllo operativo, duplicati grezzi o righe escluse. Verificare layout reale con esempio cartaceo e browser aziendale. window.print e CSS print; PDF mediante sistema operativo, nessun driver o PowerShell sul dongle.
+
+## 10. Configurazione e chiusura
+
+Unico pannello admin SPEC 01: sigle/nominativi, QC10 ID/target/min/max, QC02 ID/min opzionale/max, LOQ abilitazione/soglia, decimali, soglia evidenziazione campioni abilitazione/valore, ordinamento iniziale, intestazione/logo/firma e identificazione sede/strumento. Valori locali a ciascun dispositivo; configurazione persistente, non per browser. Validare numeri, intervalli e target; nessun default metrologico inventato.
+
+Archivia e torna in acquisizione invia dataset elaborato confermato e correzioni ID; SPEC 01 verifica revisione e persiste atomicamente a livello logico con recupero, archivia tutti i grezzi (anche esclusi) e restituisce USB. Copia e stampa non archiviano. Se non ci sono risultati validi, è possibile chiusura con zero risultati esplicitamente confermata; non confondere assenza del payload con zero risultati. Se più file disponibili ma solo alcuni elaborati, rendere evidente che tutti i CSV saranno archiviati, chiedendo conferma per file non elaborati (protezione proposta contro omissioni). Ritorno semplice e automatico non archiviano.
+
+## 11. Verifica e punti aperti
+
+Test minimi: file singolo/multiplo, duplicati campioni e QC, parità target, limiti esatti, LOQ prima di rounding, virgola/punto solo secondo formato reale, ID con zeri iniziali, record senza ID/valore, valori non validi, record non registrati, correzioni e riordinamento, merge duplicati dopo editing, NTU manuale o svuotato solo nell'elaborato, salvataggio ID nel solo campo autorizzato, grezzi e record esclusi preservati, stale input e reset durante chiusura, copia intervallo e celle vuote, più colonne, selezione indipendente, stampa multipagina, cumulativo/ordine, due strumenti con destinazioni distinte.
+
+Prima integrazione reale: acquisire CSV Hach anonimizzato e verificare campi, unità, formati ed errori; definire comportamento QC/ID ripetuti su più giorni/file, valori effettivi delle soglie, schema finale, contratto correzioni puntuali, data/ora per valori manuali e comportamento senza USB. Confermare layout di stampa su esempio reale e trasferimento Ctrl+C nel gestionale. Nessuna validazione hardware o software dichiarata in questa specifica.
