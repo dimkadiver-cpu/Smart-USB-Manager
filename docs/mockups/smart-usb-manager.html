@@ -217,7 +217,7 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
   }
   function archiveSearch(){
     const local=localMonths(),matches=s.archiveSearched?searchArchive(s.archiveQuery,s.archiveScope):[],remote=months().length-local.length;
-    return '<section class="card archive-search"><form id="archive-search-form"><label> Cerca campione<input id="archive-query" name="query" type="search" placeholder="ID campione" value="'+e(s.archiveQuery)+'" required '+(locked()||!local.length?'disabled':'')+'></label><label>Archivio<select name="scope" id="archive-scope" '+(locked()||!local.length?'disabled':'')+'>'+opt("all","Tutti i mesi locali",s.archiveScope)+local.map(m=>opt(m,monthLabel(m),s.archiveScope)).join("")+'</select></label><button type="submit" class="btn primary" '+(locked()||!local.length?'disabled':'')+'>'+icon("search")+' Cerca</button>'+(s.archiveSearched?btn("Azzera","clear-archive-search","","quiet",locked()):"")+'</form><p class="compact-info">Ricerca per ID completo nei cumulativi elaborati locali.'+(remote?' '+remote+' mesi disponibili soltanto in rete, esclusi dalla ricerca.':'')+'</p>'+
+    return '<section class="card archive-search"><form id="archive-search-form"><label> Cerca campione<input id="archive-query" name="query" type="search" placeholder="ID campione" value="'+e(s.archiveQuery)+'" required '+(locked()||!local.length?'disabled':'')+'></label><label>Archivio<select name="scope" id="archive-scope" '+(locked()||!local.length?'disabled':'')+'>'+opt("all","Tutti i mesi locali",s.archiveScope)+local.map(m=>opt(m,monthLabel(m),s.archiveScope)).join("")+'</select></label><button type="button" data-action="archive-search" class="btn primary" '+(locked()||!local.length?'disabled':'')+'>'+icon("search")+' Cerca</button>'+(s.archiveSearched?btn("Azzera","clear-archive-search","","quiet",locked()):"")+'</form><p class="compact-info">Ricerca per ID completo nei cumulativi elaborati locali.'+(remote?' '+remote+' mesi disponibili soltanto in rete, esclusi dalla ricerca.':'')+'</p>'+
       (s.archiveSearched?'<div class="search-result"><div class="card-head"><strong>'+matches.length+' risultati per '+e(s.archiveQuery)+'</strong></div>'+(matches.length?'<div class="table-wrap"><table><thead><tr><th>Data misura</th><th>ID campione</th><th>NTU</th><th>Operatore</th><th>Mese archivio</th><th></th></tr></thead><tbody>'+matches.map(({m,r})=>'<tr><td>'+e(r[0])+' '+e(r[1])+'</td><td>'+e(r[2])+'</td><td>'+e(r[3])+'</td><td>'+e(r[4])+'</td><td>'+e(monthLabel(m))+'</td><td>'+btn("Apri cumulativo","open-month-csv","eye","quiet",locked(),'data-value="'+m+'"')+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty-small">Nessun risultato nei cumulativi selezionati.</div>')+'</div>':"")+'</section>';
   }
   function archiveView(){
@@ -256,8 +256,8 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
       return '<div class="scrim"><section class="dialog confirm" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><div class="dialog-head"><h2 id="dialog-title">'+e(d.title)+'</h2><button class="icon-btn neutral-btn" data-action="close-dialog" aria-label="Chiudi">'+icon("close",22)+'</button></div><div class="dialog-body">'+banner(d.icon||"info",d.label,d.text,d.color||"blue")+'</div><div class="dialog-foot">'+btn("Annulla","close-dialog","","secondary")+(d.allowReturn?btn("Torna senza archiviare","return","usb","secondary"):"")+btn(d.confirm,d.action,d.icon||"check","primary",!!d.disabled)+'</div></section></div>';
     }
     if(!s.panel)return "";
-    if(s.panel==="settings"&&!s.authorized)return '<div class="scrim"><section class="dialog confirm" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><div class="dialog-head"><h2 id="dialog-title">Impostazioni</h2><button class="icon-btn neutral-btn" data-action="close-panel" aria-label="Chiudi">'+icon("close",22)+'</button></div><form id="login-form"><div class="dialog-body"><div class="hero-icon blue">'+icon("lock",28)+'</div><h3>Accesso amministrativo</h3><p class="muted">Dimostrazione dell’accesso protetto. Usa la password di esempio <strong>demo</strong>, non una password reale.</p><label class="field"><span>Password amministrativa</span><input required name="password" type="password" autocomplete="off" autofocus></label><p class="error-message" id="login-error" aria-live="polite"></p></div><div class="dialog-foot">'+btn("Annulla","close-panel","","secondary")+'<button class="btn primary" type="submit">'+icon("lock")+' Accedi</button></div></form></section></div>';
-    return '<div class="scrim"><section class="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><div class="dialog-head"><div><div class="eyebrow">AMMINISTRAZIONE</div><h2 id="dialog-title">Impostazioni</h2></div><button class="icon-btn neutral-btn" data-action="close-panel" aria-label="Chiudi">'+icon("close",23)+'</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie impostazioni">'+tabs.map(t=>'<button class="'+(s.settingsTab===t[0]?"active":"")+'" data-action="settings-tab" data-value="'+t[0]+'">'+icon(t[2])+'<span>'+t[1]+'</span></button>').join("")+'</nav><form id="settings-form" class="settings-form">'+settingsContent()+'</form></div><div class="dialog-foot"><span class="muted small grow">Configurazione simulata, valida in questa anteprima.</span>'+btn("Chiudi","close-panel","","secondary")+'<button form="settings-form" class="btn primary" type="submit">'+icon("check")+' Salva impostazioni</button></div></section></div>';
+    if(s.panel==="settings"&&!s.authorized)return '<div class="scrim"><section class="dialog confirm" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><div class="dialog-head"><h2 id="dialog-title">Impostazioni</h2><button class="icon-btn neutral-btn" data-action="close-panel" aria-label="Chiudi">'+icon("close",22)+'</button></div><form id="login-form"><div class="dialog-body"><div class="hero-icon blue">'+icon("lock",28)+'</div><h3>Accesso amministrativo</h3><p class="muted">Dimostrazione dell’accesso protetto. Usa la password di esempio <strong>demo</strong>, non una password reale.</p><label class="field"><span>Password amministrativa</span><input required name="password" type="password" autocomplete="off" autofocus></label><p class="error-message" id="login-error" aria-live="polite"></p></div><div class="dialog-foot">'+btn("Annulla","close-panel","","secondary")+'<button class="btn primary" type="button" data-action="login">'+icon("lock")+' Accedi</button></div></form></section></div>';
+    return '<div class="scrim"><section class="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><div class="dialog-head"><div><div class="eyebrow">AMMINISTRAZIONE</div><h2 id="dialog-title">Impostazioni</h2></div><button class="icon-btn neutral-btn" data-action="close-panel" aria-label="Chiudi">'+icon("close",23)+'</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie impostazioni">'+tabs.map(t=>'<button class="'+(s.settingsTab===t[0]?"active":"")+'" data-action="settings-tab" data-value="'+t[0]+'">'+icon(t[2])+'<span>'+t[1]+'</span></button>').join("")+'</nav><form id="settings-form" class="settings-form">'+settingsContent()+'</form></div><div class="dialog-foot"><span class="muted small grow">Configurazione simulata, valida in questa anteprima.</span>'+btn("Chiudi","close-panel","","secondary")+'<button class="btn primary" type="button" data-action="save-settings">'+icon("check")+' Salva impostazioni</button></div></section></div>';
   }
   function notifications(){const n=notices();return s.noticeOpen?'<div class="notifications card"><div class="card-head"><h3>Notifiche attive</h3><button class="icon-btn neutral-btn" data-action="notice" aria-label="Chiudi notifiche">'+icon("close")+'</button></div>'+(n.length?n.map(x=>'<div class="notice-row"><span class="'+x[3]+'">'+icon(x[0],20)+'</span><div><strong>'+e(x[1])+'</strong><p>'+e(x[2])+'</p></div></div>').join(""):'<div class="empty-small">'+icon("check",25)+'Nessun avviso attivo</div>')+'</div>':"";}
   function render(){
@@ -350,6 +350,9 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
       case "archive-confirm":if(!locked()&&s.files.length){const rr=reportRows(),n=rr.filter(r=>r.included).length;const missingOp=n>0&&!reportOperator(rr);dialog({title:"Archivia e torna in acquisizione",label:missingOp?"Operatore report da selezionare":n?n+" risultati elaborati":"Nessun risultato selezionato",allowReturn:true,disabled:missingOp,text:"Verranno archiviati tutti i "+s.files.length+" CSV, con le sole correzioni ID confermate, e aggiunti "+n+" risultati al cumulativo di dicembre."+(s.scope!=="all"?" Attenzione: gli altri CSV verranno archiviati anche se non elaborati.":"")+(n?"":" Confermare esplicitamente la chiusura senza risultati.")+(missingOp?" Per archiviare, annullare e selezionare l'operatore in Misurazioni.":""),confirm:"Archivia e torna",action:"confirm-archive",icon:"archive"});}break;
       case "confirm-archive":if(!s.dialog?.disabled)archiveCurrent();break;
       case "close-dialog":s.dialog=null;render();restoreFocus();break;
+      case "login":loginDemo();break;
+      case "save-settings":if(s.panel==="settings"&&s.authorized){const form=$("#settings-form");if(form)saveSettings(form);}break;
+      case "archive-search":submitArchiveSearch();break;
       case "settings":focusBefore=document.activeElement;s.panel="settings";s.noticeOpen=false;render();break;
       case "close-panel":s.panel="";s.authorized=false;render();restoreFocus();break;
       case "settings-tab":s.settingsTab=v;render();break;
@@ -372,13 +375,32 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
       case "recover":case "restart":if(!s.busy){s.sd="ok";s.panel="";s.authorized=false;transition("acquisition","Avvio / recupero completato");}break;
     }
   });
+  function loginDemo(){
+    if(s.panel!=="settings"||s.authorized)return;
+    const input=$('#login-form input[name="password"]'),error=$("#login-error");
+    if(!input)return;
+    if(input.value.trim()==="demo"){s.authorized=true;render();}
+    else if(error){error.textContent="Password dimostrativa non valida.";input.focus();}
+  }
+  function submitArchiveSearch(){
+    if(locked()||s.tab!=="archive")return;
+    const input=$("#archive-query"),select=$("#archive-scope");if(!input||!select)return;
+    const q=input.value.trim(),scope=select.value;
+    if(!q){input.focus();notify("Inserire l'ID campione.");return;}
+    if(!(scope==="all"||localMonths().includes(scope)))return;
+    s.archiveQuery=q;s.archiveScope=scope;s.archiveSearched=true;render();
+  }
+  // Direct local actions work even if the embedded viewer disallows form submission.
   root.addEventListener("submit",ev=>{
     ev.preventDefault();const f=ev.target;
-    if(f.id==="archive-search-form"){if(locked())return;const data=new FormData(f),q=String(data.get("query")||"").trim(),scope=String(data.get("scope")||"all");if(!q||!(scope==="all"||localMonths().includes(scope)))return;s.archiveQuery=q;s.archiveScope=scope;s.archiveSearched=true;render();return;}
-    if(f.id==="login-form"){
-      if(new FormData(f).get("password")==="demo"){s.authorized=true;render();}
-      else $("#login-error").textContent="Password dimostrativa non valida.";
-    }else if(f.id==="settings-form")saveSettings(f);
+    if(f.id==="login-form")loginDemo();
+    else if(f.id==="archive-search-form")submitArchiveSearch();
+    else if(f.id==="settings-form"&&s.authorized)saveSettings(f);
+  });
+  root.addEventListener("keydown",ev=>{
+    if(ev.key!=="Enter"||ev.isComposing)return;
+    if(ev.target.matches('#login-form input[name="password"]')){ev.preventDefault();loginDemo();}
+    else if(ev.target.id==="archive-query"){ev.preventDefault();submitArchiveSearch();}
   });
   root.addEventListener("change",ev=>{
     const t=ev.target;
