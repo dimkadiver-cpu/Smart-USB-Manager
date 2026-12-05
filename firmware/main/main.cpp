@@ -84,7 +84,7 @@ static bool start_usb() {
     const tinyusb_config_t usb = TINYUSB_DEFAULT_CONFIG(usb_event);
     return ok(tinyusb_driver_install(&usb), "USB device install");
 }
-static bool stop_usb_and_mount_fat() {
+[[maybe_unused]] static bool stop_usb_and_mount_fat() {
     // Experimental PC-only procedure. Human safe-eject acknowledgement is not proof
     // of host cache persistence. Stop the USB task before deleting its storage.
     // The pinned delete API refuses outstanding deferred writes.
@@ -100,7 +100,7 @@ static bool stop_usb_and_mount_fat() {
     mount.max_files = 2;
     return ok(esp_vfs_fat_sdmmc_mount(MOUNT, &host, &slot, &mount, &fat_card), "exclusive FAT mount") && fat_card;
 }
-static bool return_to_usb() {
+[[maybe_unused]] static bool return_to_usb() {
     if (!fat_card || !ok(esp_vfs_fat_sdcard_unmount(MOUNT, fat_card), "FAT unmount")) return false;
     fat_card = nullptr;
     return start_usb();
@@ -110,7 +110,7 @@ static esp_err_t reply(httpd_req_t *req, const char *status, const char *body) {
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     return httpd_resp_sendstr(req, body);
 }
-static bool header_is(httpd_req_t *req, const char *name, const char *value) {
+[[maybe_unused]] static bool header_is(httpd_req_t *req, const char *name, const char *value) {
     char actual[32]{};
     return httpd_req_get_hdr_value_str(req, name, actual, sizeof(actual)) == ESP_OK &&
         strcmp(actual, value) == 0;
@@ -125,7 +125,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
         static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()),
-#if CONFIG_SMART_USB_POC_HANDOFF
+#ifdef CONFIG_SMART_USB_POC_HANDOFF
         "true"
 #else
         "false"
@@ -136,7 +136,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
     return httpd_resp_sendstr(req, json);
 }
 static esp_err_t consult_handler(httpd_req_t *req) {
-#if !CONFIG_SMART_USB_POC_HANDOFF
+#ifndef CONFIG_SMART_USB_POC_HANDOFF
     return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
 #else
     if (req->content_len || !header_is(req, "X-PoC-Host-Ejected", "yes"))
@@ -150,7 +150,7 @@ static esp_err_t consult_handler(httpd_req_t *req) {
 #endif
 }
 static esp_err_t return_handler(httpd_req_t *req) {
-#if !CONFIG_SMART_USB_POC_HANDOFF
+#ifndef CONFIG_SMART_USB_POC_HANDOFF
     return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
 #else
     if (req->content_len || !header_is(req, "X-PoC-Command", "return"))

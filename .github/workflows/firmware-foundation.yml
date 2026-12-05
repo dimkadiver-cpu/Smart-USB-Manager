@@ -1,0 +1,74 @@
+name: Firmware foundation
+on:
+  push:
+    branches: [feature/firmware-foundation]
+    paths: ['firmware/**', '.github/workflows/firmware-foundation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash firmware/tests/run.sh
+  esp32s3:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.4
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build default and experimental configurations
+        shell: bash
+        working-directory: firmware
+        run: |
+          source /opt/esp/idf/export.sh
+          set -eo pipefail
+          mkdir -p evidence
+          {
+            idf.py --version
+            git -C "$IDF_PATH" rev-parse HEAD
+            python "$IDF_PATH/tools/idf_tools.py" list
+            echo "source commit: $GITHUB_SHA"
+            idf.py -B build-default -D SDKCONFIG=sdkconfig.ci-default -D SDKCONFIG_DEFAULTS=sdkconfig.defaults build
+            idf.py -B build-default -D SDKCONFIG=sdkconfig.ci-default size
+            idf.py -B build-poc -D SDKCONFIG=sdkconfig.ci-poc -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.poc.defaults' build
+            idf.py -B build-poc -D SDKCONFIG=sdkconfig.ci-poc size
+            echo "RESOLVED DEPENDENCIES:"
+            cat dependencies.lock
+            for b in build-default build-poc; do
+              mkdir -p "evidence/$b/bootloader" "evidence/$b/partition_table"
+              cp "$b/smart_usb_manager.bin" "$b/flasher_args.json" "$b/flash_args" "evidence/$b/"
+              cp "$b/bootloader/bootloader.bin" "evidence/$b/bootloader/"
+              cp "$b/partition_table/partition-table.bin" "evidence/$b/partition_table/"
+            done
+            cp dependencies.lock sdkconfig.ci-default sdkconfig.ci-poc evidence/
+            echo "$GITHUB_SHA" > evidence/commit.txt
+            (cd evidence && find . -type f ! -name SHA256SUMS ! -name build.log -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+            cat evidence/SHA256SUMS
+          } 2>&1 | tee evidence/build.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firmware-build-evidence
+          path: firmware/evidence/
+          retention-days: 14
+  smb-compile-only:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.4
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Optional separate libsmb2 compile (no share connection)
+        shell: bash
+        working-directory: firmware
+        run: |
+          source /opt/esp/idf/export.sh
+          set -eo pipefail
+          bash tools/probe_smb.sh 2>&1 | tee smb-probe.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smb-compile-log
+          path: firmware/smb-probe.log
+          retention-days: 14

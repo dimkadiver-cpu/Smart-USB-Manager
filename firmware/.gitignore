@@ -3,3 +3,5 @@
 /sdkconfig
 /sdkconfig.old
 /sdkconfig.local
+/sdkconfig.ci-*
+/sdkconfig.smb-probe

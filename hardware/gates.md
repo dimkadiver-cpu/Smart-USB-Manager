@@ -1,0 +1,50 @@
+# Hardware gates — NOT-RUN / BLOCKED
+
+Record date, board revision, firmware commit, toolchain/lockfile, binary hash, SD model/size, power supply, host, operator and observations for each run. Attach only anonymized logs/hashes; no laboratory CSV or credentials in Git. PASS/FAIL/PARTIAL/BLOCKED/NOT-RUN are distinct. All tests use disposable FAT32 test media and non-production measurements. Stop on any unexplained loss, duplicate, corruption, reset, mount overlap or unsafe power event; preserve evidence rather than formatting.
+
+| Gate | Initial status | Prerequisite |
+|---|---|---|
+| 1 board/SD/power | BLOCKED | Physical T-Dongle-S3, built and identified firmware |
+| 2 MSC/CSV | BLOCKED | Gate 1; PC first, then TL2310 |
+| 3 handoff/cache | BLOCKED | Gates 1–2 and explicit controlled test procedure |
+| 4 SMB | BLOCKED | Authorized share and physical/network test environment |
+| 5 integration | NOT-RUN | C1–D and gates 1–4 |
+
+## Bring-up — gate 1
+
+1. Confirm standard (not Plus/Dual), PCB revision, nominal flash/PSRAM and pin mapping against LILYGO docs. Record photo/revision, confirm SD pins and UART. Use disposable FAT32 SD; do not format via firmware. Preserve any irreplaceable original firmware/data before flash if authorized.
+2. Hold BOOT on insertion, identify COM port, flash the exact local build with idf.py -p COMx flash; unplug/replug without BOOT. Verify recovery by entering bootloader again, without erase-flash. UART 3.3V or test HTTP logs; no simultaneous assumed USB Serial/JTAG during MSC.
+3. Default build: confirm boot, USB media and SD read/write from PC, no firmware FAT access. Boot without SD and invalid filesystem (separate disposable card): no automatic format, diagnostic/error; never expect automatic retry. Enable PoC only after default boot verified.
+4. Check supply under SD writes, Wi-Fi, barcode attached; record brownout/reset, voltage/current if measurable, heap min/largest internal/stack HWM. Verify stable operation; Hach power suitability not inferred from nominal board specs.
+
+## Gate 2 — MSC persistence
+
+1. Windows: one volume, enumerate, create logger/POC.CSV with synthetic unique lines; create Backup/sentinel.csv. Record independent expected records and SHA-256 of both via Get-FileHash. Write/append, safely eject, reconnect; compare bytes and hashes. Repeat; inspect OS disk errors. Verify download blocked in USB_HOST.
+2. Normal USB reference on TL2310: Continue file, measure independently recorded IDs/time/values, reinsert during same power cycle, reboot, manually export. Record file paths/names and compare independent list; capture anonymized format. Separately test removal of current CSV and record recreation name/content, measure while USB absent and manual export behavior. No PoC assumptions.
+3. Repeat with dongle in acquisition only after PC pass; verify raw records, hash, unchanged Backup sentinel; compare with normal USB reference. Do not expose production data. Any corruption or unexplained record mismatch fails.
+
+## Gate 3 — experimental handoff (blocking)
+
+PC first: configure PoC handoff and disposable AP; connect to SmartUSB-PoC, open http://192.168.4.1/. Use the test fixture from gate 2.
+- While USB_HOST verify GET /api/files/download returns 409. Verify consult without explicit confirmation rejected. Click Windows safe removal, wait OS success and keep power. Only then consult; record USB stop, MSC deletion/deferred check, SD deinit and FAT mount logs. Check state NONE/error if a step fails; never treat an accepted request or timeout as success. Download fixture, compare SHA-256 with pre-eject bytes.
+- Return without archive after download; verify FAT unmount before USB install, Windows re-enumeration, subsequent write persistence. Try two browsers, duplicate/conflicting requests, interrupted download and return after close; wrong-owner reads rejected. Test missing/non-FAT media only on expendable cards; no formatting. Capture USB late events and pending I/O behavior.
+- PC safe removal acknowledgement is not proof of Hach flush. Before attempting handoff on TL2310, identify actual end-of-write and host release mechanism using independent measurement records and capture evidence. The test HTTP header is not a host-cache confirmation. If no defensible procedure exists, STOP (do not use consult on TL2310).
+- Only after a controlled procedure is established, test Hach end measurement -> host release -> exclusive FAT read -> return; check original bytes, sentinel, no missing/duplicated records, same CSV continued after simple return. Test moving a disposable CSV with verified copy or validated rename in a separate controlled procedure (no archive endpoint in this PoC), then new measure, record name/content, compare independent record list. Test measurements without USB and manual export. Repeat at least 20 proposed cycles across multiple power cycles. Compare hashes and individual records, not counts alone. Gate PASS only with demonstrably supported safe procedure, no unexplained host resets, missing/duplicate/altered records, corruption or overlapping ownership. Otherwise STOP consultation and closure.
+
+## Gate 4 — SMB (independent)
+
+Obtain IT approval, exact authorized destination and dialect, signing/encryption/authentication requirements; account restricted to test share. No SMB1 downgrade. Test temporary remote copy, readback/hash, rename, conflict, interrupted transfer, DNS/network timeout, resource footprint, manual retrieval. Compile-only probe is not a pass. No automatic deletion.
+
+## Gate 5 — integrated
+
+After implementation of C1–D, repeat gates with full firmware, at least proposed 20 cycles and 4 h load, measure heap/DMA/stack/throughput and check failure/recovery cases, report/print/clipboard, security and SPEC 02 on actual anonymized CSV. No release without approval.
+
+## Evidence record (copy per run)
+
+- Gate/test:
+- Commit, IDF, lock hash, binary SHA-256:
+- Board/SD/host, test date, condition:
+- Expected / observed results (independent records and hashes):
+- UART/HTTP/USB/power evidence:
+- Result and reason:
+- Open issue / next controlled verification:
