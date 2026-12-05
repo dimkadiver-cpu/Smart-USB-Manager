@@ -47,4 +47,6 @@ See [hardware bring-up](../hardware/gates.md). Never erase-flash by default, do 
 
 ## Evidence
 
+Phase A software complete as of 2026-12-05. All jobs in [CI run 47544129199](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199) passed, including unchanged lock, AP-enabled link check and artifact download/hash validation. Tested source `76d8cc53fdab687f6b3a29c72f49b29b0be1e70c`; subsequent handoff updates are documentation-only. Use [verified ZIP](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199/artifacts/15943186883) before 2026-12-19, or regenerate with the pinned toolchain/lock. Its two published variants both have AP disabled; local AP-enabled PoC build is required for HTTP physical tests. Never use a production credential. Start with [handoff](../docs/HANDOFF.md) and gate 1 on PC when hardware arrives.
+
 See [pre-hardware report](../docs/phase-a-pre-hardware.md). Build logs, sizes, hashes and artifact links are recorded there. Build success does not establish physical gates or production approval.

@@ -5,7 +5,7 @@
 - Baseline documentale precedente: 573c8265f05ee291cab0d650832d92faaec93cb3
 - Requisiti: [SPEC 01 v1.6](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.2](../specs/02-report-manager.md)
 - [Handoff](../HANDOFF.md) · [Mockup interattivo aggiornato](../mockups/smart-usb-manager.html)
-- Stato: da eseguire; nessun firmware, build o gate dichiarato completato
+- Stato aggiornato 2026-12-05: fase A software completata sul branch `feature/firmware-foundation` (CI finale PASS); gate fisici NON ESEGUITI, C1–D produttivi non avviati. [Report fase A](../phase-a-pre-hardware.md) · [Gate hardware](../../hardware/gates.md). Main invariato. Aggiornamento di avanzamento, senza modifica di requisiti o versione del piano.
 
 ## 1. Strategia
 
@@ -16,26 +16,26 @@ Non sviluppare parser Hach nel firmware, cumulativo grezzo, sessioni utente o ap
 ## 2. PRE-HARDWARE — Lavoro eseguibile subito
 
 ### A1 — Build minima riproducibile
-- [ ] Creare branch di implementazione dalla SPEC aggiornata, quando autorizzato; un solo progetto firmware/ con CMake, sdkconfig.defaults, main e dipendenze fissate.
-- [ ] Target esp32s3, ESP-IDF e esp_tinyusb compatibili. Candidati della revisione precedente: ESP-IDF 5.5.4 ed esp_tinyusb 2.4.0, da verificare, non versioni imposte. Fissare toolchain e lockfile. Nessuna PSRAM presunta.
-- [ ] Prima build effettiva, istruzioni Windows/flash BOOT e una CI semplice se disponibile, con artefatti BIN, bootloader, partition table, flasher_args, hash, commit e log size. Nessuna pubblicazione automatica o credenziale in CI.
-- [ ] Verificare pinout LILYGO standard: candidati SDMMC CLK12/CMD16/D0 14/D1 17/D2 21/D3 18; APA102 DAT40/CLK39, BOOT0, UART TX43/RX44; controllare LCD e revisione effettiva prima dell'uso.
+- [x] Creare branch di implementazione dalla SPEC aggiornata, quando autorizzato; un solo progetto firmware/ con CMake, sdkconfig.defaults, main e dipendenze fissate.
+- [x] Target esp32s3, ESP-IDF e esp_tinyusb compatibili. Candidati della revisione precedente: ESP-IDF 5.5.4 ed esp_tinyusb 2.4.0, da verificare, non versioni imposte. Fissare toolchain e lockfile. Nessuna PSRAM presunta.
+- [x] Prima build effettiva, istruzioni Windows/flash BOOT e una CI semplice se disponibile, con artefatti BIN, bootloader, partition table, flasher_args, hash, commit e log size. Nessuna pubblicazione automatica o credenziale in CI.
+- [ ] Verificare pinout LILYGO standard: candidati SDMMC CLK12/CMD16/D0 14/D1 17/D2 21/D3 18; APA102 DAT40/CLK39, BOOT0, UART TX43/RX44; controllare LCD e revisione effettiva prima dell'uso. Documentazione/pinout candidato verificati; verifica fisica rinviata al gate 1 (non impedisce uscita A software).
 
 ### A2 — PoC USB/SD e pagina minimale
-- [ ] Adattare esempio MSC ufficiale con SD, nessun doppio mount e auto-format disattivata.
-- [ ] Coordinatore minimo: NONE/USB_HOST/FIRMWARE; stato globale, operazione attiva e conferme reali. Eventi tardivi non riabilitano storage.
-- [ ] Wi-Fi di prova, endpoint status, comando esplicito di consultazione/ritorno, download semplice solo quando FIRMWARE. Handoff sperimentale in build/procedura di test su dati non produttivi.
-- [ ] Diagnostica USB, mount/unmount, reset, heap minimo e blocco maggiore, stack; non presumere console USB Serial/JTAG disponibile durante MSC (PHY condivisa). HTTP o UART documentata come alternativa.
-- [ ] Test logici mirati: conflitti, mount fallito, accesso negato a proprietà errata, ritorno dopo chiusura I/O; fake solo nei test.
-- [ ] Compilare e documentare artefatto e istruzioni di prova. Niente UI definitiva, configurazione estesa, display completo, recovery generale o SMB integrato obbligatorio in questa prima build.
+- [x] Adattare esempio MSC ufficiale con SD, nessun doppio mount e auto-format disattivata.
+- [x] Coordinatore minimo: NONE/USB_HOST/FIRMWARE; stato globale, operazione attiva e conferme reali. Eventi tardivi non riabilitano storage.
+- [x] Wi-Fi di prova, endpoint status, comando esplicito di consultazione/ritorno, download semplice solo quando FIRMWARE. Handoff sperimentale in build/procedura di test su dati non produttivi.
+- [x] Diagnostica USB, mount/unmount, reset, heap minimo e blocco maggiore, stack; non presumere console USB Serial/JTAG disponibile durante MSC (PHY condivisa). HTTP o UART documentata come alternativa.
+- [x] Test logici mirati: conflitti, mount fallito, accesso negato a proprietà errata, ritorno dopo chiusura I/O; fake solo nei test.
+- [x] Compilare e documentare artefatto e istruzioni di prova. Niente UI definitiva, configurazione estesa, display completo, recovery generale o SMB integrato obbligatorio in questa prima build.
 
 ### A3 — Preparazione parallela, non bloccante
-- [ ] Verificare compilazione libsmb2 con ESP-IDF e licenze; comando di prova separato nello stesso progetto, senza connettersi alla rete reale dalla CI.
-- [ ] Preparare test sintetici per chiusura con payload elaborato, collisioni, retry e interruzioni; non inventare schema analitico.
-- [ ] Preparare una checklist hardware/gates.md e istruzioni bring-up. Annotare commit, versione toolchain, PASS/FAIL/PARTIAL/BLOCKED/NOT-RUN ed evidenze.
-- [ ] Se disponibili prima del dongle: prova chiavetta normale su TL2310, ricreazione file, misure senza USB, esportazione manuale e CSV anonimizzato; raccogliere requisiti SMB non sensibili.
+- [x] Verificare compilazione libsmb2 con ESP-IDF e licenze; comando di prova separato nello stesso progetto, senza connettersi alla rete reale dalla CI.
+- [x] Preparare test sintetici per chiusura con payload elaborato, collisioni, retry e interruzioni; non inventare schema analitico.
+- [x] Preparare una checklist hardware/gates.md e istruzioni bring-up. Annotare commit, versione toolchain, PASS/FAIL/PARTIAL/BLOCKED/NOT-RUN ed evidenze.
+- [ ] Se disponibili prima del dongle: prova chiavetta normale su TL2310, ricreazione file, misure senza USB, esportazione manuale e CSV anonimizzato; raccogliere requisiti SMB non sensibili. Prove precedenti su chiavetta normale parziali; completare al gate 2/4, opzionale prima dell'hardware.
 
-**Uscita A:** build PoC USB/SD/web riuscita e riproducibile, esiti test e guida flash. Eventuali altre build/test separati esplicitati. Nessuna dichiarazione di funzionamento fisico.
+**Uscita A:** build PoC USB/SD/web riuscita e riproducibile, esiti test e guida flash. Eventuali altre build/test separati esplicitati. Nessuna dichiarazione di funzionamento fisico. **Uscita A software soddisfatta:** [CI 47544129199](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199), commit sorgente `76d8cc53fdab687f6b3a29c72f49b29b0be1e70c`; prove fisiche ancora bloccate.
 
 ## 3. HARDWARE REQUIRED — Rischi fondamentali
 
@@ -118,4 +118,4 @@ Implementazione:
 - [ ] Verificare criteri SPEC §10: nessun dato atteso mancante, duplicato introdotto, originale alterato fuori dalle correzioni ID autorizzate, CSV corrotto, doppio mount o riavvio Hach richiesto nell'handoff supportato. Evidenze indipendenti, non solo conteggi.
 - [ ] Consegnare firmware identificato da commit e build, istruzioni installazione/recupero e uso quotidiano, limiti, decisioni aperte e report gate. Nessun rilascio operativo prima di evidenze e approvazione.
 
-Un gate fallito richiede revisione circoscritta, non aggiramenti, cambio hardware preventivo o introduzione automatica di agenti PC. Non committare credenziali/dati reali. Il piano non dichiara alcuna attività eseguita.
+Un gate fallito richiede revisione circoscritta, non aggiramenti, cambio hardware preventivo o introduzione automatica di agenti PC. Non committare credenziali/dati reali. Le spunte della fase A attestano soltanto attività software documentate nel report fase A; nessun gate fisico è stato superato.

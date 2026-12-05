@@ -1,6 +1,6 @@
 # Handoff — Smart USB Manager
 
-Aggiornato 2026-12-05. Progettazione funzionale consolidata su main tramite PR #1, merge commit `e2876ea377c3c2ff0d6f3f69194a4dd451ea9de5`. SPEC 01 v1.6, SPEC 02 v0.2, piano v1.5 e mockup sono la baseline. Al momento del merge il repository contiene soltanto documentazione e mockup: nessuna directory firmware/, build firmware o gate fisico completato. I documenti correnti prevalgono sulle decisioni storiche incompatibili.
+Aggiornato 2026-12-05 — **fase A PRE-HARDWARE conclusa; pausa pianificata fino all'arrivo del T-Dongle-S3 fisico.** Progettazione funzionale consolidata su main tramite PR #1 (merge commit `e2876ea377c3c2ff0d6f3f69194a4dd451ea9de5`); SPEC 01 v1.6, SPEC 02 v0.2, piano v1.5 e mockup restano la baseline funzionale. I documenti correnti prevalgono sulle decisioni storiche incompatibili. Il firmware PoC e le evidenze sono sul branch `feature/firmware-foundation`, NON su main. Main di partenza: `efc0c28621a97066eb03a7086a0629c2b0926341`. Nessun merge autorizzato.
 
 ## Documenti autorevoli
 
@@ -8,6 +8,9 @@ Aggiornato 2026-12-05. Progettazione funzionale consolidata su main tramite PR #
 - [Piano v1.5](plans/2026-12-02-smart-usb-manager-implementation.md)
 - [Mockup HTML aggiornato](mockups/smart-usb-manager.html), stile approvato conservato: riferimento grafico, non simulazione da usare come logica di produzione.
 - [SPEC 02 v0.2 — Report Manager](specs/02-report-manager.md): requisiti funzionali concordati, formato Hach e contratto da verificare su CSV reale.
+- [Report conclusivo fase A](phase-a-pre-hardware.md): build, test, versioni, limiti, hash e prove CI.
+- [Guida firmware Windows e flash](../firmware/README.md) e [checklist hardware](../hardware/gates.md): punti di partenza operativi.
+- [Lockfile effettivo](../firmware/dependencies.lock) e [workflow CI](../.github/workflows/firmware-foundation.yml).
 
 ## Visione confermata
 
@@ -27,17 +30,36 @@ Criterio mese confermato: data locale della chiusura accettata per tutti gli ori
 
 Stack candidato ESP-IDF/C++, TinyUSB/esp_tinyusb, microSD FAT32, NVS, HTTP/HTTPS, libsmb2, SNTP, display/LED. Scheda standard senza PSRAM secondo documentazione, verifica fisica e misure risorse. Un solo progetto; niente database, motore universale, sync engine o frontend pesante.
 
+## Stato verificato al termine della fase A
+
+| Area | Stato al 2026-12-05 |
+|---|---|
+| A1 — progetto, toolchain, lock, build e guida flash | PASS software; pinout e revisione ancora candidati |
+| A2 — PoC USB MSC/SD, coordinatore, Wi-Fi/HTTP, download | PASS compilazione/link e test logici; nessuna prova sul dispositivo |
+| A3 — recovery sintetico, checklist, libsmb2 | PASS test/modello e compilazione separata; niente recovery produttivo o connessione SMB |
+| Gate 1, 2, 3, 4 | BLOCKED / non eseguiti |
+| C1–C4, D e gate 5 | NON AVVIATI (mockup dimostrativo già approvato) |
+
+- Commit sorgente verificato dalla CI: `76d8cc53fdab687f6b3a29c72f49b29b0be1e70c`. Chiusura fase A documentata in `3cb1cc10f4e61652f5846a727231fa2eb97cf147`; gli aggiornamenti di handoff successivi sono soltanto documentali. Verificare sempre HEAD e main reali all'avvio.
+- [CI finale 47544129199](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199): tutti e tre i job PASS, 9 test C++ (UBSan, warning come errori), 5 test Python sintetici, tre configurazioni ESP32-S3 (standard, handoff sperimentale, AP attivo), lockfile invariato, 14 checksum verificati prima dell'upload e dopo il download. libsmb2 6.2 compilata separatamente; warning upstream presenti. La CI precedente aveva fallito per safe.directory Git in Docker, corretto; non ripetere quel debug salvo nuove evidenze.
+- Versioni fissate: ESP-IDF 5.5.4, esp_tinyusb 2.4.0, TinyUSB 0.21.0~2, GCC Xtensa 14.2.0. Immagine Docker e lockfile pin; SHA-256 lock `0474fdbbc468e5f4af4ca4103f798df5ebe4a5ad8dee0affac0e64ac3a860e02`. Dettagli nel report.
+- BIN standard e sperimentale con AP disabilitato: 319552 byte. Configurazione AP/HTTP/FAT attiva: 911152/1536000 byte (59,32% partizione), DIRAM statica 116263/341760 (34,02%); IRAM dedicata 16384/16384. Sono dati del linker, non heap o stack reali.
+- [ZIP firmware verificato](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199/artifacts/15943186883), SHA-256 `e18571e752a380497398eb284c774125d27dc922f0791d16da22264a8e7f926f`, scadenza 2026-12-19. Contiene BIN standard e sperimentale senza password, bootloader, tabella partizioni, parametri flash, lock, configurazioni, log e SHA256SUMS. Se scaduto, rigenerare dal branch con toolchain fissata; non scaricare binari non identificati. La build AP attivo con stringa pubblica di test è stata compilata e linkata, ma volutamente non pubblicata. Per HTTP fisico creare localmente una build PoC con password temporanea, non quella aziendale.
+- Non è stata eseguita alcuna prova di flash, USB reale, Wi-Fi reale, cache Hach, FAT fisica o SMB reale. Test recovery sintetici non attestano persistenza. La riproducibilità verificata riguarda dipendenze/toolchain e ricompilazione, non identità bit per bit tra commit diversi.
+
 ## Ripartenza con un nuovo agente — incarico immediato
 
-**Obiettivo:** avviare esclusivamente la fase A PRE-HARDWARE del piano v1.5. Non riaprire la progettazione o riscrivere il mockup. La fase di implementazione produttiva non è ancora autorizzata dai risultati hardware.
+**Quando l'utente conferma che il T-Dongle-S3 è arrivato: avviare esclusivamente il collaudo hardware (fase B / gate 1–3 del piano v1.5).** Non ricominciare la fase A, non creare inutilmente un secondo branch, non ridisegnare il mockup e non iniziare C1–D prima dei relativi gate. Non effettuare merge su main senza autorizzazione esplicita.
 
-1. Leggere integralmente le due specifiche e il piano, verificare lo stato di main e creare un branch di lavoro `feature/firmware-foundation` da main aggiornato. Lavorare per commit piccoli e verificabili; non effettuare merge su main senza richiesta esplicita.
-2. A1: verificare documentazione ufficiale ESP-IDF, esp_tinyusb e LILYGO T-Dongle-S3 standard (non Plus). Fissare versioni compatibili, target esp32s3, dipendenze/lockfile e pinout candidato; creare un solo progetto `firmware/`. Eseguire build reale riproducibile, registrare versioni, log size, artefatti e hash; istruzioni flash/recupero Windows. Non presumere PSRAM né pin definitivi prima di verifica della revisione.
-3. A2: PoC minimale USB MSC/microSD FAT32/Wi-Fi/web. Un coordinatore con ownership NONE/USB_HOST/FIRMWARE; nessun mount concorrente, auto-format disattivata, nessun accesso file quando USB_HOST. Pagina minimale e status, comandi espliciti di consultazione/ritorno, download semplice solo quando FIRMWARE. Handoff sperimentale, con esiti distinti da richieste accettate; non dichiarare l'handoff sicuro sul TL2310 prima delle prove fisiche. Diagnostica e test logici (conflitti, eventi tardivi, mount fallito, I/O attivo e ritorno). Fake solo nei test.
-4. A3: preparare `hardware/gates.md` e istruzioni bring-up, checklist PC/TL2310, test sintetici recovery e, se possibile, build libsmb2 separata senza collegamento alla rete reale. Attività indipendenti non bloccanti; non anticipare SMB produttivo, parser analitico, UI completa, display completo, pulizia o persistenza admin estesa.
-5. Consegna fase A: branch e commit, elenco modifiche, build e test effettivamente eseguiti con output riproducibile, artefatti e guida flash; documentare blocker e ogni gate come NOT-RUN/BLOCKED finché mancano evidenze. Se l'ambiente non consente build, non dichiarare PASS: fornire istruzioni precise e indicare il blocco.
+1. Leggere integralmente questo handoff, entrambe le SPEC, piano v1.5, report fase A, README firmware e hardware/gates.md. Verificare HEAD di `feature/firmware-foundation`, main, eventuali commit successivi e CI; riutilizzare il branch esistente. Su PC con accesso al repository: checkout del branch; se il clone esiste già, aggiornare solo con fast-forward. Non resettare il lavoro dell'utente.
+2. **Primo passo concreto:** identificare modello standard, revisione PCB e microSD di test FAT32; verificare pinout/flash/PSRAM, materiale per diagnostica UART 3,3 V (non obbligatorio per ogni prova), ambiente Windows/ESP-IDF e disponibilità del PC. Chiedere solo le informazioni fisiche mancanti (ad es. foto revisione o COM rilevata), non decisioni già consolidate. Non iniziare dal torbidimetro né usare dati reali.
+3. Gate 1, prima parte PC: controllare eventuale firmware/dati originali prima del flash, autorizzazione per sovrascrittura, entrare in BOOT, identificare COM, verificare hash e configurazione del BIN o ricompilare localmente con lock invariato. Usare procedura ufficiale/README. Mai erase-flash come default, mai formattazione automatica; usare microSD sacrificabile. Verificare boot, recupero, enumerazione USB, SD e diagnostica; registrare eventuali errori prima di modificare codice.
+4. Gate 2, parte PC: file sintetico `logger/POC.CSV` e sentinella `Backup/sentinel.csv`; hash, scrittura/append, espulsione sicura Windows, riconnessione e integrità. Per test HTTP/handoff preparare una build locale con `CONFIG_SMART_USB_POC_HANDOFF=y` e password AP temporanea 8–63 caratteri tramite menuconfig (non committare password, sdkconfig o BIN personalizzato).
+5. Gate 3, pre-verifica PC: collegarsi a SmartUSB-PoC, aprire http://192.168.4.1/, verificare status e rifiuto del download con USB_HOST. Solo dopo espulsione sicura del PC mantenendo alimentazione, usare consultazione; confrontare hash, verificare FAT esclusiva, ritorno MSC, nuove scritture, conflitti, eventi tardivi e interruzioni. Queste prove sono parte dei gate, non PASS del gate Hach.
+6. Soltanto dopo il percorso PC stabile, completare alimentazione reale Hach/barcode, baseline TL2310 con chiavetta normale, confronto dongle in acquisizione (gate 1–2), formato CSV anonimizzato e procedura di fine scrittura/rilascio host (gate 3). L'ack HTTP non dimostra flush Hach. Se manca un rilascio dimostrabile, STOP consultazione e chiusura. Verificare nome/contenuto del CSV ricreato, ritorno semplice, misure in assenza USB, export manuale e almeno 20 cicli proposti; dettagli in hardware/gates.md.
+7. Gate 4 SMB indipendente, solo su share autorizzata e con prerequisiti del piano; la libreria compilata non basta. C1–C4/D solo secondo prerequisiti, gate 5 e approvazione prima del rilascio. Registrare ogni prova in hardware/gates.md o in report di evidenza linkato, con commit, SHA-256 BIN, risultati e blocker. Un gate rimane NOT-RUN/BLOCKED/PARTIAL finché non soddisfa i criteri reali.
 
-**Confine di fase:** in attesa del T-Dongle-S3 non eseguire né simulare come superati i gate fisici. All'arrivo: gate 1 (scheda/SD/alimentazione), gate 2 (MSC/CSV, prima PC poi TL2310), gate 3 (handoff/cache/ricreazione, bloccante). Se non si dimostra esclusività e persistenza, fermare consultazione/chiusura produttive. Gate 4 SMB sulla rete autorizzata, anche in parallelo; C1–C4 e D solo secondo prerequisiti del piano; gate 5 prima del rilascio. Una build verde non dimostra integrità delle misure.
+**Limiti tecnici da mantenere:** PoC usa teardown/reinit USB + FAT separato perché il setter TinyUSB fissato non propaga correttamente gli errori interni; auto-mount disabilitato, ownership NONE/USB_HOST/FIRMWARE, errori latched, eventi USB solo diagnostici. Handoff disabilitato di default. HTTP seriale e sincrono, download fisso max 1 MiB e nessun endpoint archive o SMB produttivo. Non aggiungere recovery automatico o soluzioni per nascondere fallimenti. L'operatore deve osservare i risultati fisici; l'agente non può dichiararli da remoto senza evidenza.
 
 **Cose da non fare:** redesign, secondo progetto, database, nuove funzionalità non richieste, parser Hach nel firmware, riutilizzo dello stato demo come backend, credenziali reali o CSV riservati nel repo, formattazione/erase-flash automatici. Nessun cambio licenza o visibilità. Non chiedere di nuovo decisioni già nelle specifiche: segnalare solo ambiguità realmente bloccanti.
 

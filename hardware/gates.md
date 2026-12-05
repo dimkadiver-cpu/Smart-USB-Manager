@@ -1,5 +1,7 @@
 # Hardware gates — NOT-RUN / BLOCKED
 
+Checkpoint 2026-12-05: phase A software PASS ([evidence](../docs/phase-a-pre-hardware.md), [CI 47544129199](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199)); no physical test executed. Resume on `feature/firmware-foundation`, not main. Tested source `76d8cc53fdab687f6b3a29c72f49b29b0be1e70c`. See [handoff](../docs/HANDOFF.md) and [Windows build/flash](../firmware/README.md). Begin with PC-only portions of gates 1–3 before attempting TL2310 handoff; full gate PASS still requires applicable Hach checks. The PC-only preliminary checks do not relax any gate criterion.
+
 Record date, board revision, firmware commit, toolchain/lockfile, binary hash, SD model/size, power supply, host, operator and observations for each run. Attach only anonymized logs/hashes; no laboratory CSV or credentials in Git. PASS/FAIL/PARTIAL/BLOCKED/NOT-RUN are distinct. All tests use disposable FAT32 test media and non-production measurements. Stop on any unexplained loss, duplicate, corruption, reset, mount overlap or unsafe power event; preserve evidence rather than formatting.
 
 | Gate | Initial status | Prerequisite |
@@ -12,6 +14,8 @@ Record date, board revision, firmware commit, toolchain/lockfile, binary hash, S
 
 ## Bring-up — gate 1
 
+CI artifact has no AP password; default flash tests do not expose HTTP. To verify HTTP/status and experimental ownership transfer, rebuild locally with a disposable password and handoff enabled after default boot checks. Keep configuration/BIN containing the password local. Verify actual BIN hash and lockfile, not just the ZIP digest. Artifact expires 2026-12-19; regenerate if necessary.
+
 1. Confirm standard (not Plus/Dual), PCB revision, nominal flash/PSRAM and pin mapping against LILYGO docs. Record photo/revision, confirm SD pins and UART. Use disposable FAT32 SD; do not format via firmware. Preserve any irreplaceable original firmware/data before flash if authorized.
 2. Hold BOOT on insertion, identify COM port, flash the exact local build with idf.py -p COMx flash; unplug/replug without BOOT. Verify recovery by entering bootloader again, without erase-flash. UART 3.3V or test HTTP logs; no simultaneous assumed USB Serial/JTAG during MSC.
 3. Default build: confirm boot, USB media and SD read/write from PC, no firmware FAT access. Boot without SD and invalid filesystem (separate disposable card): no automatic format, diagnostic/error; never expect automatic retry. Enable PoC only after default boot verified.
@@ -19,7 +23,7 @@ Record date, board revision, firmware commit, toolchain/lockfile, binary hash, S
 
 ## Gate 2 — MSC persistence
 
-1. Windows: one volume, enumerate, create logger/POC.CSV with synthetic unique lines; create Backup/sentinel.csv. Record independent expected records and SHA-256 of both via Get-FileHash. Write/append, safely eject, reconnect; compare bytes and hashes. Repeat; inspect OS disk errors. Verify download blocked in USB_HOST.
+1. Windows: one volume, enumerate, create logger/POC.CSV with synthetic unique lines; create Backup/sentinel.csv. Record independent expected records and SHA-256 of both via Get-FileHash. Write/append, safely eject, reconnect; compare bytes and hashes. Repeat; inspect OS disk errors. Verify download blocked in USB_HOST when using the AP-enabled test build (not the blank-password build).
 2. Normal USB reference on TL2310: Continue file, measure independently recorded IDs/time/values, reinsert during same power cycle, reboot, manually export. Record file paths/names and compare independent list; capture anonymized format. Separately test removal of current CSV and record recreation name/content, measure while USB absent and manual export behavior. No PoC assumptions.
 3. Repeat with dongle in acquisition only after PC pass; verify raw records, hash, unchanged Backup sentinel; compare with normal USB reference. Do not expose production data. Any corruption or unexplained record mismatch fails.
 
