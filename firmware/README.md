@@ -6,7 +6,7 @@ No analytical parser, archiving, SMB network transfer, administrative panel, dis
 ## Baseline and source review (2026-12-05)
 
 - ESP-IDF **v5.5.4**, target esp32s3: [official guide](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/get-started/index.html).
-- esp_tinyusb **2.4.0**: [registry](https://components.espressif.com/components/espressif/esp_tinyusb/versions/2.4.0/readme), [exact upstream commit](https://github.com/espressif/esp-usb/tree/7963dbeaddee8798cae953cbcd2f1dc48c7589bf/device/esp_tinyusb). Registry lists ESP-IDF >=5.0. Transitive TinyUSB candidate pinned **0.21.0~2** ([registry](https://components.espressif.com/components/espressif/tinyusb/versions/0.21.0~2/readme)). Compatibility is source-reviewed, not established by successful build yet. IDF installs its associated compiler/toolchain; CI records actual versions. Component-manager dependencies.lock must be captured from real resolution and committed after review, never hand-invented.
+- esp_tinyusb **2.4.0**: [registry](https://components.espressif.com/components/espressif/esp_tinyusb/versions/2.4.0/readme), [exact upstream commit](https://github.com/espressif/esp-usb/tree/7963dbeaddee8798cae953cbcd2f1dc48c7589bf/device/esp_tinyusb). Registry lists ESP-IDF >=5.0. Transitive TinyUSB candidate pinned **0.21.0~2** ([registry](https://components.espressif.com/components/espressif/tinyusb/versions/0.21.0~2/readme)). Compatibility was confirmed by the initial CI builds; the actual component-manager dependencies.lock is checked in. CI rebuilds with the lock, checks it remains unchanged and records the compiler/toolchain.
 - [Official LILYGO standard board documentation](https://github.com/Xinyuan-LilyGO/T-Dongle-S3/blob/main/docs/en/t-dongle-s3/REAMDE.MD): nominal 16 MB quad SPI flash, 512 KB SRAM, no PSRAM. Candidate SDMMC CLK12/CMD16/D0 14/D1 17/D2 21/D3 18, APA102 DAT40/CLK39, BOOT0, QWIIC UART TX43/RX44, LCD ST7735 160x80. Confirm physical revision and electrical limits first. DIO flash configuration is a conservative candidate; LED and LCD not driven. No assumption about Hach port power.
 
 ## Why this handoff is experimental
@@ -28,7 +28,7 @@ idf.py build
 idf.py size
 ```
 
-Record commit, IDF and compiler versions, log, generated dependencies.lock and SHA-256 for application BIN, bootloader, partition table, flasher_args.json and flash_args. CI builds default and experimental variants without passwords; artifact not usable for web until local test password configured. For PC-only experimental test use idf.py menuconfig > Smart USB Manager - laboratory PoC: enable experimental handoff and choose a disposable 8–63 char AP password. Then idf.py build. Never use a real corporate credential. Save only non-secret evidence. Use same resolved lock for subsequent builds; verify CI and local lock before declaring reproducible.
+Record commit, IDF and compiler versions, log, generated dependencies.lock and SHA-256 for application BIN, bootloader, partition table, flasher_args.json and flash_args. CI publishes default and experimental variants without passwords; artifacts are not usable for web until a local test password is configured. A separate compile-only AP-enabled variant uses a public test value and checks that Wi-Fi, HTTP and FAT functions are linked; its binary is not published. For PC-only experimental test use idf.py menuconfig > Smart USB Manager - laboratory PoC: enable experimental handoff and choose a disposable 8–63 char AP password. Then idf.py build. Never use a real corporate credential. Save only non-secret evidence. Use same resolved lock for subsequent builds; verify CI and local lock before declaring reproducible.
 
 Host native tests (Linux/WSL with g++ and Python 3.10+):
 ```bash
@@ -47,4 +47,4 @@ See [hardware bring-up](../hardware/gates.md). Never erase-flash by default, do 
 
 ## Evidence
 
-See [pre-hardware report](../docs/phase-a-pre-hardware.md). No build PASS, binary, lockfile, physical gate or production approval is asserted until evidence exists.
+See [pre-hardware report](../docs/phase-a-pre-hardware.md). Build logs, sizes, hashes and artifact links are recorded there. Build success does not establish physical gates or production approval.

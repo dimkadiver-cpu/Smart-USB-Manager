@@ -14,7 +14,7 @@ jobs:
       - run: bash firmware/tests/run.sh
   esp32s3:
     runs-on: ubuntu-latest
-    container: espressif/idf:v5.5.4
+    container: espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +25,8 @@ jobs:
           source /opt/esp/idf/export.sh
           set -eo pipefail
           mkdir -p evidence
+          git diff --exit-code -- dependencies.lock
+          echo '0474fdbbc468e5f4af4ca4103f798df5ebe4a5ad8dee0affac0e64ac3a860e02  dependencies.lock' | sha256sum -c -
           {
             idf.py --version
             git -C "$IDF_PATH" rev-parse HEAD
@@ -34,6 +36,18 @@ jobs:
             idf.py -B build-default -D SDKCONFIG=sdkconfig.ci-default size
             idf.py -B build-poc -D SDKCONFIG=sdkconfig.ci-poc -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.poc.defaults' build
             idf.py -B build-poc -D SDKCONFIG=sdkconfig.ci-poc size
+            # Compile the live AP/HTTP code path with a public, throwaway test value.
+            # Do not publish this configuration or its binary.
+            printf '%s\n' 'CONFIG_SMART_USB_POC_AP_PASSWORD="CI-compile-only"' > sdkconfig.ci-ap.defaults
+            idf.py -B build-ap-check -D SDKCONFIG=sdkconfig.ci-ap -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.poc.defaults;sdkconfig.ci-ap.defaults' build
+            idf.py -B build-ap-check -D SDKCONFIG=sdkconfig.ci-ap size
+            grep -Fx 'CONFIG_SMART_USB_POC_AP_PASSWORD="CI-compile-only"' sdkconfig.ci-ap
+            grep -Fx 'CONFIG_SMART_USB_POC_HANDOFF=y' sdkconfig.ci-ap
+            xtensa-esp32s3-elf-nm build-ap-check/smart_usb_manager.elf > /tmp/smart-usb-symbols.txt
+            for symbol in esp_wifi_start httpd_start esp_vfs_fat_sdmmc_mount; do
+              grep -E "[[:space:]][Tt][[:space:]]${symbol}$" /tmp/smart-usb-symbols.txt
+            done
+            git diff --exit-code -- dependencies.lock
             echo "RESOLVED DEPENDENCIES:"
             cat dependencies.lock
             for b in build-default build-poc; do
@@ -46,6 +60,7 @@ jobs:
             echo "$GITHUB_SHA" > evidence/commit.txt
             (cd evidence && find . -type f ! -name SHA256SUMS ! -name build.log -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
             cat evidence/SHA256SUMS
+            (cd evidence && sha256sum -c SHA256SUMS)
           } 2>&1 | tee evidence/build.log
       - uses: actions/upload-artifact@v4
         if: always()
@@ -53,9 +68,18 @@ jobs:
           name: firmware-build-evidence
           path: firmware/evidence/
           retention-days: 14
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware-build-evidence
+          path: /tmp/verified-firmware-evidence
+      - name: Verify downloaded artifact contents
+        shell: bash
+        run: |
+          cd /tmp/verified-firmware-evidence
+          sha256sum -c SHA256SUMS
   smb-compile-only:
     runs-on: ubuntu-latest
-    container: espressif/idf:v5.5.4
+    container: espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -66,6 +90,7 @@ jobs:
           source /opt/esp/idf/export.sh
           set -eo pipefail
           bash tools/probe_smb.sh 2>&1 | tee smb-probe.log
+          git diff --exit-code -- dependencies.lock
       - uses: actions/upload-artifact@v4
         if: always()
         with:
