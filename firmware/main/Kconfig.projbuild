@@ -1,0 +1,14 @@
+menu "Smart USB Manager - laboratory PoC"
+    config SMART_USB_POC_HANDOFF
+        bool "Enable experimental handoff on disposable PC test media"
+        default n
+        help
+            Not validated on the TL2310. Requires explicit Windows safe removal.
+            Never enable on production media before physical gates pass.
+    config SMART_USB_POC_AP_PASSWORD
+        string "Disposable laboratory AP password (8-63 chars; blank disables Wi-Fi)"
+        default ""
+        help
+            Set only in local sdkconfig, not a real network credential.
+            This test password is embedded in the binary; do not distribute it.
+endmenu

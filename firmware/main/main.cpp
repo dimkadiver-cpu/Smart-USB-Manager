@@ -1,0 +1,264 @@
+#include <cstdio>
+#include <cstring>
+#include <cstdint>
+#include "sdkconfig.h"
+#include "ownership.hpp"
+#include "driver/sdmmc_host.h"
+#include "sdmmc_cmd.h"
+#include "esp_vfs_fat.h"
+#include "tinyusb.h"
+#include "tinyusb_default_config.h"
+#include "tinyusb_msc.h"
+#include "esp_log.h"
+#include "esp_system.h"
+#include "esp_heap_caps.h"
+#include "esp_timer.h"
+#include "esp_wifi.h"
+#include "esp_wifi_default.h"
+#include "esp_netif.h"
+#include "esp_event.h"
+#include "esp_http_server.h"
+#include "nvs_flash.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+using smartusb::Owner;
+using smartusb::Ownership;
+static const char *TAG = "smart_usb_poc";
+static const char *MOUNT = "/sd";
+static const char *FIXTURE = "/sd/logger/POC.CSV";
+static Ownership ownership; // app_main before server start, then single HTTP server task
+static sdmmc_card_t usb_card{};
+static sdmmc_card_t *fat_card = nullptr;
+static tinyusb_msc_storage_handle_t storage = nullptr;
+static const char *owner_name() {
+    switch (ownership.owner()) {
+        case Owner::USB_HOST: return "USB_HOST";
+        case Owner::FIRMWARE: return "FIRMWARE";
+        default: return "NONE";
+    }
+}
+static bool ok(esp_err_t result, const char *step) {
+    if (result != ESP_OK) {
+        ESP_LOGE(TAG, "%s: %s", step, esp_err_to_name(result));
+        return false;
+    }
+    ESP_LOGI(TAG, "%s: OK", step);
+    return true;
+}
+static sdmmc_slot_config_t slot_config() {
+    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot.clk = GPIO_NUM_12; slot.cmd = GPIO_NUM_16;
+    slot.d0 = GPIO_NUM_14; slot.d1 = GPIO_NUM_17;
+    slot.d2 = GPIO_NUM_21; slot.d3 = GPIO_NUM_18;
+    slot.width = 4;
+    slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+    return slot;
+}
+static void usb_event(tinyusb_event_t *event, void *) {
+    // Diagnostic only: a late attach/detach must never grant local FAT ownership.
+    ESP_LOGI(TAG, "USB event=%d", static_cast<int>(event->id));
+}
+static void msc_event(tinyusb_msc_storage_handle_t, tinyusb_msc_event_t *event, void *) {
+    ESP_LOGI(TAG, "MSC event=%d mount=%d", static_cast<int>(event->id), static_cast<int>(event->mount_point));
+}
+static bool start_usb() {
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    auto slot = slot_config();
+    if (!ok(sdmmc_host_init(), "SD host init")) return false;
+    if (!ok(sdmmc_host_init_slot(host.slot, &slot), "SD slot init")) return false;
+    if (!ok(sdmmc_card_init(&host, &usb_card), "SD card init")) return false;
+    tinyusb_msc_driver_config_t msc{};
+    msc.user_flags.auto_mount_off = 1;
+    msc.callback = msc_event;
+    if (!ok(tinyusb_msc_install_driver(&msc), "MSC install (auto mount off)")) return false;
+    tinyusb_msc_storage_config_t cfg{};
+    cfg.medium.card = &usb_card;
+    cfg.fat_fs.do_not_format = true;
+    cfg.fat_fs.config.format_if_mount_failed = false;
+    cfg.mount_point = TINYUSB_MSC_STORAGE_MOUNT_USB;
+    if (!ok(tinyusb_msc_new_storage_sdmmc(&cfg, &storage), "MSC SD storage")) return false;
+    tinyusb_msc_mount_point_t observed{};
+    if (!ok(tinyusb_msc_get_storage_mount_point(storage, &observed), "MSC initial owner") ||
+        observed != TINYUSB_MSC_STORAGE_MOUNT_USB) return false;
+    const tinyusb_config_t usb = TINYUSB_DEFAULT_CONFIG(usb_event);
+    return ok(tinyusb_driver_install(&usb), "USB device install");
+}
+static bool stop_usb_and_mount_fat() {
+    // Experimental PC-only procedure. Human safe-eject acknowledgement is not proof
+    // of host cache persistence. Stop the USB task before deleting its storage.
+    // The pinned delete API refuses outstanding deferred writes.
+    if (!ok(tinyusb_driver_uninstall(), "USB task/PHY stop")) return false;
+    if (!ok(tinyusb_msc_delete_storage(storage), "MSC storage delete / deferred write check")) return false;
+    storage = nullptr;
+    if (!ok(tinyusb_msc_uninstall_driver(), "MSC uninstall")) return false;
+    if (!ok(sdmmc_host_deinit(), "SD host deinit")) return false;
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    auto slot = slot_config();
+    esp_vfs_fat_sdmmc_mount_config_t mount{};
+    mount.format_if_mount_failed = false;
+    mount.max_files = 2;
+    return ok(esp_vfs_fat_sdmmc_mount(MOUNT, &host, &slot, &mount, &fat_card), "exclusive FAT mount") && fat_card;
+}
+static bool return_to_usb() {
+    if (!fat_card || !ok(esp_vfs_fat_sdcard_unmount(MOUNT, fat_card), "FAT unmount")) return false;
+    fat_card = nullptr;
+    return start_usb();
+}
+static esp_err_t reply(httpd_req_t *req, const char *status, const char *body) {
+    httpd_resp_set_status(req, status);
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    return httpd_resp_sendstr(req, body);
+}
+static bool header_is(httpd_req_t *req, const char *name, const char *value) {
+    char actual[32]{};
+    return httpd_req_get_hdr_value_str(req, name, actual, sizeof(actual)) == ESP_OK &&
+        strcmp(actual, value) == 0;
+}
+static esp_err_t status_handler(httpd_req_t *req) {
+    char json[384];
+    snprintf(json, sizeof(json),
+        "{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"heap_free\":%u,\"heap_min\":%u,"
+        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"experimental_handoff\":%s}",
+        owner_name(), ownership.busy() ? "true" : "false", ownership.failed() ? "true" : "false",
+        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+        static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+        static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()),
+#if CONFIG_SMART_USB_POC_HANDOFF
+        "true"
+#else
+        "false"
+#endif
+    );
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_sendstr(req, json);
+}
+static esp_err_t consult_handler(httpd_req_t *req) {
+#if !CONFIG_SMART_USB_POC_HANDOFF
+    return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
+#else
+    if (req->content_len || !header_is(req, "X-PoC-Host-Ejected", "yes"))
+        return reply(req, "400 Bad Request", "First safely eject disposable PC media; explicit confirmation required");
+    auto token = ownership.begin(Owner::FIRMWARE, true);
+    if (!token) return reply(req, "409 Conflict", "Storage state does not permit consult");
+    const bool success = stop_usb_and_mount_fat();
+    if (!ownership.complete(token, success ? Owner::FIRMWARE : Owner::NONE, success))
+        return reply(req, "500 Internal Server Error", "Handoff failed; no automatic recovery; inspect UART");
+    return reply(req, "200 OK", "FAT mounted; experimental only, host cache not certified");
+#endif
+}
+static esp_err_t return_handler(httpd_req_t *req) {
+#if !CONFIG_SMART_USB_POC_HANDOFF
+    return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
+#else
+    if (req->content_len || !header_is(req, "X-PoC-Command", "return"))
+        return reply(req, "400 Bad Request", "Explicit return command required");
+    if (ownership.owner() != Owner::FIRMWARE)
+        return reply(req, "409 Conflict", "Not in consultation");
+    auto token = ownership.begin(Owner::USB_HOST);
+    if (!token) return reply(req, "409 Conflict", "Storage busy");
+    const bool success = return_to_usb();
+    if (!ownership.complete(token, success ? Owner::USB_HOST : Owner::NONE, success))
+        return reply(req, "500 Internal Server Error", "Return failed; inspect UART");
+    return reply(req, "200 OK", "MSC available; verify enumeration on host");
+#endif
+}
+static esp_err_t download_handler(httpd_req_t *req) {
+    if (!ownership.begin_io()) return reply(req, "409 Conflict", "FAT unavailable");
+    FILE *f = fopen(FIXTURE, "rb");
+    if (!f) { ownership.end_io(); return reply(req, "404 Not Found", "logger/POC.CSV not readable"); }
+    constexpr long MAX_FIXTURE = 1024 * 1024;
+    if (fseek(f, 0, SEEK_END) != 0 || ftell(f) < 0 || ftell(f) > MAX_FIXTURE || fseek(f, 0, SEEK_SET) != 0) {
+        if (fclose(f) != 0) ownership.fault();
+        ownership.end_io();
+        return reply(req, "413 Content Too Large", "Fixture unavailable or exceeds 1 MiB");
+    }
+    httpd_resp_set_type(req, "text/csv");
+    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=POC.CSV");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    char buffer[4096];
+    const int64_t deadline = esp_timer_get_time() + 15000000;
+    esp_err_t result = ESP_OK;
+    while (true) {
+        if (esp_timer_get_time() >= deadline) { result = ESP_FAIL; break; }
+        const size_t count = fread(buffer, 1, sizeof(buffer), f);
+        if (count && httpd_resp_send_chunk(req, buffer, count) != ESP_OK) { result = ESP_FAIL; break; }
+        if (ferror(f)) { result = ESP_FAIL; break; }
+        if (feof(f)) break;
+    }
+    if (fclose(f) != 0) { ownership.fault(); result = ESP_FAIL; }
+    ownership.end_io();
+    if (result == ESP_OK) result = httpd_resp_send_chunk(req, nullptr, 0);
+    return result;
+}
+static esp_err_t page_handler(httpd_req_t *req) {
+    static const char page[] = R"HTML(<!doctype html><html lang="it"><meta charset="utf-8">
+<title>Smart USB Manager - PoC</title><h1>PoC di laboratorio</h1>
+<p>Solo SD di prova e PC. Non usare sul TL2310 in produzione. Nessuna prova di cache host.</p>
+<pre id="status">...</pre><button id="consult">Consulta dopo espulsione sicura PC</button>
+<button id="return">Torna in acquisizione</button> <a href="/api/files/download">Scarica POC.CSV</a>
+<pre id="result"></pre><script>
+const status=document.getElementById('status'), result=document.getElementById('result');
+async function refresh(){try{const r=await fetch('/api/status',{cache:'no-store'});status.textContent=await r.text()}catch(e){status.textContent='Offline'}}
+async function command(path,headers){try{const r=await fetch(path,{method:'POST',headers});result.textContent=r.status+' '+await r.text()}catch(e){result.textContent='Esito ignoto: controllare status'}await refresh()}
+document.getElementById('consult').onclick=()=>{if(confirm('Espulsione sicura PC completata su SD di prova?'))command('/api/consult',{'X-PoC-Host-Ejected':'yes'})};
+document.getElementById('return').onclick=()=>command('/api/return',{'X-PoC-Command':'return'});
+refresh();setInterval(refresh,2000);
+</script></html>)HTML";
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    return httpd_resp_sendstr(req, page);
+}
+static bool start_web() {
+    const char *password = CONFIG_SMART_USB_POC_AP_PASSWORD;
+    const size_t len = strlen(password);
+    if (len < 8 || len > 63) {
+        ESP_LOGW(TAG, "PoC AP disabled; configure a disposable local password (8-63 chars)");
+        return false;
+    }
+    if (!ok(nvs_flash_init(), "NVS init (no erase)")) return false;
+    if (!ok(esp_netif_init(), "netif init") || !ok(esp_event_loop_create_default(), "event loop")) return false;
+    if (!esp_netif_create_default_wifi_ap()) return false;
+    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    if (!ok(esp_wifi_init(&init), "Wi-Fi init") ||
+        !ok(esp_wifi_set_storage(WIFI_STORAGE_RAM), "Wi-Fi RAM config") ||
+        !ok(esp_wifi_set_mode(WIFI_MODE_AP), "Wi-Fi AP mode")) return false;
+    wifi_config_t wifi{};
+    const char *ssid = "SmartUSB-PoC";
+    memcpy(wifi.ap.ssid, ssid, strlen(ssid));
+    wifi.ap.ssid_len = strlen(ssid);
+    memcpy(wifi.ap.password, password, len);
+    wifi.ap.channel = 1;
+    wifi.ap.max_connection = 2;
+    wifi.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    if (!ok(esp_wifi_set_config(WIFI_IF_AP, &wifi), "Wi-Fi config") ||
+        !ok(esp_wifi_start(), "Wi-Fi start")) return false;
+    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+    config.stack_size = 8192;
+    config.recv_wait_timeout = 5;
+    config.send_wait_timeout = 5;
+    httpd_handle_t server = nullptr;
+    if (!ok(httpd_start(&server, &config), "HTTP start")) return false;
+    const struct { const char *path; httpd_method_t method; esp_err_t (*handler)(httpd_req_t *); } routes[] = {
+        {"/", HTTP_GET, page_handler}, {"/api/status", HTTP_GET, status_handler},
+        {"/api/consult", HTTP_POST, consult_handler}, {"/api/return", HTTP_POST, return_handler},
+        {"/api/files/download", HTTP_GET, download_handler}
+    };
+    for (const auto &route : routes) {
+        httpd_uri_t uri{};
+        uri.uri = route.path; uri.method = route.method; uri.handler = route.handler;
+        if (!ok(httpd_register_uri_handler(server, &uri), "HTTP route")) { httpd_stop(server); return false; }
+    }
+    ESP_LOGI(TAG, "Isolated PoC AP: SmartUSB-PoC, http://192.168.4.1/");
+    return true;
+}
+extern "C" void app_main() {
+    ESP_LOGW(TAG, "PRE-HARDWARE: no production data; reset reason=%d", static_cast<int>(esp_reset_reason()));
+    const auto token = ownership.begin(Owner::USB_HOST);
+    const bool success = start_usb();
+    ownership.complete(token, success ? Owner::USB_HOST : Owner::NONE, success);
+    ESP_LOGI(TAG, "Initial storage owner: %s", owner_name());
+    // Wi-Fi failure never forces FAT access or interrupts healthy acquisition.
+    start_web();
+}
