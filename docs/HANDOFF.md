@@ -1,11 +1,11 @@
 # Handoff — Smart USB Manager
 
-Aggiornato 2026-12-04. La revisione operativa sostituisce le precedenti decisioni incompatibili della SPEC 01 v1.1 e del piano v1.0; i documenti storici restano in Git. Nessun firmware o gate fisico completato.
+Aggiornato 2026-12-05. Progettazione funzionale consolidata su main tramite PR #1, merge commit `e2876ea377c3c2ff0d6f3f69194a4dd451ea9de5`. SPEC 01 v1.6, SPEC 02 v0.2, piano v1.5 e mockup sono la baseline. Al momento del merge il repository contiene soltanto documentazione e mockup: nessuna directory firmware/, build firmware o gate fisico completato. I documenti correnti prevalgono sulle decisioni storiche incompatibili.
 
 ## Documenti autorevoli
 
-- [SPEC 01 v1.5 — Smart USB Manager](specs/01-smart-usb-manager.md)
-- [Piano v1.4](plans/2026-12-02-smart-usb-manager-implementation.md)
+- [SPEC 01 v1.6 — Smart USB Manager](specs/01-smart-usb-manager.md)
+- [Piano v1.5](plans/2026-12-02-smart-usb-manager-implementation.md)
 - [Mockup HTML aggiornato](mockups/smart-usb-manager.html), stile approvato conservato: riferimento grafico, non simulazione da usare come logica di produzione.
 - [SPEC 02 v0.2 — Report Manager](specs/02-report-manager.md): requisiti funzionali concordati, formato Hach e contratto da verificare su CSV reale.
 
@@ -27,9 +27,23 @@ Criterio mese confermato: data locale della chiusura accettata per tutti gli ori
 
 Stack candidato ESP-IDF/C++, TinyUSB/esp_tinyusb, microSD FAT32, NVS, HTTP/HTTPS, libsmb2, SNTP, display/LED. Scheda standard senza PSRAM secondo documentazione, verifica fisica e misure risorse. Un solo progetto; niente database, motore universale, sync engine o frontend pesante.
 
-## Prossimo lavoro
+## Ripartenza con un nuovo agente — incarico immediato
 
-Seguire il piano v1.4: preparare PoC minimale USB/SD/web e build riproducibile prima dell'arrivo; SMB compilabile separatamente se possibile. Poi gate 1–3 sul TL2310; gate 4 sulla rete autorizzata anche in parallelo; sviluppo incrementale per gate pertinenti; gate 5 e SPEC 02 prima del rilascio completo. Non anticipare UI completa, parser o cleanup prima delle prove pertinenti. Tenere documentazione gate con evidenze, commit e esiti separati. Non cambiare main, licenza o visibilità senza richiesta; nessun dato reale o segreto nel repo.
+**Obiettivo:** avviare esclusivamente la fase A PRE-HARDWARE del piano v1.5. Non riaprire la progettazione o riscrivere il mockup. La fase di implementazione produttiva non è ancora autorizzata dai risultati hardware.
+
+1. Leggere integralmente le due specifiche e il piano, verificare lo stato di main e creare un branch di lavoro `feature/firmware-foundation` da main aggiornato. Lavorare per commit piccoli e verificabili; non effettuare merge su main senza richiesta esplicita.
+2. A1: verificare documentazione ufficiale ESP-IDF, esp_tinyusb e LILYGO T-Dongle-S3 standard (non Plus). Fissare versioni compatibili, target esp32s3, dipendenze/lockfile e pinout candidato; creare un solo progetto `firmware/`. Eseguire build reale riproducibile, registrare versioni, log size, artefatti e hash; istruzioni flash/recupero Windows. Non presumere PSRAM né pin definitivi prima di verifica della revisione.
+3. A2: PoC minimale USB MSC/microSD FAT32/Wi-Fi/web. Un coordinatore con ownership NONE/USB_HOST/FIRMWARE; nessun mount concorrente, auto-format disattivata, nessun accesso file quando USB_HOST. Pagina minimale e status, comandi espliciti di consultazione/ritorno, download semplice solo quando FIRMWARE. Handoff sperimentale, con esiti distinti da richieste accettate; non dichiarare l'handoff sicuro sul TL2310 prima delle prove fisiche. Diagnostica e test logici (conflitti, eventi tardivi, mount fallito, I/O attivo e ritorno). Fake solo nei test.
+4. A3: preparare `hardware/gates.md` e istruzioni bring-up, checklist PC/TL2310, test sintetici recovery e, se possibile, build libsmb2 separata senza collegamento alla rete reale. Attività indipendenti non bloccanti; non anticipare SMB produttivo, parser analitico, UI completa, display completo, pulizia o persistenza admin estesa.
+5. Consegna fase A: branch e commit, elenco modifiche, build e test effettivamente eseguiti con output riproducibile, artefatti e guida flash; documentare blocker e ogni gate come NOT-RUN/BLOCKED finché mancano evidenze. Se l'ambiente non consente build, non dichiarare PASS: fornire istruzioni precise e indicare il blocco.
+
+**Confine di fase:** in attesa del T-Dongle-S3 non eseguire né simulare come superati i gate fisici. All'arrivo: gate 1 (scheda/SD/alimentazione), gate 2 (MSC/CSV, prima PC poi TL2310), gate 3 (handoff/cache/ricreazione, bloccante). Se non si dimostra esclusività e persistenza, fermare consultazione/chiusura produttive. Gate 4 SMB sulla rete autorizzata, anche in parallelo; C1–C4 e D solo secondo prerequisiti del piano; gate 5 prima del rilascio. Una build verde non dimostra integrità delle misure.
+
+**Cose da non fare:** redesign, secondo progetto, database, nuove funzionalità non richieste, parser Hach nel firmware, riutilizzo dello stato demo come backend, credenziali reali o CSV riservati nel repo, formattazione/erase-flash automatici. Nessun cambio licenza o visibilità. Non chiedere di nuovo decisioni già nelle specifiche: segnalare solo ambiguità realmente bloccanti.
+
+## Stato del mockup al passaggio
+
+Riferimento HTML su main, ultima implementazione demo al commit `7c7707c95a75c5ef7ce1155e01b6fa63570a8c89`. L'anteprima è stata provata dall'utente sul tablet prima dell'ultimo aggiornamento delle impostazioni; accesso demo corretto tramite azioni JavaScript dirette. Ultimo aggiornamento: 30/30 controlli logici su configurazione con DOM simulato, inclusi salvataggio, validazione, display, soglia SD, protezione delle bozze e fallback storage. Non è un test end-to-end del browser o del dispositivo. Password `demo` esclusivamente per il mockup; nessuna credenziale reale. Persistenza browser best effort, non NVS. Non trasferire dati sintetici, timer simulati, backup simulato o login demo nella produzione. Riutilizzare grafica e logica browser pertinente soltanto dopo convalida su CSV reali e API effettive.
 
 ## Report Manager
 
