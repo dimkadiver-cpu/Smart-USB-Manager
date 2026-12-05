@@ -1,9 +1,9 @@
 # Piano di implementazione — Smart USB Manager
 
 - Data aggiornamento: 2026-12-04
-- Versione: 1.4-plan
+- Versione: 1.5-plan
 - Baseline documentale precedente: 573c8265f05ee291cab0d650832d92faaec93cb3
-- Requisiti: [SPEC 01 v1.5](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.2](../specs/02-report-manager.md)
+- Requisiti: [SPEC 01 v1.6](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.2](../specs/02-report-manager.md)
 - [Handoff](../HANDOFF.md) · [Mockup interattivo aggiornato](../mockups/smart-usb-manager.html)
 - Stato: da eseguire; nessun firmware, build o gate dichiarato completato
 
@@ -103,6 +103,7 @@ Implementazione:
 - [ ] Funzioni accessorie dopo il percorso principale; nessun account o meccanismo proprietario browser.
 
 ### D — SPEC 02 e integrazione
+- [ ] Implementare impostazioni reali con validazione atomica prima di modificare stato, NVS protetta, gestione credenziali e import/export senza segreti; collaudare display/LED, soglia SD, timer e backup. Mockup: bozze multi-categoria, conferma scarto, salvataggio locale best effort, import/export e reset demo; non riutilizzare persistenza browser o autenticazione demo nel firmware.
 - [ ] Implementare apertura in sola lettura dei CSV archiviati e ricerca ID sui cumulativi locali, mese/tutti i mesi, senza ricalcolare i valori storici. Scansione sequenziale e limiti di memoria, annullamento, errore parziale, mesi solo rete esclusi. Testare ID con zeri iniziali, occorrenze ripetute, date misura diverse dal mese archivio, nessun risultato, file non leggibile, ritorno e cleanup. Mockup dimostrativo aggiornato; funzionalità produttiva non implementata.
 - [ ] Completare il formato Hach e il contratto della [SPEC 02](../specs/02-report-manager.md) su CSV reale anonimizzato. Vista Misurazioni e pannello admin già aggiornati nel mockup; verificare i flussi nel browser prima della UI produttiva.
 - [ ] Implementare nel browser apertura singolo/tutti, raggruppamento duplicati, QC10 più vicino al target e QC02 prima valida, override manuale, soglie QC e campioni, LOQ/decimali, anomalie, ordinamento originale/crescente con anomalie in fondo, editing ID e valori. Selezione report indipendente dalla selezione celle. Mapping operatore e identificazione strumento; pannello admin comune. Confermare schema CSV con data misura; mese archiviazione già deciso. Testare riordinamento dopo correzioni, duplicati, limiti e parsing errori.

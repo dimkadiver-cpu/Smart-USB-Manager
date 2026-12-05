@@ -1,7 +1,7 @@
 # SPEC 01 — Smart USB Manager
 
 - Data: 2026-12-04
-- Versione: 1.5-design — consultazione e ricerca archivio
+- Versione: 1.6-design — completamento mockup impostazioni
 - Stato: decisioni funzionali concordate; dettagli aperti esplicitati; nessuna validazione hardware
 - Target: LILYGO T-Dongle-S3 standard (non Plus), Hach TL2310
 - Interfaccia: italiano; [mockup interattivo aggiornato](../mockups/smart-usb-manager.html), dati dimostrativi e stile invariato
@@ -142,6 +142,10 @@ Prima installazione mediante AP di setup protetto, poi STA; IP sul display. Disa
 | Amministrazione | Password, diagnostica essenziale, import/export configurazione senza segreti, riavvio sicuro |
 
 Non duplicare pannelli. Non costruire account individuali, integrazione Windows SSO, ruoli o registri degli utenti. Accesso ordinario condiviso solo su rete autorizzata e protetta; verificare con IT che ciò sia accettabile, altrimenti proteggere anche operazioni ordinarie prima del rilascio. Protezione admin lato server, CSRF/origin, validazione percorsi e payload, niente mutazioni GET, niente credenziali nei log o frontend. NVS cifrata e canale amministrativo protetto (HTTPS o procedura autorizzata equivalente) da collaudare. Nessuna eFuse irreversibile senza procedura di recupero. Cambio percorso/ID non abbandona CSV pendenti, cambio destinazione invalida riscontri non pertinenti. Nessuna configurazione può aggirare l'ownership. Personalizzazioni non bloccanti rispetto alla PoC.
+
+### Comportamento del pannello dimostrativo
+
+Il mockup applica le impostazioni non segrete con un unico salvataggio delle modifiche di tutte le categorie, conserva le bozze durante la navigazione e chiede conferma prima di scartarle. Persistenza locale browser best effort, esplicitamente segnalata se non disponibile; non equivale alla NVS del dispositivo. Import/export JSON di configurazione demo senza password, utente SMB o logo nell'export; ripristino dei valori iniziali solo dopo salvataggio, senza toccare i CSV. Il logo demo è opzionalmente persistito localmente. Password demo fissa; credenziali reali non richieste. Anteprima di luminosità, rotazione, attenuazione e LED, soglia SD su percentuale simulata; backup e rete restano simulati, nessuna connessione reale. Il firmware deve implementare persistenza condivisa e protezione amministrativa come sopra, non riutilizzare localStorage o la password demo in produzione.
 
 ### Display e pulsante
 

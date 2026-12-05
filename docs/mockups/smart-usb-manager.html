@@ -117,7 +117,9 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
     error:{label:"Errore",color:"red",title:"USB NON PRONTA",sub:"Verificare la disponibilità della microSD.",led:"red"}
   };
   const tabs=[["rete","Rete e connessione","wifi"],["strumento","Strumento","flask"],["operativo","Comportamento","sliders"],["display","Display e LED","monitor"],["branding","Personalizzazione","building"],["backup","Backup SMB","cloud"],["report","Report Manager","table"],["sistema","Sistema e diagnostica","cpu"]];
-  const s={tab:"measure",mode:"acquisition",wifi:true,sd:"ok",backup:"due",server:true,busy:false,files:initial,archives,year:"2026",openMonths:new Set(["2026-12"]),archiveQuery:"",archiveScope:"all",archiveSearched:false,archivePreview:null,scope:"all",order:cfg.sort,edits:{},picks:{},excluded:{},reportOperator:"",range:null,reportPreview:false,rawOpen:false,panel:"",settingsTab:"rete",authorized:false,dialog:null,preview:null,toast:"",lastBackup:"01/11/2026 · ottobre 2026",noticeOpen:false,logs:[["02/12 08:00","Avvio dispositivo","OK"],["02/12 08:00","Connessione Wi-Fi","OK"],["02/12 08:01","USB disponibile","OK"]],demoDisplay:true,advanced:false,lastActivity:Date.now(),job:0};
+  const defaults={...cfg}, STORAGE_KEY="smart-usb-manager.demo.settings.v1";
+  let storageAvailable=false;
+  const s={settingsDraft:{},sdUsed:42,backupDemoDay:2,displayActivity:Date.now(),tab:"measure",mode:"acquisition",wifi:true,sd:"ok",backup:"due",server:true,busy:false,files:initial,archives,year:"2026",openMonths:new Set(["2026-12"]),archiveQuery:"",archiveScope:"all",archiveSearched:false,archivePreview:null,scope:"all",order:cfg.sort,edits:{},picks:{},excluded:{},reportOperator:"",range:null,reportPreview:false,rawOpen:false,panel:"",settingsTab:"rete",authorized:false,dialog:null,preview:null,toast:"",lastBackup:"01/11/2026 · ottobre 2026",noticeOpen:false,logs:[["02/12 08:00","Avvio dispositivo","OK"],["02/12 08:00","Connessione Wi-Fi","OK"],["02/12 08:01","USB disponibile","OK"]],demoDisplay:true,advanced:false,lastActivity:Date.now(),job:0};
   let timer=0, toastTimer=0, focusBefore=null, dragging=false;
   const count=files=>files.reduce((n,f)=>n+f.rows.length,0);
   const own=()=>s.mode==="consultation";
@@ -127,19 +129,20 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
   function renderToast(){const el=$("#toast");if(el){el.hidden=!s.toast;el.textContent=s.toast;}}
   const status=(ic,label,value,color,tooltip="")=>'<span class="status '+color+'" title="'+e(tooltip||label+": "+value)+'">'+icon(ic,17)+'<span><small>'+e(label)+'</small><strong>'+e(value)+'</strong></span></span>';
   const pill=(text,color="neutral")=>'<span class="pill '+color+'"><i></i>'+e(text)+'</span>';
+  const sdWarning=()=>s.sd!=="error"&&s.sdUsed>=cfg.threshold;
   const notices=()=>[
-    ...(s.sd==="warn"?[["alert","Spazio residuo ridotto","85% utilizzato · dato dimostrativo. La pulizia è disattivata per impostazione iniziale.","amber"]]:[]),
+    ...(sdWarning()?[["alert","Spazio residuo ridotto",s.sdUsed+"% utilizzato · soglia "+cfg.threshold+"% · dato dimostrativo.","amber"]]:[]),
     ...(s.sd==="error"?[["sd","microSD non disponibile","Impossibile acquisire nuove misure. Verificare il supporto.","red"]]:[]),
     ...(!s.wifi?[["wifi","Wi-Fi non disponibile","L'acquisizione può continuare. Nell'anteprima il browser rimane utilizzabile per mostrare lo stato.","amber"]]:[]),
-    ...(s.backup==="failed"?[["cloud","Backup non completato","Server non raggiungibile o trasferimento fallito. I file locali restano conservati.","amber"]]:[]),
-    ...(s.backup==="due"?[["clock","Backup in attesa","Mesi conclusi da trasferire dopo il giorno configurato.","neutral"]]:[])
+    ...(cfg.backupEnabled&&s.backup==="failed"?[["cloud","Backup non completato","Server non raggiungibile o trasferimento fallito. I file locali restano conservati.","amber"]]:[]),
+    ...(cfg.backupEnabled&&s.backup==="due"?[["clock","Backup in attesa","Mesi conclusi da trasferire dopo il giorno configurato.","neutral"]]:[])
   ];
   const banner=(ic,title,text,color="blue",action="")=>'<div class="banner '+color+'"><div class="banner-icon">'+icon(ic,21)+'</div><div><strong>'+e(title)+'</strong><p>'+e(text)+'</p></div>'+action+'</div>';
   function header(){
     const st=states[s.mode], n=notices();
     const usb=s.mode==="acquisition"?"Pronta":own()?"In pausa":s.mode==="error"?"Non pronta":"Attendere";
     const b={due:["In attesa","amber"],ok:["Verificato","green"],failed:["Da riprovare","amber"],running:["In corso","blue"],off:["Disattivato","neutral"]}[cfg.backupEnabled?s.backup:"off"];
-    return '<header class="topbar"><div class="top-inner"><div class="brandline"><div class="brand"><div class="brand-logo">'+(cfg.logo?'<img alt="Logo aziendale" src="'+e(cfg.logo)+'">':icon("flask",26))+'</div><div><div class="brand-name">Smart USB Manager</div><div class="brand-sub">'+e(cfg.company)+' · '+e(cfg.site)+'</div></div></div><div class="device-name"><span>STRUMENTO</span><strong>'+e(cfg.name)+'</strong><small>'+e(cfg.model)+" · "+e(cfg.id)+'</small></div><div class="header-actions"><button class="icon-btn" data-action="notice" aria-label="Notifiche" aria-expanded="'+s.noticeOpen+'">'+icon("bell",22)+(n.length?'<span class="notification-count">'+n.length+'</span>':'')+'</button><button class="icon-btn" data-action="settings" aria-label="Impostazioni">'+icon("settings",23)+'</button></div></div><div class="statusline"><div class="mode '+st.color+'"><i class="mode-dot"></i><div><small>STATO OPERATIVO</small><strong>'+st.label+'</strong></div></div><div class="status-group">'+status("usb","USB",usb,s.mode==="acquisition"?"green":s.mode==="error"?"red":"amber")+status("wifi","Wi-Fi",s.wifi?"Connesso":"Assente",s.wifi?"green":"amber")+status("sd","microSD",s.sd==="ok"?"OK":s.sd==="warn"?"Spazio ridotto":"Errore",s.sd==="ok"?"green":s.sd==="warn"?"amber":"red")+status("cloud","Backup",b[0],b[1])+'</div>'+(s.mode==="acquisition"?"":'<div class="mode-action">'+(own()?(s.files.length?btn("Archivia e torna in acquisizione","archive-confirm","archive","primary",s.busy):btn("Torna in acquisizione","return","usb","header-outline",s.busy)):btn(s.mode==="archiving"?"Archiviazione in corso":"Attendere","none","clock","header-outline",true))+'</div>')+'</div></div></header>';
+    return '<header class="topbar"><div class="top-inner"><div class="brandline"><div class="brand"><div class="brand-logo">'+(cfg.logo?'<img alt="Logo aziendale" src="'+e(cfg.logo)+'">':icon("flask",26))+'</div><div><div class="brand-name">Smart USB Manager</div><div class="brand-sub">'+e(cfg.company)+' · '+e(cfg.site)+'</div></div></div><div class="device-name"><span>STRUMENTO</span><strong>'+e(cfg.name)+'</strong><small>'+e(cfg.model)+" · "+e(cfg.id)+'</small></div><div class="header-actions"><button class="icon-btn" data-action="notice" aria-label="Notifiche" aria-expanded="'+s.noticeOpen+'">'+icon("bell",22)+(n.length?'<span class="notification-count">'+n.length+'</span>':'')+'</button><button class="icon-btn" data-action="settings" aria-label="Impostazioni">'+icon("settings",23)+'</button></div></div><div class="statusline"><div class="mode '+st.color+'"><i class="mode-dot"></i><div><small>STATO OPERATIVO</small><strong>'+st.label+'</strong></div></div><div class="status-group">'+status("usb","USB",usb,s.mode==="acquisition"?"green":s.mode==="error"?"red":"amber")+status("wifi","Wi-Fi",s.wifi?"Connesso":"Assente",s.wifi?"green":"amber")+status("sd","microSD",s.sd==="error"?"Errore":sdWarning()?"Spazio ridotto":"OK",s.sd==="error"?"red":sdWarning()?"amber":"green")+status("cloud","Backup",b[0],b[1])+'</div>'+(s.mode==="acquisition"?"":'<div class="mode-action">'+(own()?(s.files.length?btn("Archivia e torna in acquisizione","archive-confirm","archive","primary",s.busy):btn("Torna in acquisizione","return","usb","header-outline",s.busy)):btn(s.mode==="archiving"?"Archiviazione in corso":"Attendere","none","clock","header-outline",true))+'</div>')+'</div></div></header>';
   }
   function navigation(){return '<div class="navwrap"><nav class="tabs" aria-label="Sezioni principali"><button class="tab '+(s.tab==="measure"?"active":"")+'" data-action="tab" data-value="measure" aria-current="'+(s.tab==="measure"?"page":"false")+'">'+icon("list",20)+' Misurazioni</button><button class="tab '+(s.tab==="archive"?"active":"")+'" data-action="tab" data-value="archive" aria-current="'+(s.tab==="archive"?"page":"false")+'">'+icon("archive",20)+' Archivio</button></nav></div>';}
   function emptyMode(){
@@ -228,25 +231,27 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
       return '<section class="card month-card" id="archive-'+m+'"><button class="month-toggle" data-action="month" data-value="'+m+'" aria-expanded="'+open+'"><div class="folder-icon">'+icon("folder",25)+'</div><div><strong>'+e(monthLabel(m))+'</strong><small>'+(remote?"Archivio trasferito sulla rete":a.files.length+' CSV originali · '+n+' risultati elaborati')+'</small></div><div class="month-tail">'+pill(remote?"Solo rete":a.verified?"Backup verificato":m===DEMO_MONTH?"Mese corrente":"Locale",remote||a.verified?"green":"neutral")+icon(open?"down":"right",20)+'</div></button>'+(open?'<div class="month-body">'+(remote?'<p class="muted">Consultare la cartella di rete: '+e(a.dest||cfg.dest)+' / '+e(m.replace("-","/"))+'</p>':'<div class="monthly-file"><div class="file-type">'+icon("table",23)+'</div><div class="grow"><strong>'+e(m+".csv")+'</strong><small>Cumulativo elaborato · '+n+' risultati</small></div><div class="archive-file-actions">'+btn("Apri","open-month-csv","eye","secondary",s.busy,'data-value="'+m+'"')+btn("Scarica","download-month","download","quiet",s.busy,'data-value="'+m+'"')+'</div></div>'+archivePreview(m,"monthly",m+".csv",resultHeaders,a.results)+'<div class="eyebrow session-label">ORIGINALI</div>'+a.files.map((f,i)=>'<div class="session-file" style="padding:8px 0;border-top:1px solid var(--line)"><span class="file-label">'+icon("file",17)+e(f.name)+'</span><div class="archive-file-actions">'+btn("Apri","open-original-csv","eye","quiet",s.busy,'data-value="'+m+'|'+i+'"')+btn("Scarica","download-original","download","quiet",s.busy,'data-value="'+m+'|'+i+'"')+'</div></div>'+archivePreview(m,String(i),f.name,rawHeaders,f.rows)).join(""))+'</div>':'')+'</section>';
     }).join("")+'</div>';
   }
-  const field=(label,key,opts={})=>'<label class="field"><span>'+e(label)+'</span><input name="'+key+'" type="'+(opts.type||"text")+'" value="'+e(cfg[key])+'" '+(opts.min!==undefined?'min="'+opts.min+'" ':'')+(opts.max!==undefined?'max="'+opts.max+'" ':'')+(opts.type==="number"?'step="'+(opts.step||1)+'" ':'')+(opts.placeholder?'placeholder="'+e(opts.placeholder)+'" ':'')+'>'+ (opts.hint?'<small>'+e(opts.hint)+'</small>':"")+'</label>';
-  const select=(label,key,options,hint="")=>'<label class="field"><span>'+e(label)+'</span><select name="'+key+'">'+options.map(o=>'<option value="'+e(o[0])+'" '+(String(cfg[key])===o[0]?"selected":"")+'>'+e(o[1])+'</option>').join("")+'</select>'+(hint?'<small>'+e(hint)+'</small>':"")+'</label>';
-  const toggle=(label,key,hint="")=>'<label class="toggle-row"><div><strong>'+e(label)+'</strong>'+(hint?'<small>'+e(hint)+'</small>':"")+'</div><input class="switch" type="checkbox" name="'+key+'" '+(cfg[key]?"checked":"")+'></label>';
+  const settingValue=key=>Object.prototype.hasOwnProperty.call(s.settingsDraft,key)?s.settingsDraft[key]:cfg[key];
+  const field=(label,key,opts={})=>'<label class="field"><span>'+e(label)+'</span><input name="'+key+'" type="'+(opts.type||"text")+'" value="'+e(settingValue(key))+'" '+(opts.min!==undefined?'min="'+opts.min+'" ':'')+(opts.max!==undefined?'max="'+opts.max+'" ':'')+(opts.type==="number"?'step="'+(opts.step||1)+'" ':'')+(opts.placeholder?'placeholder="'+e(opts.placeholder)+'" ':'')+'>'+ (opts.hint?'<small>'+e(opts.hint)+'</small>':"")+'</label>';
+  const select=(label,key,options,hint="")=>'<label class="field"><span>'+e(label)+'</span><select name="'+key+'">'+options.map(o=>'<option value="'+e(o[0])+'" '+(String(settingValue(key))===o[0]?"selected":"")+'>'+e(o[1])+'</option>').join("")+'</select>'+(hint?'<small>'+e(hint)+'</small>':"")+'</label>';
+  const toggle=(label,key,hint="")=>'<label class="toggle-row"><div><strong>'+e(label)+'</strong>'+(hint?'<small>'+e(hint)+'</small>':"")+'</div><input class="switch" type="checkbox" name="'+key+'" '+(settingValue(key)?"checked":"")+'></label>';
   const secret=(label)=>'<label class="field"><span>'+e(label)+'</span><input type="password" placeholder="Non inserire credenziali reali" autocomplete="off" disabled><small>Campo illustrativo: nessun segreto richiesto dal mockup.</small></label>';
+  function displayLevel(now=Date.now()){return (cfg.displayMode==="dim"&&now-s.displayActivity>=cfg.displayTimeout*1000?cfg.dim:cfg.brightness)/100;}
   function displayPreview(){
-    const st=states[s.mode];
-    return '<div class="display-preview"><div class="dongle"><div class="metal"></div><div class="device-shell"><div class="lcd" style="--lcd-accent:var(--lcd-'+st.color+');--lcd-brightness:'+(cfg.brightness/100)+'"><div class="lcd-head"><span>'+e(st.label.toUpperCase())+'</span>'+icon("wifi",13)+'</div><div class="lcd-title">'+e(st.title)+'</div><div class="lcd-address">'+e(s.mode==="setup"?"192.168.4.1":s.wifi?cfg.ip:"Wi-Fi assente")+'</div><div class="lcd-foot"><span>'+e(cfg.company.slice(0,15))+'</span><span>'+e(s.sd==="error"?"SD ERR":"SD OK")+'</span></div></div><span class="device-led '+(cfg.led?st.led:"neutral")+'"></span></div></div><small>Anteprima display 160 × 80 · indicativa, non in scala fisica.</small></div>';
+    const st=states[s.mode],level=displayLevel();
+    return '<div class="display-preview"><div class="dongle"><div class="metal"></div><div class="device-shell"><div class="lcd" style="--lcd-accent:var(--lcd-'+st.color+');--lcd-brightness:'+level+';transform:rotate('+cfg.rotation+'deg)"><div class="lcd-head"><span>'+e(st.label.toUpperCase())+'</span>'+icon("wifi",13)+'</div><div class="lcd-title">'+e(st.title)+'</div><div class="lcd-address">'+e(s.mode==="setup"?"192.168.4.1":s.wifi?cfg.ip:"Wi-Fi assente")+'</div><div class="lcd-foot"><span>'+e(cfg.company.slice(0,15))+'</span><span>'+e(s.sd==="error"?"SD ERR":"SD OK")+'</span></div></div><span class="device-led '+(cfg.led?st.led:"neutral")+'" style="opacity:'+(cfg.led?cfg.ledBrightness/100:0)+'"></span></div></div><small>Anteprima display 160 × 80 · indicativa, non in scala fisica.</small>'+btn("Risveglia display","wake-display","sun","quiet")+'</div>';
   }
   function settingsContent(){
     const grid=x=>'<div class="form-grid">'+x+'</div>';
     switch(s.settingsTab){
-      case "rete":return '<h3>Rete e connessione</h3><p class="muted">Connessione alla rete aziendale; Access Point solo per configurazione.</p>'+grid(field("SSID Wi-Fi","ssid")+secret("Password Wi-Fi")+select("Indirizzo IP","ipMode",[["dhcp","DHCP"],["static","Statico"]])+field("Hostname","host")+field("Indirizzo IP","ip")+field("Gateway","gateway")+field("Subnet mask","mask")+field("DNS","dns")+field("Fuso orario","zone")+field("Server NTP","ntp"))+banner("info","Modalità setup","La pressione prolungata del pulsante fisico consente di riconfigurare la rete.","neutral");
+      case "rete":return '<h3>Rete e connessione</h3><p class="muted">Parametri dimostrativi: nessuna connessione Wi-Fi, DHCP, NTP o AP reale.</p>'+grid(field("SSID Wi-Fi","ssid")+secret("Password Wi-Fi")+select("Indirizzo IP","ipMode",[["dhcp","DHCP"],["static","Statico"]])+field("Hostname","host")+field("Indirizzo IP","ip")+field("Gateway","gateway")+field("Subnet mask","mask")+field("DNS","dns")+field("Fuso orario","zone")+field("Server NTP","ntp"))+banner("info","Modalità setup","La pressione prolungata del pulsante fisico consente di riconfigurare la rete.","neutral");
       case "strumento":return '<h3>Configurazione strumento</h3><p class="muted">Ogni chiavetta ha una propria identità e configurazione.</p>'+grid(field("Sede / laboratorio","site")+field("Nome strumento","name")+field("Marca e modello","model")+field("Identificativo / cespite","id"))+'<details><summary>Impostazioni avanzate</summary>'+grid(field("Cartella di acquisizione","folder")+field("Estensioni ammesse","ext"))+'</details>'+banner("folder","Archivio locale","Backup/AAAA/MM/ · percorso di rete indipendente dalla sede e dal cespite.","neutral");
       case "operativo":return '<h3>Comportamento operativo</h3><p class="muted">L’acquisizione non viene sospesa dalla sola apertura dell’interfaccia.</p>'+grid(select("Consultazione abbandonata","returnMode",[["manual","Ritorno manuale"],["auto","Ritorno automatico"]])+field("Timeout inattività (minuti)","timeout",{type:"number",min:1,max:120,hint:"Non interrompe operazioni attive; non archivia automaticamente."}))+banner("info","Pulsante fisico","Breve: display · 3–10 s: ritorno sicuro in acquisizione · ≥10 s: setup Wi-Fi.","neutral");
       case "display":return '<h3>Display e LED</h3><p class="muted">Stati coerenti con la Top bar. Anteprima del display del T-Dongle-S3.</p>'+displayPreview()+grid(select("Modalità display","displayMode",[["always","Sempre acceso"],["dim","Risparmio energetico"]])+field("Timeout display (secondi)","displayTimeout",{type:"number",min:5,max:600})+field("Luminosità (%)","brightness",{type:"number",min:1,max:100})+field("Luminosità ridotta (%)","dim",{type:"number",min:1,max:100})+select("Rotazione","rotation",[["0","0°"],["180","180°"]])+field("Luminosità LED (%)","ledBrightness",{type:"number",min:1,max:100}))+toggle("LED di stato attivo","led","Verde acquisizione, blu consultazione, giallo archiviazione, viola setup, rosso errore.");
-      case "branding":return '<h3>Personalizzazione aziendale</h3><p class="muted">Nome, logo e tema applicati all’interfaccia, senza modificare gli originali.</p>'+grid(field("Nome azienda / laboratorio","company")+select("Tema interfaccia","theme",[["light","Chiaro"],["dark","Scuro"]]))+'<label class="field"><span>Logo aziendale (facoltativo)</span><input type="file" id="logo-input" accept="image/png,image/jpeg,image/webp"><small>Solo anteprima locale; non selezionare contenuti riservati.</small></label>'+btn("Rimuovi logo","remove-logo","image","quiet");
-      case "backup":return '<h3>Backup SMB mensile</h3><p class="muted">Originali e cumulativo vengono trasferiti insieme. Nessun programma sul PC.</p>'+toggle("Backup automatico","backupEnabled")+grid(field("Giorno del mese","backupDay",{type:"number",min:1,max:28,hint:"Prima consultazione utile dopo questa data."})+field("Percorso SMB completo","dest")+field("Utente SMB (opzionale)","smbUser")+secret("Password SMB")+field("Dominio (opzionale)","domain"))+toggle("Elimina archivi locali dopo backup verificato","cleanup","Solo mesi conclusi, mai il mese corrente.")+field("Avviso spazio utilizzato (%)","threshold",{type:"number",min:50,max:99})+'<div class="backup-box"><div><small>Ultimo backup dimostrativo</small><strong>'+e(s.lastBackup)+'</strong></div>'+pill(s.backup==="ok"?"Verificato":s.backup==="failed"?"Da riprovare":"In attesa",s.backup==="ok"?"green":"amber")+'</div><div class="inline-actions left">'+btn("Verifica connessione","test-smb","server","secondary",s.busy)+btn("Esegui backup ora","backup-now","cloud","secondary",locked()||!cfg.backupEnabled)+'</div>';
+      case "branding":return '<h3>Personalizzazione aziendale</h3><p class="muted">Nome, logo e tema applicati dopo il salvataggio, senza modificare gli originali.</p>'+grid(field("Nome azienda / laboratorio","company")+select("Tema interfaccia","theme",[["light","Chiaro"],["dark","Scuro"]]))+'<label class="field"><span>Logo aziendale (facoltativo)</span><input type="file" id="logo-input" accept="image/png,image/jpeg,image/webp"><small>Immagine demo, applicata al salvataggio. Non selezionare contenuti riservati.</small></label>'+btn("Rimuovi logo","remove-logo","image","quiet");
+      case "backup":return '<h3>Backup SMB mensile</h3><p class="muted">Originali e cumulativo vengono trasferiti insieme. Nessun programma sul PC.</p>'+toggle("Backup SMB attivo","backupEnabled","Disattivandolo si sospendono backup automatico e manuale nella demo.")+grid(field("Giorno del mese","backupDay",{type:"number",min:1,max:28,hint:"Prima consultazione utile dopo questa data (giorno demo: "+s.backupDemoDay+")."})+field("Percorso SMB completo","dest")+field("Utente SMB (opzionale)","smbUser")+secret("Password SMB")+field("Dominio (opzionale)","domain"))+toggle("Elimina archivi locali dopo backup verificato","cleanup","Solo mesi conclusi, mai il mese corrente.")+field("Avviso spazio utilizzato (%)","threshold",{type:"number",min:50,max:99})+'<div class="backup-box"><div><small>Ultimo backup dimostrativo</small><strong>'+e(s.lastBackup)+'</strong></div>'+pill(s.backup==="ok"?"Verificato":s.backup==="failed"?"Da riprovare":"In attesa",s.backup==="ok"?"green":"amber")+'</div><div class="inline-actions left">'+btn("Verifica connessione","test-smb","server","secondary",s.busy)+btn("Esegui backup ora","backup-now","cloud","secondary",locked()||!cfg.backupEnabled)+'</div>';
       case "report":return '<h3>Report Manager</h3><p class="muted">Soglie e valori esclusivamente dimostrativi, da confermare in laboratorio.</p>'+grid(field("ID QC alto","qcHigh")+field("Target QC alto (NTU)","target",{type:"number",min:0,step:"any"})+field("Minimo QC alto","qcMin",{type:"number",min:0,step:"any"})+field("Massimo QC alto","qcMax",{type:"number",min:0,step:"any"})+field("ID QC basso","qcLow")+field("Minimo QC basso (facoltativo)","qcLowMin")+field("Massimo QC basso","qcLowMax",{type:"number",min:0,step:"any"}))+toggle("Applica LOQ ai campioni ordinari","loqEnabled")+grid(field("LOQ (NTU)","loq",{type:"number",min:0,step:"any"})+field("Decimali","decimals",{type:"number",min:0,max:6}))+toggle("Evidenzia risultati elevati","highEnabled")+grid(field("Soglia campioni (NTU)","highLimit",{type:"number",min:0,step:"any"})+select("Ordinamento iniziale","sort",[["original","Originale"],["ascending","ID crescente"]]))+field("Operatori (sigla=nome; sigla=nome)","operators")+field("Intestazione report","reportTitle")+toggle("Firma operatore in stampa","signature");
-      default:return '<h3>Sistema e diagnostica</h3><p class="muted">Firmware v1.0-design · hardware T-Dongle-S3 · dati dimostrativi.</p><div class="inline-actions left">'+btn("Esporta configurazione","export-config","download","secondary")+btn("Scarica registro","download-log","download","secondary")+btn("Riavvio simulato","restart","power","secondary",s.busy)+'</div><div class="table-wrap"><table><thead><tr><th>Data e ora</th><th>Evento</th><th>Esito</th></tr></thead><tbody>'+s.logs.slice(0,16).map(r=>'<tr><td>'+e(r[0])+'</td><td>'+e(r[1])+'</td><td>'+pill(r[2],r[2]==="OK"?"green":"amber")+'</td></tr>').join("")+'</tbody></table></div><p class="muted small">Importazione configurazione e ripristino: funzioni previste dalla SPEC 01, non eseguite dal prototipo.</p>';
+      default:return '<h3>Sistema e diagnostica</h3><p class="muted">Firmware v1.0-design · hardware T-Dongle-S3 · dati dimostrativi.</p><div class="inline-actions left">'+btn("Esporta configurazione","export-config","download","secondary")+btn("Scarica registro","download-log","download","secondary")+btn("Riavvio simulato","restart","power","secondary",s.busy)+'</div><div class="table-wrap"><table><thead><tr><th>Data e ora</th><th>Evento</th><th>Esito</th></tr></thead><tbody>'+s.logs.slice(0,16).map(r=>'<tr><td>'+e(r[0])+'</td><td>'+e(r[1])+'</td><td>'+pill(r[2],r[2]==="OK"?"green":"amber")+'</td></tr>').join("")+'</tbody></table></div><p class="muted small">Importazione e ripristino modificano solo la configurazione demo, non i CSV. Le modifiche vanno salvate.</p><label class="field"><span>Importa configurazione demo (.json)</span><input id="config-import" type="file" accept=".json,application/json"></label>'+btn("Ripristina impostazioni demo","reset-settings","refresh","secondary",s.busy)+'<p class="muted small">Password amministrativa demo fissa; credenziali reali disabilitate.</p>';
     }
   }
   function overlay(){
@@ -257,7 +262,7 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
     }
     if(!s.panel)return "";
     if(s.panel==="settings"&&!s.authorized)return '<div class="scrim"><section class="dialog confirm" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><div class="dialog-head"><h2 id="dialog-title">Impostazioni</h2><button class="icon-btn neutral-btn" data-action="close-panel" aria-label="Chiudi">'+icon("close",22)+'</button></div><form id="login-form"><div class="dialog-body"><div class="hero-icon blue">'+icon("lock",28)+'</div><h3>Accesso amministrativo</h3><p class="muted">Dimostrazione dell’accesso protetto. Usa la password di esempio <strong>demo</strong>, non una password reale.</p><label class="field"><span>Password amministrativa</span><input required name="password" type="password" autocomplete="off" autofocus></label><p class="error-message" id="login-error" aria-live="polite"></p></div><div class="dialog-foot">'+btn("Annulla","close-panel","","secondary")+'<button class="btn primary" type="button" data-action="login">'+icon("lock")+' Accedi</button></div></form></section></div>';
-    return '<div class="scrim"><section class="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><div class="dialog-head"><div><div class="eyebrow">AMMINISTRAZIONE</div><h2 id="dialog-title">Impostazioni</h2></div><button class="icon-btn neutral-btn" data-action="close-panel" aria-label="Chiudi">'+icon("close",23)+'</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie impostazioni">'+tabs.map(t=>'<button class="'+(s.settingsTab===t[0]?"active":"")+'" data-action="settings-tab" data-value="'+t[0]+'">'+icon(t[2])+'<span>'+t[1]+'</span></button>').join("")+'</nav><form id="settings-form" class="settings-form">'+settingsContent()+'</form></div><div class="dialog-foot"><span class="muted small grow">Configurazione simulata, valida in questa anteprima.</span>'+btn("Chiudi","close-panel","","secondary")+'<button class="btn primary" type="button" data-action="save-settings">'+icon("check")+' Salva impostazioni</button></div></section></div>';
+    return '<div class="scrim"><section class="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1"><div class="dialog-head"><div><div class="eyebrow">AMMINISTRAZIONE</div><h2 id="dialog-title">Impostazioni</h2></div><button class="icon-btn neutral-btn" data-action="close-panel" aria-label="Chiudi">'+icon("close",23)+'</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie impostazioni">'+tabs.map(t=>'<button class="'+(s.settingsTab===t[0]?"active":"")+'" data-action="settings-tab" data-value="'+t[0]+'">'+icon(t[2])+'<span>'+t[1]+'</span></button>').join("")+'</nav><form id="settings-form" class="settings-form">'+settingsContent()+'</form></div><div class="dialog-foot"><span id="settings-state" class="muted small grow">'+(Object.keys(s.settingsDraft).length?"Modifiche non salvate · tutte le categorie":storageAvailable?"Configurazione demo salvabile nel browser":"Memoria locale non disponibile: modifiche valide fino alla ricarica")+'</span>'+btn("Chiudi","close-panel","","secondary")+'<button class="btn primary" type="button" data-action="save-settings">'+icon("check")+' Salva impostazioni</button></div></section></div>';
   }
   function notifications(){const n=notices();return s.noticeOpen?'<div class="notifications card"><div class="card-head"><h3>Notifiche attive</h3><button class="icon-btn neutral-btn" data-action="notice" aria-label="Chiudi notifiche">'+icon("close")+'</button></div>'+(n.length?n.map(x=>'<div class="notice-row"><span class="'+x[3]+'">'+icon(x[0],20)+'</span><div><strong>'+e(x[1])+'</strong><p>'+e(x[2])+'</p></div></div>').join(""):'<div class="empty-small">'+icon("check",25)+'Nessun avviso attivo</div>')+'</div>':"";}
   function render(){
@@ -281,14 +286,14 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
     setTimeout(()=>{if(job!==s.job)return;s.mode=target;s.busy=false;s.lastActivity=Date.now();log(msg);render();notify(msg+" · simulazione");if(after)after();},650);
   }
   function resetReport(){s.archiveQuery="";s.archiveScope="all";s.archiveSearched=false;s.archivePreview=null;s.edits={};s.picks={};s.excluded={};s.scope="all";s.order=cfg.sort;s.reportOperator="";s.range=null;s.reportPreview=false;s.preview=null;s.rawOpen=false;}
-  function doConsult(){resetReport();transition("consultation","Consultazione attivata",()=>{if(cfg.backupEnabled&&["due","failed"].includes(s.backup)&&Number(DEMO_DATE.slice(-2))>=cfg.backupDay)startBackup(true);});}
+  function doConsult(){resetReport();transition("consultation","Consultazione attivata",()=>{if(cfg.backupEnabled&&["due","failed"].includes(s.backup)&&s.backupDemoDay>=cfg.backupDay)startBackup(true);});}
   function doReturn(){if(locked())return;resetReport();transition("acquisition","Acquisizione ripristinata");}
   function startBackup(auto=false){
     if(locked()||!cfg.backupEnabled){if(!auto)notify("Il backup richiede la consultazione e una configurazione attiva.");return;}
     const pending=months().filter(m=>m<DEMO_MONTH&&!s.archives[m].remote&&(!s.archives[m].verified||cfg.cleanup));
     if(!pending.length){if(!auto)notify("Nessun archivio concluso da trasferire.");return;}
     s.busy=true;s.backup="running";render();const job=++s.job;
-    setTimeout(()=>{if(job!==s.job)return;s.busy=false;const ok=s.wifi&&s.server;s.backup=ok?"ok":"failed";if(ok){pending.forEach(m=>{const a=s.archives[m];a.verified=true;a.dest=cfg.dest;if(cfg.cleanup){a.remote=true;a.files=[];a.results=[];if(s.archivePreview?.m===m)s.archivePreview=null;if(s.archiveScope===m){s.archiveScope="all";s.archiveSearched=false;}}});s.lastBackup=DEMO_DATE+" · simulato";}log("Backup SMB",ok?"OK":"Fallito");render();notify(ok?"Backup dimostrativo verificato"+(cfg.cleanup?"; archivi conclusi rimossi localmente.":"."):"Backup non riuscito; archivio locale conservato.");},900);
+    setTimeout(()=>{if(job!==s.job)return;s.busy=false;const ok=s.wifi&&s.server&&validUNC(cfg.dest);s.backup=ok?"ok":"failed";if(ok){pending.forEach(m=>{const a=s.archives[m];a.verified=true;a.dest=cfg.dest;if(cfg.cleanup){a.remote=true;a.files=[];a.results=[];if(s.archivePreview?.m===m)s.archivePreview=null;if(s.archiveScope===m){s.archiveScope="all";s.archiveSearched=false;}}});s.lastBackup=DEMO_DATE+" · simulato";}log("Backup SMB",ok?"OK":"Fallito");render();notify(ok?"Backup dimostrativo verificato"+(cfg.cleanup?"; archivi conclusi rimossi localmente.":"."):"Backup non riuscito; archivio locale conservato.");},900);
   }
   function archiveCurrent(){
     if(locked()||!s.files.length)return;
@@ -309,28 +314,51 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
   root.addEventListener("dblclick",ev=>{const cell=ev.target.closest("[data-cell]");if(cell)editCell(cell);});
   root.addEventListener("keydown",ev=>{const el=ev.target.closest?.("[data-col]");if(el&&(ev.key==="Enter"||ev.key===" ")){ev.preventDefault();const c=Number(el.dataset.col),n=reportRows().length;if(n)s.range=[0,c,n-1,c];paintRange();}});
   document.addEventListener("copy",ev=>{if(s.tab!=="measure"||locked()||s.panel||s.dialog||s.reportPreview||!s.range||document.activeElement?.matches("input,textarea,select"))return;ev.clipboardData.setData("text/plain",rangeText());ev.preventDefault();notify("Intervallo copiato.");});
+  function stageSetting(key,value){
+    if(!(key in defaults)||!Object.prototype.hasOwnProperty.call(defaults,key))return;
+    if(value===cfg[key]||typeof cfg[key]==="number"&&String(value)===String(cfg[key]))delete s.settingsDraft[key];else s.settingsDraft[key]=value;
+    const hint=$("#settings-state");if(hint)hint.textContent=Object.keys(s.settingsDraft).length?"Modifiche non salvate · tutte le categorie":storageAvailable?"Configurazione demo salvabile nel browser":"Memoria locale non disponibile";
+  }
+  function stageInput(input){if(!input?.name||!Object.prototype.hasOwnProperty.call(defaults,input.name))return;stageSetting(input.name,input.type==="checkbox"?input.checked:input.value);}
+  function captureSettings(form=$("#settings-form")){if(form)for(const input of form.querySelectorAll("[name]"))stageInput(input);}
+  root.addEventListener("input",ev=>{if(s.authorized&&ev.target.closest?.("#settings-form"))stageInput(ev.target);});
+  function closeSettings(){s.settingsDraft={};s.panel="";s.authorized=false;render();restoreFocus();}
+  function requestCloseSettings(){if(s.authorized)captureSettings();if(Object.keys(s.settingsDraft).length)dialog({title:"Modifiche non salvate",label:"Scartare le modifiche?",text:"Le impostazioni già salvate restano attive. Annulla per tornare alle modifiche.",confirm:"Scarta e chiudi",action:"discard-settings",icon:"alert"});else closeSettings();}
+  function refreshDisplay(){for(const el of document.querySelectorAll(".lcd"))el.style.setProperty("--lcd-brightness",String(displayLevel()));}
+  const limits={timeout:[1,120,true],displayTimeout:[5,600,true],brightness:[1,100,true],dim:[1,100,true],ledBrightness:[1,100,true],backupDay:[1,28,true],threshold:[50,99,true],target:[0,Infinity],qcMin:[0,Infinity],qcMax:[0,Infinity],qcLowMax:[0,Infinity],loq:[0,Infinity],decimals:[0,6,true],highLimit:[0,Infinity]};
+  const choices={ipMode:["dhcp","static"],theme:["light","dark"],returnMode:["manual","auto"],displayMode:["always","dim"],rotation:["0","180"],sort:["original","ascending"]};
+  function validUNC(v){return /^\\\\[^\\\/]+\\[^\\\/]+(?:\\[^\\\/]+)*\\?$/.test(v)&&!v.split("\\").includes("..");}
+  function validateSettings(next,protectPending=true){
+    for(const key of Object.keys(defaults)){
+      if(typeof defaults[key]==="number"){
+        const raw=next[key];if(String(raw).trim()===""||!Number.isFinite(Number(raw)))throw Error("Valore numerico mancante o non valido: "+key);
+        const n=Number(raw),[lo,hi,integer]=limits[key];if(n<lo||n>hi||(integer&&!Number.isInteger(n)))throw Error("Valore fuori intervallo: "+key);next[key]=n;
+      }else if(typeof defaults[key]==="boolean"){if(typeof next[key]!=="boolean")throw Error("Valore non valido: "+key);}
+      else{if(typeof next[key]!=="string")throw Error("Testo non valido: "+key);next[key]=next[key].trim();}
+      if(choices[key]&&!choices[key].includes(next[key]))throw Error("Opzione non valida: "+key);
+    }
+    if(!next.name||!next.id||!/^[a-zA-Z0-9_-]+$/.test(next.id)||!/^\/[^\\]+$/.test(next.folder)||next.folder.includes("..")||/^\/Backup(?:\/|$)/i.test(next.folder)||!next.ext)throw Error("Verificare nome, ID e cartella di acquisizione.");
+    if(protectPending&&s.files.length&&(next.folder!==cfg.folder||next.ext!==cfg.ext))throw Error("Archiviare i CSV correnti prima di modificare percorso o estensioni.");
+    if(next.backupEnabled&&!validUNC(next.dest))throw Error("Specificare un percorso SMB UNC completo (server e condivisione).");
+    if(!next.qcHigh||!next.qcLow||next.qcHigh===next.qcLow||next.qcMin>next.target||next.target>next.qcMax||(next.qcLowMin!==""&&(!/^\d+(?:\.\d+)?$/.test(next.qcLowMin)||Number(next.qcLowMin)>next.qcLowMax)))throw Error("Controllare identificativi, target e limiti QC.");
+    if(next.dim>next.brightness)throw Error("La luminosità ridotta non può superare quella normale.");
+    if(next.ipMode==="static"){const ipv4=v=>/^(?:\d{1,3}\.){3}\d{1,3}$/.test(v)&&v.split(".").every(x=>Number(x)<=255);if(!ipv4(next.ip)||!ipv4(next.gateway)||!ipv4(next.mask)||!ipv4(next.dns))throw Error("Controllare gli indirizzi IPv4 statici.");}
+    if(next.logo&&(!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.logo)||next.logo.length>1400000))throw Error("Logo non valido.");
+    return next;
+  }
+  function publicConfig(source,includeLogo=true){const out={};for(const key of Object.keys(defaults))if(key!=="smbUser"&&(includeLogo||key!=="logo"))out[key]=source[key];return out;}
+  function importConfig(data){if(!data||typeof data!=="object"||Array.isArray(data))throw Error("JSON non valido.");const out={};for(const [key,value] of Object.entries(data)){if(!Object.prototype.hasOwnProperty.call(defaults,key)||key==="smbUser"||key==="logo")throw Error("Campo non importabile: "+key);out[key]=value;}return validateSettings({...cfg,...s.settingsDraft,...out});}
+  function persistSettings(){try{window.localStorage.setItem(STORAGE_KEY,JSON.stringify(publicConfig(cfg)));storageAvailable=true;return true;}catch{storageAvailable=false;return false;}}
+  function loadSettings(){try{const storage=window.localStorage;storage.setItem(STORAGE_KEY+".probe","1");storage.removeItem(STORAGE_KEY+".probe");storageAvailable=true;const raw=storage.getItem(STORAGE_KEY);if(raw){const data=JSON.parse(raw),allowed=publicConfig(defaults);for(const k of Object.keys(allowed))if(Object.prototype.hasOwnProperty.call(data,k))allowed[k]=data[k];Object.assign(cfg,validateSettings({...defaults,...allowed},false));}}catch{storageAvailable=false;}s.order=cfg.sort;}
   function saveSettings(form){
-    if(!form.reportValidity())return;
-    const data=new FormData(form),next={...cfg};
-    for(const input of form.querySelectorAll("[name]")){
-      const key=input.name;if(!(key in cfg))continue;
-      if(input.type==="checkbox")next[key]=input.checked;
-      else if(input.type==="number")next[key]=Number(input.value);
-      else next[key]=String(data.get(key)||"").trim();
-    }
-    if(s.settingsTab==="strumento"){
-      if(!next.name||!next.id||!/^[a-zA-Z0-9_-]+$/.test(next.id)||!/^\/[^\\]+$/.test(next.folder)||next.folder.includes("..")||/^\/Backup(?:\/|$)/i.test(next.folder)||!next.ext){notify("Verificare nome, ID e cartella di acquisizione.");return;}
-      
-      if(s.files.length&&(next.folder!==cfg.folder||next.ext!==cfg.ext)){notify("Archiviare i CSV correnti prima di modificare il percorso o le estensioni.");return;}
-    }
-    if(s.settingsTab==="backup"){
-      if(next.backupEnabled&&!next.dest.startsWith("\\\\")){notify("Specificare un percorso SMB UNC.");return;}
-      if(next.dest!==cfg.dest){s.backup="due";Object.values(s.archives).filter(a=>!a.remote).forEach(a=>a.verified=false);}
-    }
     if(s.busy){notify("Attendere la fine dell’operazione in corso.");return;}
-    if(s.settingsTab==="report"&&(!next.qcHigh||!next.qcLow||next.qcHigh===next.qcLow||next.qcMin>next.target||next.target>next.qcMax||(next.qcLowMin!==""&&(num(next.qcLowMin)===null||Number(next.qcLowMin)>next.qcLowMax)))){notify("Controllare identificativi, target e limiti QC.");return;}
+    captureSettings(form);
+    if(form&&!form.reportValidity())return;
+    let next;try{next=validateSettings({...cfg,...s.settingsDraft});}catch(err){notify(err.message);return;}
+    if(next.dest!==cfg.dest){s.backup="due";Object.values(s.archives).filter(a=>!a.remote).forEach(a=>a.verified=false);}
     if(next.sort!==cfg.sort)s.order=next.sort;
-    s.range=null;Object.assign(cfg,next);log("Impostazioni demo aggiornate");render();notify("Impostazioni applicate alla simulazione.");
+    s.range=null;Object.assign(cfg,next);if(s.reportOperator&&!operators()[s.reportOperator])s.reportOperator="";
+    s.settingsDraft={};s.displayActivity=Date.now();const saved=persistSettings();log("Impostazioni demo aggiornate");render();notify(saved?"Impostazioni applicate e salvate nel browser.":"Impostazioni applicate; memoria locale non disponibile.");
   }
   root.addEventListener("click",ev=>{
     const a=ev.target.closest("[data-action]");if(!a||a.disabled)return;
@@ -353,9 +381,10 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
       case "login":loginDemo();break;
       case "save-settings":if(s.panel==="settings"&&s.authorized){const form=$("#settings-form");if(form)saveSettings(form);}break;
       case "archive-search":submitArchiveSearch();break;
-      case "settings":focusBefore=document.activeElement;s.panel="settings";s.noticeOpen=false;render();break;
-      case "close-panel":s.panel="";s.authorized=false;render();restoreFocus();break;
-      case "settings-tab":s.settingsTab=v;render();break;
+      case "settings":focusBefore=document.activeElement;s.settingsDraft={};s.panel="settings";s.noticeOpen=false;render();break;
+      case "close-panel":requestCloseSettings();break;
+      case "discard-settings":s.settingsDraft={};s.dialog=null;closeSettings();break;
+      case "settings-tab":if(s.authorized){captureSettings();s.settingsTab=v;render();}break;
       case "notice":s.noticeOpen=!s.noticeOpen;render();break;
       case "raw":if(!locked()){const name=s.files[Number(v)]?.name;s.preview=s.preview===name?null:name;s.rawOpen=true;render();}break;
       case "download-current":if(!locked()){const f=s.files[Number(v)];if(f)download(f.name,csvText(f));}break;
@@ -367,12 +396,14 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
       case "download-month":if(!locked()&&!s.archives[v]?.remote)download(v+".csv",csvResult(monthlyRows(v)));break;
       case "download-original":if(!locked()){const [m,i]=v.split("|"),f=s.archives[m]?.files[Number(i)];if(f)download(f.name,csvText(f));}break;
       case "backup-now":startBackup();break;
-      case "test-smb":notify(s.wifi&&s.server?"Test SMB simulato: connessione riuscita.":"Test SMB simulato: server non raggiungibile.");break;
-      case "remove-logo":cfg.logo="";render();break;
-      case "export-config":{const {logo,smbUser,...safe}=cfg;download("smart-usb-config-demo.json",JSON.stringify(safe,null,2),"application/json");break;}
+      case "test-smb":notify(!validUNC(cfg.dest)?"Percorso SMB salvato non valido.":s.wifi&&s.server?"Test SMB simulato: connessione riuscita.":"Test SMB simulato: server non raggiungibile.");break;
+      case "remove-logo":stageSetting("logo","");render();break;
+      case "wake-display":s.displayActivity=Date.now();refreshDisplay();break;
+      case "reset-settings":if(!s.busy){for(const k of Object.keys(defaults))stageSetting(k,defaults[k]);render();notify("Valori iniziali predisposti. Salva per applicarli.");}break;
+      case "export-config":download("smart-usb-config-demo.json",JSON.stringify(publicConfig(cfg,false),null,2),"application/json");break;
       case "download-log":download("diagnostica-demo.txt",s.logs.map(r=>r.join(" | ")).join("\n"),"text/plain");break;
       case "demo-display":s.demoDisplay=!s.demoDisplay;render();break;
-      case "recover":case "restart":if(!s.busy){s.sd="ok";s.panel="";s.authorized=false;transition("acquisition","Avvio / recupero completato");}break;
+      case "recover":case "restart":if(!s.busy){if(Object.keys(s.settingsDraft).length){notify("Salvare o scartare le modifiche prima del riavvio.");break;}s.sd="ok";s.sdUsed=42;s.settingsDraft={};s.panel="";s.authorized=false;transition("acquisition","Avvio / recupero completato");}break;
     }
   });
   function loginDemo(){
@@ -413,34 +444,37 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
     if(t.matches("[data-year]")){s.year=t.value;render();return;}
     if(t.id==="logo-input"&&t.files[0]){
       const f=t.files[0];if(f.size>1000000||!["image/png","image/jpeg","image/webp"].includes(f.type)){notify("Usare un’immagine PNG, JPEG o WebP fino a 1 MB.");return;}
-      const r=new FileReader();r.onload=()=>{cfg.logo=String(r.result);render();notify("Logo applicato all’anteprima.");};r.readAsDataURL(f);return;
+      const r=new FileReader();r.onload=()=>{if(!s.authorized||s.panel!=="settings")return;stageSetting("logo",String(r.result));render();notify("Logo predisposto: salva per applicarlo.");};r.readAsDataURL(f);return;
     }
+    if(t.id==="config-import"&&t.files?.[0]){const f=t.files[0];if(f.size>100000){notify("Configurazione troppo grande.");return;}const r=new FileReader();r.onload=()=>{if(!s.authorized||s.panel!=="settings")return;try{const data=JSON.parse(String(r.result)),next=importConfig(data);for(const [k,v] of Object.entries(next))stageSetting(k,v);render();notify("Configurazione importata nelle modifiche da salvare.");}catch(err){notify("Importazione rifiutata: "+err.message);}};r.readAsText(f);return;}
+    if(t.closest?.("#settings-form")&&t.name in cfg){stageInput(t);return;}
     if(t.id!=="scenario")return;
     const v=t.value;t.value="";if(!v)return;
     if(s.busy){notify("Attendere il completamento dell’operazione simulata.");return;}
     switch(v){
       case "wifi":s.wifi=!s.wifi;break;
       case "server":s.server=!s.server;s.backup=s.server?"due":"failed";break;
-      case "sdwarn":s.sd=s.sd==="warn"?"ok":"warn";break;
+      case "sdwarn":if(s.sd!=="error")s.sdUsed=s.sdUsed>=85?42:85;break;
       case "sderror":s.sd="error";s.mode="error";break;
       case "setup":s.mode="setup";break;
-      case "startup":case "recovery":s.mode=v;s.busy=true;render();{const job=++s.job;setTimeout(()=>{if(job!==s.job)return;s.busy=false;s.mode="acquisition";s.sd="ok";render();},1800);}return;
-      case "due":s.backup="due";notify("Scadenza simulata: usa Esegui backup ora in Archivio.");break;
+      case "startup":case "recovery":s.mode=v;s.busy=true;render();{const job=++s.job;setTimeout(()=>{if(job!==s.job)return;s.busy=false;s.mode="acquisition";s.sd="ok";s.sdUsed=42;render();},1800);}return;
+      case "due":s.backupDemoDay=28;s.backup="due";notify("Giorno demo impostato a 28: backup automatico alla prossima consultazione utile o manuale da Archivio.");break;
       case "new":
         if(s.mode!=="acquisition"){notify("Ritornare in acquisizione prima di simulare nuove misure.");return;}
         {const n=s.files.length+1;const date="2026-12-02";s.files.push(file("TL2310_demo_"+String(n).padStart(3,"0")+".csv",rows(date,1134000+n*10,["0.17","0.24","0.51"])));notify("Nuovo CSV dimostrativo ricevuto.");}break;
     }render();
   });
   document.addEventListener("keydown",ev=>{
-    if(ev.key==="Escape"){if(s.reportPreview){s.reportPreview=false;render();}else if(s.dialog){s.dialog=null;render();restoreFocus();}else if(s.panel){s.panel="";s.authorized=false;render();restoreFocus();}else if(s.noticeOpen){s.noticeOpen=false;render();}}
+    if(ev.key==="Escape"){if(s.reportPreview){s.reportPreview=false;render();}else if(s.dialog){s.dialog=null;render();restoreFocus();}else if(s.panel){requestCloseSettings();}else if(s.noticeOpen){s.noticeOpen=false;render();}}
     const modal=$('[role="dialog"]');
     if(ev.key==="Tab"&&modal){const list=[...modal.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),summary,[tabindex="0"]')].filter(el=>el.getClientRects().length);
       if(list.length&&ev.shiftKey&&document.activeElement===list[0]){ev.preventDefault();list.at(-1).focus();}
       else if(list.length&&!ev.shiftKey&&document.activeElement===list.at(-1)){ev.preventDefault();list[0].focus();}}
   });
-  for(const name of ["pointerdown","keydown"])document.addEventListener(name,()=>{if(own())s.lastActivity=Date.now();},{passive:true});
-  timer=setInterval(()=>{if(own()&&!s.busy&&cfg.returnMode==="auto"&&Date.now()-s.lastActivity>=Math.max(1,cfg.timeout)*60000){s.dialog=null;s.panel="";s.authorized=false;const dirty=Object.keys(s.edits).length;doReturn();if(dirty)notify("Timeout: modifiche non archiviate scartate.");}},1000);
+  for(const name of ["pointerdown","keydown"])document.addEventListener(name,()=>{s.displayActivity=Date.now();refreshDisplay();if(own())s.lastActivity=Date.now();},{passive:true});
+  timer=setInterval(()=>{refreshDisplay();if(own()&&!s.busy&&cfg.returnMode==="auto"&&Date.now()-s.lastActivity>=Math.max(1,cfg.timeout)*60000){s.dialog=null;s.panel="";s.authorized=false;const dirty=Object.keys(s.edits).length||Object.keys(s.settingsDraft).length;s.settingsDraft={};doReturn();if(dirty)notify("Timeout: modifiche non salvate o non archiviate scartate.");}},1000);
   root.addEventListener("toggle",ev=>{if(ev.target.id==="raw-details")s.rawOpen=ev.target.open;},true);
+  loadSettings();
   render();
 })();
 </script>
