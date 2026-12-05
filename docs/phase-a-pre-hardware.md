@@ -45,6 +45,12 @@ e2a8debbbcec85c7cb5eb04eb63195ae348d8db7d6ba3c4236b52b2c58940610  ./build-poc/sm
 b9880f42807db251cb2c20e979b05475c00b82db85a1814de8bf76df3ae77513  ./sdkconfig.ci-poc
 ```
 
+## Locked rebuild attempt (run 47542050802)
+
+[CI run](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47542050802), commit 380d060c30fd60b08b1ecd95214dd20a59104cee: native tests PASS. Both embedded jobs failed with exit code 129 from the new git diff check: Git in the Docker build shell did not trust the mounted repository (checkout configured a temporary HOME). The ESP32-S3 job stopped before compiling; the SMB job compiled and generated liblibsmb2.a (SHA-256 72effb00ade575ccc8f2efb61628236a3384712b8b33bb731a0b9fe2fd8841f6), then failed the Git check. Its component manager also reported a manifest change with the extra component, resolving the same three versions. No evidence yet that the primary locked build or AP-enabled variant passes.
+
+Corrective action: explicitly trust only GITHUB_WORKSPACE in both container jobs, record the generated lock before checking changes, and compare the SMB probe's full resolved metadata except manifest_hash (the separate extra-component graph can change this hash). Restore the original lock after the probe and check the Git diff. The primary firmware still requires byte-for-byte unchanged lock. Independently recomputed the committed lock SHA-256 and Git blob hash locally: 0474fdbbc468e5f4af4ca4103f798df5ebe4a5ad8dee0affac0e64ac3a860e02 and 5133aff8ba79ed76da489b66ac2b35cb50dc7fd0 respectively (matches remote). No firmware source change. Corrected CI result pending.
+
 ## Status
 
 | Work | Status | Evidence / remaining |

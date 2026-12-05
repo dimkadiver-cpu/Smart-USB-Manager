@@ -24,6 +24,9 @@ jobs:
         run: |
           source /opt/esp/idf/export.sh
           set -eo pipefail
+          # checkout uses a temporary HOME; trust only this mounted workspace.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --show-toplevel
           mkdir -p evidence
           git diff --exit-code -- dependencies.lock
           echo '0474fdbbc468e5f4af4ca4103f798df5ebe4a5ad8dee0affac0e64ac3a860e02  dependencies.lock' | sha256sum -c -
@@ -47,9 +50,9 @@ jobs:
             for symbol in esp_wifi_start httpd_start esp_vfs_fat_sdmmc_mount; do
               grep -E "[[:space:]][Tt][[:space:]]${symbol}$" /tmp/smart-usb-symbols.txt
             done
-            git diff --exit-code -- dependencies.lock
             echo "RESOLVED DEPENDENCIES:"
             cat dependencies.lock
+            git diff --exit-code -- dependencies.lock
             for b in build-default build-poc; do
               mkdir -p "evidence/$b/bootloader" "evidence/$b/partition_table"
               cp "$b/smart_usb_manager.bin" "$b/flasher_args.json" "$b/flash_args" "evidence/$b/"
@@ -89,8 +92,31 @@ jobs:
         run: |
           source /opt/esp/idf/export.sh
           set -eo pipefail
-          bash tools/probe_smb.sh 2>&1 | tee smb-probe.log
-          git diff --exit-code -- dependencies.lock
+          # checkout uses a temporary HOME; trust only this mounted workspace.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --show-toplevel
+          # The optional EXTRA_COMPONENT_DIRS changes the manifest graph.
+          # Compare the actual resolved dependencies, not that graph's hash.
+          cp dependencies.lock /tmp/firmware-baseline.lock
+          {
+            bash tools/probe_smb.sh
+            echo "SMB PROBE RESOLVED DEPENDENCIES:"
+            cat dependencies.lock
+            python - <<'PY'
+          import yaml
+          with open("/tmp/firmware-baseline.lock") as f:
+              baseline = yaml.safe_load(f)
+          with open("dependencies.lock") as f:
+              probe = yaml.safe_load(f)
+          baseline.pop("manifest_hash", None)
+          probe.pop("manifest_hash", None)
+          if baseline != probe:
+              raise SystemExit("SMB probe changed resolved dependency metadata")
+          print("PASS SMB probe resolved dependencies match firmware baseline")
+          PY
+            cp /tmp/firmware-baseline.lock dependencies.lock
+            git diff --exit-code -- dependencies.lock
+          } 2>&1 | tee smb-probe.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
