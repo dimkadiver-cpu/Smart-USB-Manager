@@ -1,6 +1,7 @@
 import { HEADER, decodeCsv, parseTl2310 } from "../src/tl2310.mjs";
 import { buildReport, finalRows, copyIncluded } from "../src/report.mjs";
 import { CUMULATIVE_HEADER, serializeCumulative } from "../src/cumulative.mjs";
+import { correctRawIds } from "../src/raw-corrections.mjs";
 
 function encodeField(v){return /[",\r\n]/.test(v)?'"'+v.replaceAll('"','""')+'"':v;}
 
@@ -74,6 +75,65 @@ function runTests(){
   test("cumulative unresolved duplicate scope cannot export",()=>{
     const r=buildReport([file([{id:"A"}],"a"),file([{id:"A"}],"b")],settings);
     throws(()=>serializeCumulative(r,meta),"scope");
+  });
+  const bytes=s=>new TextEncoder().encode(s),unbytes=b=>new TextDecoder("utf-8",{ignoreBOM:true}).decode(b);
+  function correct(source,edits,key="original.csv",current=source){
+    const f=parseTl2310(source,key),r=buildReport([f],settings,{edits:edits.map(e=>({recordKey:f.records[e.index-1].key,...e.values}))});
+    return correctRawIds({fileKey:key,originalBytes:bytes(source),currentBytes:bytes(current),corrections:r.corrections});
+  }
+  test("raw correction exact bytes, BOM, CRLF, unrelated quotes and values unchanged",()=>{
+    const source=fixture([{id:"OLD_ID",value:"0.00100",operator:"OP",hachOperator:"HOP"},{id:"KEEP",value:"0.55000"}]).replace("0.00100",'"0.00100"');
+    eq(unbytes(correct(source,[{index:1,values:{id:"000123",ntu:"3.20"}}])),source.replace("OLD_ID","000123"));
+  });
+  test("raw correction uses record identity, not duplicate ID or ordered table row",()=>{
+    const source=fixture([{id:"DUP",value:"0.20"},{id:"DUP",value:"0.30"},{id:"DUP",value:"0.40"}]);
+    const expected=source.split("\r\n");expected[6]=expected[6].replace("DUP","NEW");
+    eq(unbytes(correct(source,[{index:2,values:{id:"NEW"}}])),expected.join("\r\n"));
+  });
+  test("raw comment escaping and preserved original quote style",()=>{
+    const source=fixture([{id:'A,"B"\r\nC'},{id:"END"}]);
+    const output=unbytes(correct(source,[{index:1,values:{id:'Nuovo, "ID"\nΩ'}}]));
+    eq(output,source.replace('"A,""B""\r\nC"','"Nuovo, ""ID""\nΩ"'));
+    eq(parseTl2310(output,"original.csv").records[0].commentRaw,'Nuovo, "ID"\nΩ');
+    eq(unbytes(correct(source,[{index:1,values:{id:"SIMPLE"}}])),source.replace('"A,""B""\r\nC"','"SIMPLE"'));
+  });
+  test("raw blank comment insertion and explicit clearing, multiple edits",()=>{
+    const source=fixture([{id:""},{id:"OLD"}]);
+    const expected=fixture([{id:"00001"},{id:""}]);
+    eq(unbytes(correct(source,[{index:2,values:{id:""}},{index:1,values:{id:"00001"}}])),expected);
+  });
+  test("raw no-op and NTU-only edit byte-identical across LF/no BOM/no final newline",()=>{
+    const source=fixture([{id:"KEEP",value:"0.12300"}]).slice(1).replaceAll("\r\n","\n").slice(0,-1);
+    eq(Array.from(correct(source,[])),Array.from(bytes(source)));
+    eq(Array.from(correct(source,[{index:1,values:{ntu:"9.99"}}])),Array.from(bytes(source)));
+    eq(unbytes(correct(source,[{index:1,values:{id:"NEW"}}])),source.replace("KEEP","NEW"));
+  });
+  test("raw stale bytes rejected even if target comment unchanged",()=>{
+    const source=fixture([{id:"A",value:"0.5"}]);
+    throws(()=>correct(source,[{index:1,values:{id:"B"}}],"original.csv",source.replace("0.5","0.6")),"Stale original");
+  });
+  test("raw rejects wrong file, stale comment, wrong record identity and duplicate correction",()=>{
+    const source=fixture([{id:"A"},{id:"B"}]),key="original.csv",f=parseTl2310(source,key);
+    const c={fileKey:key,recordIndex:1,recordKey:f.records[0].key,expectedComment:"A",newComment:"C"};
+    const run=corrections=>correctRawIds({fileKey:key,originalBytes:bytes(source),currentBytes:bytes(source),corrections});
+    throws(()=>run([{...c,fileKey:"other.csv"}]),"source");
+    throws(()=>run([{...c,expectedComment:"B"}]),"Stale");
+    throws(()=>run([{...c,recordKey:f.records[1].key}]),"Stale");
+    throws(()=>run([c,c]),"Duplicate");
+    throws(()=>run([{...c,ntu:"0.3"}]),"fields");
+    throws(()=>run([{...c,newComment:"\u0000"}]),"comment");
+    throws(()=>run([{...c,newComment:"\ud800"}]),"comment");
+    throws(()=>run([{...c,recordIndex:99}]),"source");
+  });
+  test("raw rejects invalid UTF-8 and unrecognized log correction",()=>{
+    const bad=new Uint8Array([0xff,0xff]);
+    throws(()=>correctRawIds({fileKey:"bad.csv",originalBytes:bad,currentBytes:bad,corrections:[]}),"encoded");
+    const source=fixture([{id:"A",log:"Unknown Log"}]),key="original.csv",f=parseTl2310(source,key);
+    throws(()=>correctRawIds({fileKey:key,originalBytes:bytes(source),currentBytes:bytes(source),corrections:[{fileKey:key,recordIndex:1,recordKey:f.records[0].key,expectedComment:"A",newComment:"B"}]}),"unsupported");
+  });
+  test("raw unicode and mixed line endings preserved outside comment",()=>{
+    const source=fixture([{id:"A",operator:"Équipe 🧪"},{id:"B"}]).replace("TL2310\r\n","TL2310\n").replace("SYNTHETIC\r\n","SYNTHETIC\r");
+    eq(unbytes(correct(source,[{index:2,values:{id:"00002"}}])),source.replace(",B,",",00002,"));
   });
   return {passed,failures,results};
 }

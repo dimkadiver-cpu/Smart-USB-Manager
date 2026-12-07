@@ -36,13 +36,15 @@ export const HEADER = Object.freeze([
   ""
 ]);
 
-export function decodeCsv(text) {
+export function decodeCsv(text, {trackSpans=false}={}) {
   if(typeof text!=="string") throw new TypeError("CSV text required");
-  if(text.charCodeAt(0)===0xfeff) text=text.slice(1);
+  const offset=text.charCodeAt(0)===0xfeff?1:0;
+  if(offset) text=text.slice(1);
   if(text.includes("\u0000")||text.includes("\ufffd")) throw new Error("Unsupported CSV encoding");
   const rows=[]; let fields=[],field="",quoted=false,closed=false,started=false,line=1,start=1;
-  function pushField(){fields.push(field);field="";closed=false;started=false;}
-  function pushRow(){pushField();rows.push({line:start,fields});fields=[];}
+  let spans=[],fieldStart=0;
+  function pushField(end){fields.push(field);if(trackSpans)spans.push([fieldStart+offset,end+offset]);field="";closed=false;started=false;fieldStart=end+1;}
+  function pushRow(end){pushField(end);rows.push(trackSpans?{line:start,fields,spans}:{line:start,fields});fields=[];spans=[];}
   for(let i=0;i<text.length;i++){
     const c=text[i];
     if(quoted){
@@ -50,14 +52,14 @@ export function decodeCsv(text) {
       else {field+=c;if(c==="\n"||(c==="\r"&&text[i+1]!=="\n"))line++;}
       continue;
     }
-    if(c===","){pushField();continue;}
-    if(c==="\r"||c==="\n"){pushRow();if(c==="\r"&&text[i+1]==="\n")i++;line++;start=line;continue;}
+    if(c===","){pushField(i);continue;}
+    if(c==="\r"||c==="\n"){pushRow(i);if(c==="\r"&&text[i+1]==="\n")i++;fieldStart=i+1;line++;start=line;continue;}
     if(closed)throw new Error(`Unexpected character after quote at line ${line}`);
     if(c==='"'){if(started)throw new Error(`Unexpected quote at line ${line}`);quoted=true;started=true;}
     else{field+=c;started=true;}
   }
   if(quoted)throw new Error(`Unclosed quote at line ${start}`);
-  if(fields.length||started||closed||field.length)pushRow();
+  if(fields.length||started||closed||field.length)pushRow(text.length);
   return rows;
 }
 
