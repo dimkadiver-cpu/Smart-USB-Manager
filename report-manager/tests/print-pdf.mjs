@@ -17,7 +17,7 @@ try{
   run(process.env.BROWSER||"google-chrome",["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--virtual-time-budget=10000","--no-pdf-header-footer","--print-to-pdf="+pdf,"file://"+page]);
   const info=run("pdfinfo",[pdf]);const count=Number(info.match(/^Pages:\s+(\d+)/m)?.[1]);
   if(n===30?count!==1:!(count>=2))throw Error("Unexpected PDF pagination "+n+": "+count);
-  if(!/Page size:\s+595(?:\.\d+)? x 841(?:\.\d+)? pts/.test(info))throw Error("Not A4: "+info);
+  const size=info.match(/Page size:\s+([\d.]+) x ([\d.]+) pts/);if(!size||Math.abs(Number(size[1])-210*72/25.4)>1||Math.abs(Number(size[2])-297*72/25.4)>1)throw Error("Not A4: "+info);
   const txt=run("pdftotext",["-layout",pdf,"-"]);
   for(let i=1;i<=n;i++){const id="SYN"+String(i).padStart(4,"0");if(txt.split(id).length!==2)throw Error("Missing/duplicate PDF ID "+id);}
   for(let i=1;i<=count;i++)if(!txt.includes("Pagina "+i+" di "+count))throw Error("Missing page number "+i);

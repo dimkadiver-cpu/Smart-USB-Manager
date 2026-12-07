@@ -3,7 +3,7 @@
 - Data aggiornamento: 2026-12-04
 - Versione: 1.5-plan
 - Baseline documentale precedente: 573c8265f05ee291cab0d650832d92faaec93cb3
-- Requisiti: [SPEC 01 v1.6](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.3](../specs/02-report-manager.md)
+- Requisiti: [SPEC 01 v1.6](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.4](../specs/02-report-manager.md)
 - [Handoff](../HANDOFF.md) · [Mockup interattivo aggiornato](../mockups/smart-usb-manager.html)
 - Stato aggiornato 2026-12-05: fase A software completata sul branch `feature/firmware-foundation` (CI finale PASS); gate fisici NON ESEGUITI, C1–D produttivi non avviati. [Report fase A](../phase-a-pre-hardware.md) · [Gate hardware](../../hardware/gates.md). Main invariato. Aggiornamento di avanzamento, senza modifica di requisiti o versione del piano.
 
@@ -104,7 +104,7 @@ Implementazione:
 
 ### D — SPEC 02 e integrazione
 
-Aggiornamento requisiti 2026-12-07: schema base Hach osservato nella SPEC 02 v0.3, ID report da Commento:, NTU fissa con validazione unità risultato e senza conversioni. Sviluppo/test browser isolati con fixture non produttive possibili su incarico esplicito; non anticipare integrazione o rilassare gate fisici. Attività preparatoria autorizzata: core JavaScript isolato in [report-manager/](../../report-manager/README.md), parser e motore con test sintetici; non equivale a completare D o l'integrazione. 24/24 test PASS anche in [Node CI](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47818568090); nessun gate fisico superato.
+Aggiornamento requisiti 2026-12-07: schema base Hach osservato nella SPEC 02 v0.4, ID report da Commento:, NTU fissa con validazione unità risultato e senza conversioni. Sviluppo/test browser isolati con fixture non produttive possibili su incarico esplicito; non anticipare integrazione o rilassare gate fisici. Attività preparatoria autorizzata: core JavaScript isolato in [report-manager/](../../report-manager/README.md), parser e motore con test sintetici; non equivale a completare D o l'integrazione. 24/24 test PASS anche in [Node CI](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47818568090); nessun gate fisico superato.
 - [ ] Implementare impostazioni reali con validazione atomica prima di modificare stato, NVS protetta, gestione credenziali e import/export senza segreti; collaudare display/LED, soglia SD, timer e backup. Mockup: bozze multi-categoria, conferma scarto, salvataggio locale best effort, import/export e reset demo; non riutilizzare persistenza browser o autenticazione demo nel firmware.
 - [ ] Implementare apertura in sola lettura dei CSV archiviati e ricerca ID sui cumulativi locali, mese/tutti i mesi, senza ricalcolare i valori storici. Scansione sequenziale e limiti di memoria, annullamento, errore parziale, mesi solo rete esclusi. Testare ID con zeri iniziali, occorrenze ripetute, date misura diverse dal mese archivio, nessun risultato, file non leggibile, ritorno e cleanup. Mockup dimostrativo aggiornato; funzionalità produttiva non implementata.
 - [ ] Completare i casi Hach non osservati (errori, log, varianti, operatore misura) e il contratto della [SPEC 02](../specs/02-report-manager.md) su CSV reale anonimizzato. Vista Misurazioni e pannello admin già aggiornati nel mockup; verificare i flussi nel browser prima della UI produttiva.
@@ -123,3 +123,5 @@ Aggiornamento requisiti 2026-12-07: schema base Hach osservato nella SPEC 02 v0.
 Un gate fallito richiede revisione circoscritta, non aggiramenti, cambio hardware preventivo o introduzione automatica di agenti PC. Non committare credenziali/dati reali. Le spunte della fase A attestano soltanto attività software documentate nel report fase A; nessun gate fisico è stato superato.
 
 Aggiornamento collaudo browser 2026-12-07: adapter locale separato generato dal CSS del mockup e dal core JS, caricamento CSV da PC, tabella e interazioni di prova, stampa marcata COLLAUDO. Nessuna integrazione hardware, persistenza o rilascio. Test browser sintetico e 24/24 core PASS in [CI](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47819681294); collaudo con utente, clipboard/stampa effettivi e integrazione restano aperti.
+
+Aggiornamento stampa 07/12/2026: layout A4 approvato SPEC 02 §9, anteprima locale e test browser/PDF. Nessuna integrazione hardware; stampa fisica da verificare.
