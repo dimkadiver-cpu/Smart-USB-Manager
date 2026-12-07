@@ -51,3 +51,5 @@ CI [47842331382](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/run
 Print refinement after user PDF review: minimum header height 20 mm, central title 19 pt, side text 11/12 pt, distinct date/operator band min 11 mm with additional vertical padding. Table and page margins unchanged. 30-row and multipage regression tests retained.
 
 Print footer refinement approved for implementation 2026-12-07: 5 mm gap between table and final summary, 5 mm before optional signature. Page number and test notice at the bottom of every A4 sheet, including short reports. The 274 mm content height is applied only after natural-height pagination, preserving the 3 mm safety tolerance. No changes to header, table, or core. Browser/PDF regression checks include footer position.
+
+CI finale footer V5: [run 47857056207](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47857056207), commit e31bcc7a2f25a4d3d892db15f6ad36d923eb8a24; core 24/24, Chromium e PDF 30/75 righe PASS, posizione numero pagina verificata su ogni foglio. Stampa fisica da verificare. Nessuna integrazione hardware.

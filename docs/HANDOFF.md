@@ -87,3 +87,5 @@ SPEC 02 v0.4 §9: A4 verticale, 20 mm a sinistra per foratura, 10 mm altri lati;
 Rifinitura stampa su PDF reale dell'utente (07/12/2026): aumentata leggibilità/ariosità di header e data/operatore, senza modificare tabella, margini, ordine o motore. Specifica §9 aggiornata; verifica CI da registrare. Il PDF utente non è committato. Disabilitare intestazioni/piè di pagina automatici del browser per non stampare URL locale e data browser.
 
 Rifinitura finale stampa richiesta 07/12: riepilogo a 5 mm dalla tabella, firma a 5 mm dal riepilogo, numerazione e dicitura COLLAUDO al fondo di ciascun foglio. Header e tabella V4 invariati. Verifiche automatiche aggiornate; stampa fisica da confermare.
+
+CI finale footer V5: [run 47857056207](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47857056207), commit e31bcc7a2f25a4d3d892db15f6ad36d923eb8a24; core 24/24, Chromium e PDF 30/75 righe PASS, posizione numero pagina verificata su ogni foglio. Stampa fisica da verificare. Nessuna integrazione hardware.
