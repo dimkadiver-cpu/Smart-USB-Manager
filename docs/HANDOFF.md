@@ -1,13 +1,13 @@
 # Handoff — Smart USB Manager
 
-Aggiornato 2026-12-05 — **fase A PRE-HARDWARE conclusa; pausa pianificata fino all'arrivo del T-Dongle-S3 fisico.** Progettazione funzionale consolidata su main tramite PR #1 (merge commit `e2876ea377c3c2ff0d6f3f69194a4dd451ea9de5`); SPEC 01 v1.6, SPEC 02 v0.2, piano v1.5 e mockup restano la baseline funzionale. I documenti correnti prevalgono sulle decisioni storiche incompatibili. Il firmware PoC e le evidenze sono sul branch `feature/firmware-foundation`, NON su main. Main di partenza: `efc0c28621a97066eb03a7086a0629c2b0926341`. Nessun merge autorizzato.
+Aggiornato 2026-12-07 — **fase A PRE-HARDWARE conclusa; pausa pianificata fino all'arrivo del T-Dongle-S3 fisico.** Progettazione funzionale consolidata su main tramite PR #1 (merge commit `e2876ea377c3c2ff0d6f3f69194a4dd451ea9de5`); SPEC 01 v1.6, SPEC 02 v0.3 (aggiornamento formato/NTU), piano v1.5 e mockup restano la baseline funzionale. I documenti correnti prevalgono sulle decisioni storiche incompatibili. Il firmware PoC e le evidenze sono sul branch `feature/firmware-foundation`, NON su main. Main di partenza: `efc0c28621a97066eb03a7086a0629c2b0926341`. Nessun merge autorizzato.
 
 ## Documenti autorevoli
 
 - [SPEC 01 v1.6 — Smart USB Manager](specs/01-smart-usb-manager.md)
 - [Piano v1.5](plans/2026-12-02-smart-usb-manager-implementation.md)
 - [Mockup HTML aggiornato](mockups/smart-usb-manager.html), stile approvato conservato: riferimento grafico, non simulazione da usare come logica di produzione.
-- [SPEC 02 v0.2 — Report Manager](specs/02-report-manager.md): requisiti funzionali concordati, formato Hach e contratto da verificare su CSV reale.
+- [SPEC 02 v0.3 — Report Manager](specs/02-report-manager.md): formato osservato su CSV reale, ID da Commento:, NTU fissa, casi non osservati e contratto da chiudere.
 - [Report conclusivo fase A](phase-a-pre-hardware.md): build, test, versioni, limiti, hash e prove CI.
 - [Guida firmware Windows e flash](../firmware/README.md) e [checklist hardware](../hardware/gates.md): punti di partenza operativi.
 - [Lockfile effettivo](../firmware/dependencies.lock) e [workflow CI](../.github/workflows/firmware-foundation.yml).
@@ -26,7 +26,7 @@ Ogni dongle è autonomo; sede, nome, modello e cespite configurabili, hostname e
 
 Esclusività FAT, persistenza cache host, handoff, ricreazione CSV e non modifica archivi esposti allo strumento da provare. Nessun formato automatico. Un solo piccolo lavoro recuperabile, payload elaborato e correzioni ID persistiti prima della chiusura; il cumulativo non è ricostruibile dai grezzi. Nessuna doppia aggiunta al retry. Gate hardware/SMB con evidenze reali, non dichiarare PASS da build.
 
-Criterio mese confermato: data locale della chiusura accettata per tutti gli originali interi e il cumulativo, fissata prima delle modifiche e stabile nei retry. La data misura resta nel risultato ma non determina la cartella. Nessuna riapertura ordinaria dei mesi precedenti o suddivisione dei grezzi; bloccare eventuali conflitti anomali con archivi già rimossi. Ora non attendibile, formato CSV e contratto SPEC 02 da chiudere prima dell'uso. Stampante fisica e IT/SMB da verificare.
+Criterio mese confermato: data locale della chiusura accettata per tutti gli originali interi e il cumulativo, fissata prima delle modifiche e stabile nei retry. La data misura resta nel risultato ma non determina la cartella. Nessuna riapertura ordinaria dei mesi precedenti o suddivisione dei grezzi; bloccare eventuali conflitti anomali con archivi già rimossi. Ora non attendibile, varianti CSV non osservate e contratto SPEC 02 da chiudere prima dell'uso. Stampante fisica e IT/SMB da verificare.
 
 Stack candidato ESP-IDF/C++, TinyUSB/esp_tinyusb, microSD FAT32, NVS, HTTP/HTTPS, libsmb2, SNTP, display/LED. Scheda standard senza PSRAM secondo documentazione, verifica fisica e misure risorse. Un solo progetto; niente database, motore universale, sync engine o frontend pesante.
 
@@ -69,7 +69,7 @@ Riferimento HTML su main, ultima implementazione demo al commit `7c7707c95a75c5e
 
 ## Report Manager
 
-Seguire SPEC 02: tabella editabile, QC10 più vicino al target, QC02 prima valida, duplicati selezionabili, soglie visive QC/valori elevati, LOQ, decimali, ordinamento originale o crescente con anomalie strutturali in coda, copia stile Excel e pulsanti, stampa/PDF, cumulativo. Valori NTU manuali solo nell'elaborato, correzioni ID anche nel grezzo; niente audit. Non inventare campioni assenti dal file. Mockup aggiornato secondo SPEC 02 senza redesign generale; verificare interazioni effettive nel browser prima della UI produttiva. Dati e backup sono simulati. Formato CSV reale, scope QC su più file/giorni, limiti numerici e prova gestionale ancora da chiudere.
+Seguire SPEC 02: tabella editabile, QC10 più vicino al target, QC02 prima valida, duplicati selezionabili, soglie visive QC/valori elevati, LOQ, decimali, ordinamento originale o crescente con anomalie strutturali in coda, copia stile Excel e pulsanti, stampa/PDF, cumulativo. Valori NTU manuali solo nell'elaborato, correzioni ID anche nel grezzo; niente audit. Non inventare campioni assenti dal file. Mockup aggiornato secondo SPEC 02 senza redesign generale; verificare interazioni effettive nel browser prima della UI produttiva. Dati e backup sono simulati. Formato base osservato sul CSV del 02/12/2026: 31 record NTU, ID da Commento: (23), risultato (3), unità risultato (4), data (1). NTU unica e fissa; nessuna conversione o selettore. Operatore report quello mostrato in intestazione; confermare se la fonte della sigla misura resta ID campione: (12). Non confondere con ID operatore: (11), sempre vuoto nel file osservato. Rimangono da chiudere varianti/errori, scope QC su più file/giorni, limiti numerici, contratto e prova gestionale. Il file originale non è stato committato. L'eventuale lavoro browser indipendente prima dell'hardware può partire da fixture sintetiche/anonimizzate e dal mockup approvato, solo su incarico esplicito; nessun avvio anticipato di firmware produttivo o integrazione.
 
 Archivio: anteprima in sola lettura dei grezzi e cumulativi, ricerca ID nei cumulativi locali per mese o tutti i mesi; mantenere valori storici e tutte le occorrenze, non cercare sul server SMB. Nessun indice/database. Scansione sequenziale, annullabile e con limiti in produzione; mockup interattivo su dati sintetici aggiornato. Nessuna ristampa storica prevista.
 

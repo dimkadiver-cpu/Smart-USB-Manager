@@ -1,9 +1,9 @@
 # SPEC 02 — Report Manager
 
-- Data: 2026-12-05
-- Versione: 0.2-design
-- Stato: requisiti funzionali concordati; dettagli di formato e collaudo ancora aperti
-- Infrastruttura: [SPEC 01 v1.5](01-smart-usb-manager.md)
+- Data: 2026-12-07
+- Versione: 0.3-design
+- Stato: requisiti funzionali concordati; formato osservato su un CSV reale, NTU fissa; contratto finale, casi non osservati e collaudo ancora aperti
+- Infrastruttura: [SPEC 01 v1.6](01-smart-usb-manager.md)
 - Unico prodotto, unica interfaccia e [piano coordinato](../plans/2026-12-02-smart-usb-manager-implementation.md).
 
 ## 1. Obiettivo e perimetro
@@ -14,7 +14,38 @@ Il Report Manager VBA è un riferimento concettuale, non un requisito di replica
 
 ## 2. Importazione e identificativi
 
-Accesso durante consultazione ai CSV disponibili: singolo file o insieme. Il browser interpreta il formato Hach reale. Nel flusso noto, ID campione del TL2310 = sigla operatore; nota = identificativo del campione/barcode. Verificare su file reale nomi colonne, codifica, separatore, unità, timestamp, precisione, record errore e campo esatto da correggere. Non confondere sigla operatore con ID campione del report.
+Accesso durante consultazione ai CSV disponibili: singolo file o insieme. Il browser interpreta il formato Hach reale. **ID campione del report = campo `Commento:` del TL2310 (barcode)**, come confermato dall'utente. Il campo Hach `ID campione:` non è l'ID del campione analitico del report.
+
+### 2.1 Formato osservato (CSV TL2310 reale del 02/12/2026, esaminato il 07/12/2026)
+
+File ricevuto direttamente dall'utente, analizzato localmente; il CSV originale, seriale, identificativi e sigle reali non sono inseriti nel repository. Questo è il formato di un esemplare, non una garanzia per ogni versione firmware/lingua dello strumento.
+
+- UTF-8 con BOM, delimitatore virgola, decimale punto, CRLF; usare un parser CSV che rispetti quoting ed escaping, senza split ingenuo sulle virgole.
+- Quattro righe iniziali di metadati: modello TL2310, `Numero di serie`, `Location:`, `Versione strumento:`. Intestazione sulla quinta riga; 33 colonne nominate e una colonna finale senza nome, vuota nell'esemplare. Tutti i 31 record hanno 34 campi. Associare posizioni e intestazioni al formato validato; non usare un dizionario indicizzato soltanto per nome perché `Unità` compare tre volte.
+- Timestamp osservato `YYYY/MM/DD HH:mm:ss`, senza offset esplicito; non inventare fuso o timestamp. Precisione numerica variabile, da preservare prima della formattazione.
+
+| Posizione (base 1) | Intestazione reale | Significato per il Report Manager |
+|---:|---|---|
+| 1 | Data: | Data/ora misura |
+| 2 | Log: | Tipo record; nell'esemplare solo Reading Log |
+| 3 | Risultato | Valore numerico originale |
+| 4 | Unità | Unità del risultato, controllo NTU |
+| 10 | Errore | Campo errore strumentale; vuoto nell'esemplare |
+| 11 | ID operatore: | Vuoto in tutti i record osservati; non usato come fallback automatico |
+| 12 | ID campione: | Sigla operatore misura secondo la mappatura preesistente; da confermare rispetto all'indicazione dell'utente sull'operatore in intestazione |
+| 22 | Unità | Unità degli standard, non del risultato |
+| 23 | Commento: | ID campione/barcode; unico campo correggibile nel grezzo |
+| 33 | Unità | Unità degli standard, non del risultato |
+
+Il file contiene 31 record Reading Log, tutti con unità NTU, risultato numerico e campo Errore vuoto; 26 commenti non vuoti (23 ID distinti: 21 ordinari e 2 QC). Cinque commenti vuoti da mostrare separatamente come anomalie. QC osservati `QC_10` (3 record) e `QC_02` (1 record); utilizzare sigle QC configurabili, non dedurre valori di target/limiti. Un ID ordinario ripetuto. Cinque record hanno `ID campione:` valorizzato. Non è presente un campo operatore nei quattro metadati iniziali: non dedurre automaticamente l'operatore report da essi. L'operatore report resta quello selezionato/mostrato nell'intestazione del report (§7); la fonte della sigla della singola misura resta distinta e da confermare se l'indicazione dell'utente intende sostituire la mappatura precedente.
+
+Prima dell'integrazione reale verificare altri tipi di log, semantica degli errori, varianti di formato/lingua e casi non rappresentati. Intestazione incompatibile o formato non riconosciuto: errore esplicito, non importare campi a posizioni sbagliate.
+
+### 2.2 Unità fissa
+
+**NTU è l'unica unità ammessa nel Report Manager**, confermata il 07/12/2026. Non configurabile, nessuna conversione. Leggere il risultato numerico dal campo `Risultato` e verificare la prima colonna `Unità` (posizione 4), non quelle di calibrazione. Unità diversa da NTU o assente: anomalia strutturale, esclusa per default; non trattare numericamente un dato con unità non verificata come NTU. Non correggere l'unità nel grezzo né rendere valido un dato originale non NTU tramite semplice modifica dell'ID o del risultato. Eventuali nuovi requisiti per sostituzione di misure con unità incompatibile richiedono decisione esplicita, non una conversione implicita.
+
+UI: Torbidità (NTU) o Risultato (NTU); stampa: NTU fissa; cumulativo: colonna `NTU`; copia valori/TSV senza aggiungere l'unità come previsto al §6. Nessun selettore di unità nelle impostazioni. Il firmware non interpreta né converte unità.
 
 Conservare identificativi come stringhe, inclusi zeri iniziali e QC; non generare ID per intervalli mancanti. Mantenere associazione stabile di ogni misura con file e posizione originale; non usare il numero di riga della tabella ordinata come riferimento sorgente. Per vista di più file, definire ordine dei file deterministico e conservare ordine interno; proposta: ordine cronologico verificabile, altrimenti ordine stabile dei nomi. Non inventare timestamp.
 
@@ -34,7 +65,7 @@ A parità di distanza QC10 scegliere la prima in ordine originale (regola tecnic
 
 ## 4. Validità, modifiche e formattazione
 
-- ID assente, risultato assente/non interpretabile o errore Hach: anomalia strutturale visibile, esclusa per default dai risultati finali; mai sostituita da zero. Nessuna deduzione automatica del valore mancante.
+- ID assente, risultato assente/non interpretabile, unità non NTU/assente o errore Hach: anomalia strutturale visibile, esclusa per default dai risultati finali; mai sostituita da zero. Nessuna deduzione automatica del valore mancante.
 - Valore numerico valido elevato: evidenziazione visiva, non esclusione. Limite configurabile per campioni ordinari. Valore sotto LOQ è valido.
 - QC10: target, limite minimo/massimo configurabili; QC02: limite massimo, minimo opzionale. Fuori limite evidenziazione rossa, nessun blocco o esclusione automatica. Mostrare le alternative nei duplicati. Confronto sui valori non arrotondati; proposta: limiti inclusivi, soglia alta superata solo se valore maggiore.
 - LOQ configurabile e disattivabile, per campioni ordinari; se valore < LOQ, visualizzare/esportare ad es. <0.10. Non applicarlo ai QC. Confronto prima del rounding. Decimali configurabili, punto decimale; stessa formattazione per UI, copia, stampa e cumulativo.
@@ -46,7 +77,7 @@ L'operatore può correggere/inserire ID in una riga esistente, inserire o modifi
 
 Alla chiusura, le correzioni esplicite degli ID campione vengono salvate anche nel CSV grezzo archiviato. Tutti gli altri campi e record, inclusi i valori analitici originari, rimangono invariati. Modifiche/inserimenti manuali NTU, svuotamento, scelta duplicati, LOQ, esclusione e ordinamento si applicano solo al risultato elaborato. Non riscrivere il file sorgente a ogni modifica. Niente storico delle correzioni o colonne di tracciabilità delle modifiche. I temporanei tecnici necessari al recupero non sono un audit.
 
-Il contratto con SPEC 01 deve vincolare ogni correzione al file e alla revisione consultata, e garantire che cambi solo il campo ID consentito. Prima di attivare la persistenza verificare quoting, codifica, separatore e campo reale Hach; non sostituire arbitrariamente interi file dal browser. Ritorno senza archiviare/timeout non salva modifiche; avvisare in caso di modifiche non confermate e consentire di rientrare senza perdere i CSV grezzi. Le modifiche restano locali al browser fino alla chiusura; nessuna sincronizzazione tra PC.
+Il contratto con SPEC 01 deve vincolare ogni correzione al file e alla revisione consultata, e garantire che cambi solo il campo ID consentito. Il campo reale autorizzato è esclusivamente `Commento:` (posizione 23 nello schema osservato); `ID campione:`, `ID operatore:` e tutte le altre colonne restano invariati. Prima di attivare la persistenza verificare conservazione di quoting, BOM, codifica, separatore, terminatori e record non modificati; non sostituire arbitrariamente interi file dal browser. Ritorno senza archiviare/timeout non salva modifiche; avvisare in caso di modifiche non confermate e consentire di rientrare senza perdere i CSV grezzi. Le modifiche restano locali al browser fino alla chiusura; nessuna sincronizzazione tra PC.
 
 ## 5. Tabella web e interazione
 
@@ -77,7 +108,7 @@ Pulsante Copia risultati: tutti i risultati validi inclusi nel report, in ordine
 
 ## 7. Operatori e strumenti
 
-Pannello admin comune: mappa sigla → nominativo. Operatore misura desunto dal campo Hach originale; operatore report proposto automaticamente e modificabile, senza cambiare sigla originale. Se più operatori o sigla ignota, scelta esplicita dell'operatore report. Nessun account individuale.
+Pannello admin comune: mappa sigla → nominativo. Operatore misura desunto dal campo Hach originale secondo §2.1 (mappatura preesistente da confermare); operatore report è quello indicato nell'intestazione del report, proposto automaticamente quando possibile e modificabile, senza cambiare sigla originale. Se più operatori o sigla ignota, scelta esplicita dell'operatore report. Nessun account individuale.
 
 Ogni chiavetta ha configurazione autonoma: sede/laboratorio, nome strumento, marca/modello (es. Hach TL2310), identificativo/cespite, hostname. Sede e identificativo disponibili nel CSV e stampa, nome/modello nel web e stampa. Il percorso SMB è completo, indipendente, impostato da amministratore secondo la struttura aziendale; non derivarlo da sede o cespite. Niente aggregazione tra dongle. Identificativo univoco aziendale e hostname distinti; evitare destinazioni sovrapposte.
 
@@ -103,16 +134,16 @@ Produzione: leggere i CSV in modo sequenziale, un file alla volta, parser CSV ne
 
 ## 9. Stampa/PDF
 
-Anteprima A4, intestazione e logo configurabili, sede, nome, marca/modello e cespite, data report, operatore report, parametro e UM. Tabella N., ID campione, Torbidità (NTU), righe valide incluse nell'ordine corrente; QC inclusi se selezionati. Conteggio campioni con risultato (esclusi QC), LOQ se attivo, firma opzionale, paginazione. Nessun controllo operativo, duplicati grezzi o righe escluse. Verificare layout reale con esempio cartaceo e browser aziendale. window.print e CSS print; PDF mediante sistema operativo, nessun driver o PowerShell sul dongle.
+Anteprima A4, intestazione e logo configurabili, sede, nome, marca/modello e cespite, data report, operatore report, parametro Torbidità e UM fissa NTU. Tabella N., ID campione, Torbidità (NTU), righe valide incluse nell'ordine corrente; QC inclusi se selezionati. Conteggio campioni con risultato (esclusi QC), LOQ se attivo, firma opzionale, paginazione. Nessun controllo operativo, duplicati grezzi o righe escluse. Verificare layout reale con esempio cartaceo e browser aziendale. window.print e CSS print; PDF mediante sistema operativo, nessun driver o PowerShell sul dongle.
 
 ## 10. Configurazione e chiusura
 
-Unico pannello admin SPEC 01: sigle/nominativi, QC10 ID/target/min/max, QC02 ID/min opzionale/max, LOQ abilitazione/soglia, decimali, soglia evidenziazione campioni abilitazione/valore, ordinamento iniziale, intestazione/logo/firma e identificazione sede/strumento. Valori locali a ciascun dispositivo; configurazione persistente, non per browser. Validare numeri, intervalli e target; nessun default metrologico inventato.
+Unico pannello admin SPEC 01: sigle/nominativi, QC10 ID/target/min/max, QC02 ID/min opzionale/max, LOQ abilitazione/soglia, decimali, soglia evidenziazione campioni abilitazione/valore, ordinamento iniziale, intestazione/logo/firma e identificazione sede/strumento. Valori locali a ciascun dispositivo; configurazione persistente, non per browser. Validare numeri, intervalli e target; nessun default metrologico inventato. Nessuna configurazione di unità: NTU fissa.
 
 Archivia e torna in acquisizione invia dataset elaborato confermato e correzioni ID; SPEC 01 verifica revisione e persiste atomicamente a livello logico con recupero, archivia tutti i grezzi (anche esclusi) e restituisce USB. Copia e stampa non archiviano. Se non ci sono risultati validi, è possibile chiusura con zero risultati esplicitamente confermata; non confondere assenza del payload con zero risultati. Se più file disponibili ma solo alcuni elaborati, rendere evidente che tutti i CSV saranno archiviati, chiedendo conferma per file non elaborati (protezione proposta contro omissioni). Ritorno semplice e automatico non archiviano.
 
 ## 11. Verifica e punti aperti
 
-Test minimi: file singolo/multiplo, duplicati campioni e QC, parità target, limiti esatti, LOQ prima di rounding, virgola/punto solo secondo formato reale, ID con zeri iniziali, record senza ID/valore, valori non validi, record non registrati, correzioni e riordinamento, merge duplicati dopo editing, NTU manuale o svuotato solo nell'elaborato, salvataggio ID nel solo campo autorizzato, grezzi e record esclusi preservati, stale input e reset durante chiusura, copia intervallo e celle vuote, più colonne, selezione indipendente, stampa multipagina, cumulativo/ordine, due strumenti con destinazioni distinte.
+Test minimi: file singolo/multiplo, duplicati campioni e QC, parità target, limiti esatti, LOQ prima di rounding, virgola/punto solo secondo formato reale, BOM/CRLF, metadati, quoting, intestazione inattesa, tre colonne Unità (usare esclusivamente posizione 4), NTU accettata, unità diversa/assente anomala senza conversione, ID con zeri iniziali, record senza ID/valore, valori non validi, record non registrati, correzioni e riordinamento, merge duplicati dopo editing, NTU manuale o svuotato solo nell'elaborato, salvataggio ID nel solo campo autorizzato, grezzi e record esclusi preservati, stale input e reset durante chiusura, copia intervallo e celle vuote, più colonne, selezione indipendente, stampa multipagina, cumulativo/ordine, due strumenti con destinazioni distinte.
 
-Prima integrazione reale: acquisire CSV Hach anonimizzato e verificare campi, unità, formati ed errori; definire comportamento QC/ID ripetuti su più giorni/file, valori effettivi delle soglie, schema finale, contratto correzioni puntuali, data/ora per valori manuali e comportamento senza USB. Confermare layout di stampa su esempio reale e trasferimento Ctrl+C nel gestionale. Nessuna validazione hardware o software dichiarata in questa specifica.
+Prima integrazione reale: usare fixture sintetiche/anonimizzate che riproducono lo schema osservato; verificare ulteriori CSV, tipi log, errori, varianti formato e confermare la fonte operatore misura; definire comportamento QC/ID ripetuti su più giorni/file, valori effettivi delle soglie, schema finale, contratto correzioni puntuali, data/ora per valori manuali e comportamento senza USB. Confermare layout di stampa su esempio reale e trasferimento Ctrl+C nel gestionale. Nessuna validazione hardware o software dichiarata in questa specifica.

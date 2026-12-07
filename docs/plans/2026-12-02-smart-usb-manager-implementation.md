@@ -3,7 +3,7 @@
 - Data aggiornamento: 2026-12-04
 - Versione: 1.5-plan
 - Baseline documentale precedente: 573c8265f05ee291cab0d650832d92faaec93cb3
-- Requisiti: [SPEC 01 v1.6](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.2](../specs/02-report-manager.md)
+- Requisiti: [SPEC 01 v1.6](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.3](../specs/02-report-manager.md)
 - [Handoff](../HANDOFF.md) · [Mockup interattivo aggiornato](../mockups/smart-usb-manager.html)
 - Stato aggiornato 2026-12-05: fase A software completata sul branch `feature/firmware-foundation` (CI finale PASS); gate fisici NON ESEGUITI, C1–D produttivi non avviati. [Report fase A](../phase-a-pre-hardware.md) · [Gate hardware](../../hardware/gates.md). Main invariato. Aggiornamento di avanzamento, senza modifica di requisiti o versione del piano.
 
@@ -103,9 +103,11 @@ Implementazione:
 - [ ] Funzioni accessorie dopo il percorso principale; nessun account o meccanismo proprietario browser.
 
 ### D — SPEC 02 e integrazione
+
+Aggiornamento requisiti 2026-12-07: schema base Hach osservato nella SPEC 02 v0.3, ID report da Commento:, NTU fissa con validazione unità risultato e senza conversioni. Sviluppo/test browser isolati con fixture non produttive possibili su incarico esplicito; non anticipare integrazione o rilassare gate fisici. Nessuna attività implementativa qui dichiarata completata.
 - [ ] Implementare impostazioni reali con validazione atomica prima di modificare stato, NVS protetta, gestione credenziali e import/export senza segreti; collaudare display/LED, soglia SD, timer e backup. Mockup: bozze multi-categoria, conferma scarto, salvataggio locale best effort, import/export e reset demo; non riutilizzare persistenza browser o autenticazione demo nel firmware.
 - [ ] Implementare apertura in sola lettura dei CSV archiviati e ricerca ID sui cumulativi locali, mese/tutti i mesi, senza ricalcolare i valori storici. Scansione sequenziale e limiti di memoria, annullamento, errore parziale, mesi solo rete esclusi. Testare ID con zeri iniziali, occorrenze ripetute, date misura diverse dal mese archivio, nessun risultato, file non leggibile, ritorno e cleanup. Mockup dimostrativo aggiornato; funzionalità produttiva non implementata.
-- [ ] Completare il formato Hach e il contratto della [SPEC 02](../specs/02-report-manager.md) su CSV reale anonimizzato. Vista Misurazioni e pannello admin già aggiornati nel mockup; verificare i flussi nel browser prima della UI produttiva.
+- [ ] Completare i casi Hach non osservati (errori, log, varianti, operatore misura) e il contratto della [SPEC 02](../specs/02-report-manager.md) su CSV reale anonimizzato. Vista Misurazioni e pannello admin già aggiornati nel mockup; verificare i flussi nel browser prima della UI produttiva.
 - [ ] Implementare nel browser apertura singolo/tutti, raggruppamento duplicati, QC10 più vicino al target e QC02 prima valida, override manuale, soglie QC e campioni, LOQ/decimali, anomalie, ordinamento originale/crescente con anomalie in fondo, editing ID e valori. Selezione report indipendente dalla selezione celle. Mapping operatore e identificazione strumento; pannello admin comune. Confermare schema CSV con data misura; mese archiviazione già deciso. Testare riordinamento dopo correzioni, duplicati, limiti e parsing errori.
 - [ ] Report grafico, stampa A4, PDF tramite browser/Windows, copia stile Excel (click/drag, Shift+click, Ctrl+C, intestazione colonna) e pulsanti risultati/tabella; preservare celle vuote e ordine nel range, formato TSV per più colonne. Test sul gestionale reale. Verificare stampante aziendale reale; IP diretto solo se necessario, niente PowerShell o driver ESP32.
 - [ ] Integrare comando unico di chiusura con payload finale e correzioni ID, convalida revisione, esito persistito. Test ID persistito solo nel campo corretto, NTU manuale solo nell'elaborato, record esclusi conservati, rifiuto sorgenti obsolete, reset durante correzione. Test che selezionare pochi risultati non escluda originali; più file, più operatori, zero selezioni esplicite, doppio clic e retry.
