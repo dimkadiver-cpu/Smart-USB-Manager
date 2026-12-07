@@ -122,4 +122,4 @@ Aggiornamento requisiti 2026-12-07: schema base Hach osservato nella SPEC 02 v0.
 
 Un gate fallito richiede revisione circoscritta, non aggiramenti, cambio hardware preventivo o introduzione automatica di agenti PC. Non committare credenziali/dati reali. Le spunte della fase A attestano soltanto attività software documentate nel report fase A; nessun gate fisico è stato superato.
 
-Aggiornamento collaudo browser 2026-12-07: adapter locale separato generato dal CSS del mockup e dal core JS, caricamento CSV da PC, tabella e interazioni di prova, stampa marcata COLLAUDO. Nessuna integrazione hardware, persistenza o rilascio. Test browser sintetico in CI; verificare risultato e collaudo con utente.
+Aggiornamento collaudo browser 2026-12-07: adapter locale separato generato dal CSS del mockup e dal core JS, caricamento CSV da PC, tabella e interazioni di prova, stampa marcata COLLAUDO. Nessuna integrazione hardware, persistenza o rilascio. Test browser sintetico e 24/24 core PASS in [CI](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47819681294); collaudo con utente, clipboard/stampa effettivi e integrazione restano aperti.
