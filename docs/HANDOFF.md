@@ -1,13 +1,13 @@
 # Handoff — Smart USB Manager
 
-Aggiornato 2026-12-07 — **fase A PRE-HARDWARE conclusa; pausa pianificata fino all'arrivo del T-Dongle-S3 fisico.** Progettazione funzionale consolidata su main tramite PR #1 (merge commit `e2876ea377c3c2ff0d6f3f69194a4dd451ea9de5`); SPEC 01 v1.6, SPEC 02 v0.3 (aggiornamento formato/NTU), piano v1.5 e mockup restano la baseline funzionale. I documenti correnti prevalgono sulle decisioni storiche incompatibili. Il firmware PoC e le evidenze sono sul branch `feature/firmware-foundation`, NON su main. Main di partenza: `efc0c28621a97066eb03a7086a0629c2b0926341`. Nessun merge autorizzato.
+Aggiornato 2026-12-07 — **fase A PRE-HARDWARE conclusa; pausa pianificata fino all'arrivo del T-Dongle-S3 fisico.** Progettazione funzionale consolidata su main tramite PR #1 (merge commit `e2876ea377c3c2ff0d6f3f69194a4dd451ea9de5`); SPEC 01 v1.6, SPEC 02 v0.4 (formato/NTU e stampa approvata), piano v1.5 e mockup restano la baseline funzionale. I documenti correnti prevalgono sulle decisioni storiche incompatibili. Il firmware PoC e le evidenze sono sul branch `feature/firmware-foundation`, NON su main. Main di partenza: `efc0c28621a97066eb03a7086a0629c2b0926341`. Nessun merge autorizzato.
 
 ## Documenti autorevoli
 
 - [SPEC 01 v1.6 — Smart USB Manager](specs/01-smart-usb-manager.md)
 - [Piano v1.5](plans/2026-12-02-smart-usb-manager-implementation.md)
 - [Mockup HTML aggiornato](mockups/smart-usb-manager.html), stile approvato conservato: riferimento grafico, non simulazione da usare come logica di produzione.
-- [SPEC 02 v0.3 — Report Manager](specs/02-report-manager.md): formato osservato su CSV reale, ID da Commento:, NTU fissa, casi non osservati e contratto da chiudere.
+- [SPEC 02 v0.4 — Report Manager](specs/02-report-manager.md): formato osservato su CSV reale, ID da Commento:, NTU fissa, casi non osservati e contratto da chiudere.
 - [Report conclusivo fase A](phase-a-pre-hardware.md): build, test, versioni, limiti, hash e prove CI.
 - [Guida firmware Windows e flash](../firmware/README.md) e [checklist hardware](../hardware/gates.md): punti di partenza operativi.
 - [Lockfile effettivo](../firmware/dependencies.lock) e [workflow CI](../.github/workflows/firmware-foundation.yml).
@@ -79,3 +79,7 @@ Impostazioni mockup completate per la simulazione browser: bozza tra categorie, 
 ### Collaudo browser indipendente (07/12/2026)
 
 Aggiunto adapter di collaudo locale in `report-manager/collab/`, generato dal CSS del mockup originale e dai moduli core. Nessuna modifica al mockup originale, firmware o API. Istruzioni in [README](../report-manager/README.md): generare HTML con `node report-manager/collab/build.mjs`, aprirlo e caricare CSV dal PC. Impostazioni analitiche esplicite; valori dimostrativi non approvati. Nessuna persistenza, archiviazione, rete o scrittura originali. Il parser effettivo è stato eseguito localmente sul CSV reale (31 record NTU; nessun dato pubblicato); test Chrome sintetico e 24/24 core PASS in [CI](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47819681294); [HTML scaricabile](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47819681294/artifacts/16058018843) (ZIP, scadenza 06/01/2027; rigenerabile). Prova browser completa con CSV reale e clipboard/stampa fisiche ancora da eseguire. Collaudo fisico sempre dal gate 1.
+
+
+### Stampa approvata (07/12/2026)
+SPEC 02 v0.4 §9: A4 verticale, 20 mm a sinistra per foratura, 10 mm altri lati; header a tre blocchi, titolo Torbidità, data e operatore, tabella N./ID/NTU, riepilogo, firma opzionale e pagine numerate. Adapter locale con anteprima e impostazioni intestazione/logo temporanee, output marcato COLLAUDO. Nessuna modifica al motore analitico, mockup originale o firmware. Test Chromium con 30 e 75 risultati e verifica PDF automatizzata; esito da registrare. Stampa fisica e configurazione definitiva restano da verificare. Selettore duplicati approvato: valore + data/ora, file/riga solo tooltip.

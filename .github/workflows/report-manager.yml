@@ -17,6 +17,8 @@ jobs:
       - run: node --version
       - run: node report-manager/tests/run.mjs
       - run: node report-manager/tests/browser.mjs
+      - run: sudo apt-get update -qq && sudo apt-get install -y poppler-utils
+      - run: node report-manager/tests/print-pdf.mjs
       - run: node report-manager/collab/build.mjs
       - uses: actions/upload-artifact@v4
         with:

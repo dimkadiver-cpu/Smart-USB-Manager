@@ -24,10 +24,18 @@ const test=async function(csv){
   const include=$("#report-body [data-include]");include.click();assert(state.report.counts.included===1,"exclusion");
   selectColumn(1);assert(rangeText().includes("<0.10"),"copy range");
   const cell=$("#report-body [data-cell='2,0']");cell.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));const input=cell.querySelector("input");input.value="002";input.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));assert(state.report.rows.some(r=>r.id==="002"&&r.valid),"ID edit");
-  $("#report-operator").value="TEST";$("#report-operator").dispatchEvent(new Event("input"));renderPrint();assert($("#print-area").textContent.includes("TEST"),"print operator");assert($("#print-area").textContent.includes("COLLAUDO"),"print label");
+  $("#report-operator").value="TEST";$("#report-operator").dispatchEvent(new Event("input"));renderPrint();assert($("#print-area").textContent.includes("TEST"),"print operator");assert($("#print-area").textContent.includes("COLLAUDO"),"print label");assert(!$("#print-preview").hidden&&$("#app").inert,"preview opens");assert($("#print-area .print-header h1").textContent==="Torbidità","header title");assert($("#print-area .print-table tbody").rows.length===2,"print final rows only");assert($("#print-area .print-table tbody").rows[0].cells[2].textContent==="<0.10","print LOQ exact");$("#close-print").click();assert($("#print-preview").hidden&&!$("#app").inert,"preview closes");
   $("#raw-files [data-raw]").click();assert($("#raw-preview").textContent.includes("Commento:"),"raw inspection");
   await loadFiles([new File(["bad"],"invalid.csv")]);assert(state.files.length===1&&$("#message").textContent.includes("rifiutata"),"atomic invalid import");
   await loadFiles([new File([csv],"a.csv"),new File([csv],"b.csv")]);assert($("#copy-table").disabled&&state.report.issues.length>0,"multi-file unresolved block");
+  const source=parseTl2310(csv,"print.csv");
+  function many(n){return {...source,records:Array.from({length:n},(_,i)=>({...source.records[2],key:JSON.stringify(["print.csv",i+1]),fileKey:"print.csv",recordIndex:i+1,sampleId:"SYN"+String(i+1).padStart(4,"0"),commentRaw:"SYN"+String(i+1).padStart(4,"0")}))};}
+  state.files=[many(30)];state.scope="all";resetEdits();render();
+  $("#print-company").value="LAB TEST";$("#print-site").value="SEDE TEST";$("#print-asset").value="CESPITE TEST";$("#print-date").value="2026-12-07";
+  renderPrint();assert(document.querySelectorAll(".print-page").length===1,"30 rows one page");assert($("#print-area .print-table tbody").rows.length===30,"30 rows printed");assert($("#print-area").textContent.includes("07/12/2026"),"date formatted");assert($("#print-area").textContent.includes("CESPITE TEST"),"asset");
+  const p=$(".print-page"),content=$(".print-content");assert(Math.abs(content.getBoundingClientRect().left-p.getBoundingClientRect().left-20*96/25.4)<1,"20mm preview margin");
+  $("#close-print").click();state.files=[many(75)];resetEdits();render();$("#print-signature").checked=false;renderPrint();
+  const ps=[...document.querySelectorAll(".print-page")];assert(ps.length>=2,"75 rows paginate");assert(ps.every(p=>p.querySelector(".print-table thead")),"repeated table header");assert(document.querySelectorAll(".print-table tbody tr").length===75,"all rows retained");assert(document.querySelectorAll(".print-summary").length===1,"summary only at end");assert(!$(".print-signature"),"optional signature");assert(ps.at(-1).querySelector(".print-number").textContent==="Pagina "+ps.length+" di "+ps.length,"page numbering");$("#close-print").click();
   $("#clear").click();assert(!state.files.length&&!$("#raw-preview").textContent&&!$("#print-area").textContent,"clear");
   done.textContent="BROWSER_TEST_PASS";
  }catch(e){done.textContent="BROWSER_TEST_FAIL "+e.message;}

@@ -1,0 +1,30 @@
+import {readFileSync,writeFileSync,mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {spawnSync} from "node:child_process";
+import {HEADER} from "../src/tl2310.mjs";
+const dir=mkdtempSync(join(tmpdir(),"report-pdf-"));
+function run(cmd,args){const x=spawnSync(cmd,args,{encoding:"utf8",timeout:60000,maxBuffer:4*1024*1024});if(x.error||x.status!==0)throw Error(cmd+": "+(x.error||x.stderr));return x.stdout;}
+try{
+ const original=join(dir,"base.html");run(process.execPath,["report-manager/collab/build.mjs",original]);
+ const base=readFileSync(original,"utf8");
+ for(const n of [30,75]){
+  const rows=Array.from({length:n},(_,i)=>{const r=Array(34).fill("");Object.assign(r,{0:"2026/01/01 08:00:00",1:"Reading Log",2:"0.25",3:"NTU",22:"SYN"+String(i+1).padStart(4,"0")});return r;});
+  const csv=[["TL2310"],["Numero di serie","SYNTHETIC"],["Location:","TEST"],["Versione strumento:","TEST"],HEADER,...rows].map(r=>r.join(",")).join("\r\n")+"\r\n";
+  const script='\n$("#test-settings").click();await loadFiles([new File(['+JSON.stringify(csv)+'],"print.csv")]);$("#report-operator").value="OPERATORE TEST";$("#print-company").value="LAB TEST";$("#print-site").value="SEDE TEST";$("#print-asset").value="ASSET TEST";$("#print-date").value="2026-12-07";renderPrint();\n';
+  const page=join(dir,n+".html"),pdf=join(dir,n+".pdf");
+  writeFileSync(page,base.replace("</script>",()=>script+"</script>"));
+  run(process.env.BROWSER||"google-chrome",["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--virtual-time-budget=10000","--no-pdf-header-footer","--print-to-pdf="+pdf,"file://"+page]);
+  const info=run("pdfinfo",[pdf]);const count=Number(info.match(/^Pages:\s+(\d+)/m)?.[1]);
+  if(n===30?count!==1:!(count>=2))throw Error("Unexpected PDF pagination "+n+": "+count);
+  if(!/Page size:\s+595(?:\.\d+)? x 841(?:\.\d+)? pts/.test(info))throw Error("Not A4: "+info);
+  const txt=run("pdftotext",["-layout",pdf,"-"]);
+  for(let i=1;i<=n;i++){const id="SYN"+String(i).padStart(4,"0");if(txt.split(id).length!==2)throw Error("Missing/duplicate PDF ID "+id);}
+  for(let i=1;i<=count;i++)if(!txt.includes("Pagina "+i+" di "+count))throw Error("Missing page number "+i);
+  if(!txt.includes("Torbidità")||!txt.includes("ASSET TEST")||!txt.includes("OPERATORE TEST"))throw Error("Missing PDF header");
+  const bbox=run("pdftotext",["-bbox",pdf,"-"]);
+  const left=[...bbox.matchAll(/<word xMin="([\d.]+)"/g)].map(m=>Number(m[1]));
+  if(!left.length||Math.min(...left)<20*72/25.4-0.8)throw Error("Left margin violated: "+Math.min(...left));
+  console.log("PASS PDF "+n+" rows / "+count+" A4 pages; all IDs exactly once, page numbers, header, left text bound "+Math.min(...left).toFixed(1)+" pt");
+ }
+}finally{rmSync(dir,{recursive:true,force:true});}

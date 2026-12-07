@@ -27,7 +27,7 @@ const rows = finalRows(report); // throws on unresolved import/scope issues
 const tsv = copyIncluded(report, "table");
 ```
 
-Remaining: confirm operator measure mapping, actual QC/LOQ/decimal settings and duplicate scope, unobserved log/error variants, finalized payload/revision and cumulative schema. Connect approved UI only after appropriate tests/gates; no production C1–D or hardware claims. See SPEC 02 v0.3 and handoff.
+Remaining: confirm operator measure mapping, actual QC/LOQ/decimal settings and duplicate scope, unobserved log/error variants, finalized payload/revision and cumulative schema. Connect approved UI only after appropriate tests/gates; no production C1–D or hardware claims. See SPEC 02 v0.4 and handoff.
 
 ## Browser collaudo (2026-12-07)
 
@@ -42,3 +42,6 @@ Open `report-manager/dist/report-manager.html` locally. No server, no runtime de
 Verified CI: [run 47819681294](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47819681294), source 51c6130d7a250acd48da406aadc65e50b39b0189: 24/24 core tests and headless Chrome UI test PASS. [Offline HTML artifact](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47819681294/artifacts/16058018843) (ZIP, expires 2027-01-06; regenerate locally with the build command). The actual CSV parser run was local Node, not the full browser UI. Physical clipboard, PDF/print layout and actual laboratory settings still require user validation.
 
 Duplicate selector: display original candidate value first, followed by measurement date/time when valid; invalid candidates retain a short warning and are disabled. File/line remain internal and available as tooltip, not visible in the duplicate cell. No grouping or selection policy changes.
+
+## Print layout (approved 2026-12-07)
+Local test adapter: expand Intestazione e stampa, set laboratory/site/instrument/asset, optional local PNG/JPEG/WebP logo (1 MB), report date (local PC date initially), optional signature. Operator remains the explicit report operator field. Stampa / PDF opens an A4 preview; print/save PDF from that preview. Use A4 portrait, 100% scaling, disable browser headers/footers. CSS page margins 20 mm left, 10 mm other sides. Three header blocks, single 11 pt table (6 mm minimum rows), measured pagination with 3 mm tolerance, continuous numbering, final totals/LOQ/signature and page number. Unusually long rows that cannot fit a page are rejected, not truncated. No fixed 30-row limit. Print values exclusively finalRows; no persistence. Test version marked COLLAUDO. Physical printer validation remains necessary.

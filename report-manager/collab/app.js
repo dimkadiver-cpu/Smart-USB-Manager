@@ -70,7 +70,7 @@ async function loadFiles(fileList){
   finally{if(token===state.epoch)state.importing=false;}
 }
 $("#csv-input").addEventListener("change",e=>{const files=[...e.target.files];e.target.value="";void loadFiles(files);});
-$("#clear").addEventListener("click",()=>{state.epoch++;state.importing=false;state.files=[];state.scope="all";resetEdits();$("#raw-preview").replaceChildren();$("#print-area").replaceChildren();message("Dati locali rimossi dalla pagina.");render();});
+$("#clear").addEventListener("click",()=>{state.epoch++;state.importing=false;state.files=[];state.scope="all";resetEdits();$("#raw-preview").replaceChildren();$("#print-area").replaceChildren();$("#print-preview").hidden=true;$("#app").inert=false;message("Dati locali rimossi dalla pagina.");render();});
 $("#scope").addEventListener("change",e=>{state.scope=e.target.value;clearSelections();render();});
 form.addEventListener("submit",e=>{e.preventDefault();clearSelections();render();});
 $("#report-order").addEventListener("change",()=>{state.range=null;render();});
@@ -133,12 +133,73 @@ async function copyText(value){
   try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(value);else{const t=document.createElement("textarea");t.value=value;t.style.position="fixed";t.style.opacity="0";document.body.append(t);t.select();const ok=document.execCommand("copy");t.remove();if(!ok)throw Error("Clipboard non disponibile");}message("Copiato negli appunti.");}catch(e){message("Copia non disponibile: "+e.message);}
 }
 for(const mode of ["results","table"])$("#copy-"+mode).addEventListener("click",()=>{try{void copyText(copyIncluded(state.report,mode));}catch(e){message(e.message);}});
+let printLogo="",printLogoEpoch=0,printLogoPending=false;
+function localReportDate(){
+  const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+}
+$("#print-date").value=localReportDate();
+$("#print-logo").addEventListener("change",async e=>{
+  const file=e.target.files?.[0],token=++printLogoEpoch;
+  e.target.value="";
+  if(!file){printLogoPending=false;return;}
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>1000000){printLogoPending=false;message("Logo: PNG, JPEG o WebP fino a 1 MB.");return;}
+  printLogoPending=true;
+  try{
+    const data=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=fail;reader.readAsDataURL(file);});
+    const image=new Image();image.src=data;await image.decode();
+    if(token===printLogoEpoch){printLogo=data;$("#print-logo-status").textContent="Logo caricato";message("Logo pronto per la stampa.");}
+  }catch{if(token===printLogoEpoch)message("Logo non leggibile; logo precedente conservato.");}
+  finally{if(token===printLogoEpoch)printLogoPending=false;}
+});
+$("#remove-print-logo").addEventListener("click",()=>{++printLogoEpoch;printLogoPending=false;printLogo="";$("#print-logo-status").textContent="Nessun logo";});
+function closePrint(){
+  $("#print-preview").hidden=true;$("#print-area").replaceChildren();$("#app").inert=false;
+  $("#print-report").focus();
+}
 function renderPrint(){
   const rows=finalRows(state.report),operator=$("#report-operator").value.trim();
   if(!operator)throw Error("Specificare operatore report");
-  const area=$("#print-area");
-  area.innerHTML='<article class="report-sheet"><h2>Report misurazioni — COLLAUDO</h2><p>Non valido come report operativo</p><div class="sheet-meta"><span><strong>Operatore:</strong> '+esc(operator)+'</span><span><strong>Strumento:</strong> Hach TL2310</span><span><strong>Parametro:</strong> Torbidità (NTU)</span></div><table><thead><tr><th>N.</th><th>ID campione</th><th class="align-right">Torbidità (NTU)</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(r.id)+'</td><td class="align-right">'+esc(r.ntu)+'</td></tr>').join("")+'</tbody></table><p>Campioni con risultato: '+rows.filter(r=>r.kind==="sample").length+'</p></article>';
+  if(!rows.length)throw Error("Nessun risultato incluso");
+  if(printLogoPending)throw Error("Attendere il caricamento del logo");
+  const val=id=>$("#"+id).value.trim();
+  const day=val("print-date");if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!$("#print-date").validity.valid)throw Error("Specificare data report");
+  const meta={company:val("print-company"),site:val("print-site"),instrument:val("print-instrument"),asset:val("print-asset"),date:day.split("-").reverse().join("/"),operator,signature:$("#print-signature").checked,loq:settings().loq.enabled?formatDecimal(decimal(settings().loq.value),settings().decimals):null};
+  if(!meta.company||!meta.instrument)throw Error("Specificare laboratorio e strumento");
+  // Use only finalRows: exact displayed strings, chosen candidates, inclusion and order.
+  const samples=rows.filter(r=>r.kind==="sample").length,qc=rows.length-samples;
+  const area=$("#print-area"),preview=$("#print-preview");
+  area.replaceChildren();preview.hidden=false;$("#app").inert=true;
+  function page(){
+    const sheet=document.createElement("section");sheet.className="print-page";
+    sheet.innerHTML='<article class="print-content"><header class="print-header"><div class="print-lab">'+(printLogo?'<img class="print-logo" alt="Logo laboratorio" src="'+esc(printLogo)+'">':"")+'<div><strong>'+esc(meta.company)+'</strong><div>'+esc(meta.site)+'</div></div></div><h1>Torbidità</h1><div class="print-device"><strong>'+esc(meta.instrument)+'</strong>'+(meta.asset?'<div>Cespite: '+esc(meta.asset)+'</div>':"")+'</div></header><div class="print-meta"><span><strong>Data:</strong> '+esc(meta.date)+'</span><span><strong>Operatore:</strong> '+esc(meta.operator)+'</span></div><table class="print-table"><colgroup><col style="width:10mm"><col><col style="width:51mm"></colgroup><thead><tr><th>N.</th><th>ID campione</th><th>Torbidità (NTU)</th></tr></thead><tbody></tbody></table><footer class="print-footer"><div class="print-summary"><span>Campioni: <strong>'+samples+'</strong> · QC: <strong>'+qc+'</strong></span>'+(meta.loq!==null?'<span>LOQ: '+esc(meta.loq)+' NTU</span>':"")+'</div>'+(meta.signature?'<div class="print-signature">Firma operatore: <span></span></div>':"")+'<div class="print-bottom"><span>COLLAUDO — non valido come report operativo</span><span class="print-number">Pagina 999 di 999</span></div></footer></article>';
+    area.append(sheet);return sheet;
+  }
+  const maxHeight=274*96/25.4; // 277 mm printable height minus 3 mm layout tolerance.
+  let sheet=page(),body=sheet.querySelector("tbody");
+  try{
+    for(const [i,row] of rows.entries()){
+      const tr=document.createElement("tr");tr.innerHTML="<td>"+(i+1)+"</td><td>"+esc(row.id)+"</td><td>"+esc(row.ntu)+"</td>";
+      body.append(tr);
+      if(sheet.querySelector(".print-content").getBoundingClientRect().height>maxHeight){
+        tr.remove();
+        if(!body.rows.length)throw Error("Intestazione o misura troppo lunga per una pagina A4");
+        sheet=page();body=sheet.querySelector("tbody");body.append(tr);
+        if(sheet.querySelector(".print-content").getBoundingClientRect().height>maxHeight)throw Error("Misura troppo lunga per una pagina A4");
+      }
+    }
+    const pages=[...area.querySelectorAll(".print-page")];
+    pages.forEach((p,i)=>{
+      p.querySelector(".print-number").textContent="Pagina "+(i+1)+" di "+pages.length;
+      if(i<pages.length-1){p.querySelector(".print-summary").remove();p.querySelector(".print-signature")?.remove();}
+    });
+    $("#print-preview-scroll").scrollTop=0;$("#close-print").focus();
+  }catch(e){closePrint();throw e;}
 }
-$("#print-report").addEventListener("click",()=>{try{renderPrint();window.print();}catch(e){message(e.message);}});
-window.addEventListener("afterprint",()=>$("#print-area").replaceChildren());
+$("#print-report").addEventListener("click",()=>{try{renderPrint();}catch(e){message(e.message);}});
+$("#close-print").addEventListener("click",closePrint);
+$("#confirm-print").addEventListener("click",()=>window.print());
+$("#print-preview").addEventListener("keydown",e=>{
+  if(e.key==="Escape"){e.preventDefault();closePrint();}
+  if(e.key==="Tab"){const buttons=[$("#close-print"),$("#confirm-print")];if(e.shiftKey&&document.activeElement===buttons[0]){e.preventDefault();buttons[1].focus();}else if(!e.shiftKey&&document.activeElement===buttons[1]){e.preventDefault();buttons[0].focus();}}
+});
 render();

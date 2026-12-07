@@ -1,7 +1,7 @@
 # SPEC 02 — Report Manager
 
 - Data: 2026-12-07
-- Versione: 0.3-design
+- Versione: 0.4-design
 - Stato: requisiti funzionali concordati; formato osservato su un CSV reale, NTU fissa; contratto finale, casi non osservati e collaudo ancora aperti
 - Infrastruttura: [SPEC 01 v1.6](01-smart-usb-manager.md)
 - Unico prodotto, unica interfaccia e [piano coordinato](../plans/2026-12-02-smart-usb-manager-implementation.md).
@@ -134,11 +134,15 @@ Produzione: leggere i CSV in modo sequenziale, un file alla volta, parser CSV ne
 
 ## 9. Stampa/PDF
 
-Anteprima A4, intestazione e logo configurabili, sede, nome, marca/modello e cespite, data report, operatore report, parametro Torbidità e UM fissa NTU. Tabella N., ID campione, Torbidità (NTU), righe valide incluse nell'ordine corrente; QC inclusi se selezionati. Conteggio campioni con risultato (esclusi QC), LOQ se attivo, firma opzionale, paginazione. Nessun controllo operativo, duplicati grezzi o righe escluse. Verificare layout reale con esempio cartaceo e browser aziendale. window.print e CSS print; PDF mediante sistema operativo, nessun driver o PowerShell sul dongle.
+Layout approvato dall'utente il 07/12/2026 (nessun modello cartaceo preesistente). A4 verticale, margine sinistro 20 mm per perforazione/archiviazione in cartella, altri margini 10 mm. Il margine sinistro vale per tutta la pagina, senza simulare fori stampati.
+- Header a tre blocchi: sinistra logo opzionale + nome laboratorio e sede; centro titolo fisso Torbidità; destra strumento e cespite. Riga successiva: data report e operatore report.
+- Una sola tabella compatta N., ID campione, Torbidità (NTU); numeri progressivi, valori centrati, font indicativo 11 pt, altezza minima riga 6 mm. Righe valide incluse nell'ordine corrente, QC inclusi se selezionati. Nessun limite software a 30 risultati (volume tipico); paginazione automatica in caso di eccedenza, intestazione e colonne ripetute, progressivo continuo e numero pagina. Non troncare valori/ID.
+- Riepilogo finale: campioni con risultato esclusi QC, conteggio QC inclusi, LOQ se attivo, firma opzionale. Nessun controllo operativo, duplicati grezzi o righe escluse.
+- Anteprima prima della stampa, window.print e CSS print; PDF mediante sistema operativo, nessun driver o PowerShell sul dongle. La versione di collaudo porta dicitura COLLAUDO; configurazioni temporanee, nessun salvataggio/archiviazione. Verificare effettivi margini, scala 100%, disabilitazione intestazioni/piedipagina del browser, leggibilità e stampa fisica sul browser aziendale. Il titolo è fisso Torbidità; nessuna opzione di disposizione a più colonne.
 
 ## 10. Configurazione e chiusura
 
-Unico pannello admin SPEC 01: sigle/nominativi, QC10 ID/target/min/max, QC02 ID/min opzionale/max, LOQ abilitazione/soglia, decimali, soglia evidenziazione campioni abilitazione/valore, ordinamento iniziale, intestazione/logo/firma e identificazione sede/strumento. Valori locali a ciascun dispositivo; configurazione persistente, non per browser. Validare numeri, intervalli e target; nessun default metrologico inventato. Nessuna configurazione di unità: NTU fissa.
+Unico pannello admin SPEC 01: sigle/nominativi, QC10 ID/target/min/max, QC02 ID/min opzionale/max, LOQ abilitazione/soglia, decimali, soglia evidenziazione campioni abilitazione/valore, ordinamento iniziale, intestazione/logo/firma e identificazione sede/strumento (titolo stampa fisso Torbidità). Valori locali a ciascun dispositivo; configurazione persistente, non per browser. Validare numeri, intervalli e target; nessun default metrologico inventato. Nessuna configurazione di unità: NTU fissa.
 
 Archivia e torna in acquisizione invia dataset elaborato confermato e correzioni ID; SPEC 01 verifica revisione e persiste atomicamente a livello logico con recupero, archivia tutti i grezzi (anche esclusi) e restituisce USB. Copia e stampa non archiviano. Se non ci sono risultati validi, è possibile chiusura con zero risultati esplicitamente confermata; non confondere assenza del payload con zero risultati. Se più file disponibili ma solo alcuni elaborati, rendere evidente che tutti i CSV saranno archiviati, chiedendo conferma per file non elaborati (protezione proposta contro omissioni). Ritorno semplice e automatico non archiviano.
 
