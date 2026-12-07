@@ -2,6 +2,7 @@ import { HEADER, decodeCsv, parseTl2310 } from "../src/tl2310.mjs";
 import { buildReport, finalRows, copyIncluded } from "../src/report.mjs";
 import { CUMULATIVE_HEADER, serializeCumulative } from "../src/cumulative.mjs";
 import { correctRawIds } from "../src/raw-corrections.mjs";
+import { archiveEntry, parseCumulativeArchive, previewArchive, searchArchive } from "../src/archive.mjs";
 
 function encodeField(v){return /[",\r\n]/.test(v)?'"'+v.replaceAll('"','""')+'"':v;}
 
@@ -12,7 +13,7 @@ function fixture(records){
   return "\ufeff"+[["TL2310"],["Numero di serie","SYNTHETIC"],["Location:","TEST"],["Versione strumento:","TEST"],HEADER,...records.map(row)].map(r=>r.map(encodeField).join(",")).join("\r\n")+"\r\n";
 }
 
-function runTests(){
+async function runTests(){
   let passed=0;const failures=[];const results=[];
   function eq(a,b){if(JSON.stringify(a)!==JSON.stringify(b))throw Error(`Expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);}
   function ok(a){if(!a)throw Error("Expected truthy");}
@@ -135,10 +136,20 @@ function runTests(){
     const source=fixture([{id:"A",operator:"Équipe 🧪"},{id:"B"}]).replace("TL2310\r\n","TL2310\n").replace("SYNTHETIC\r\n","SYNTHETIC\r");
     eq(unbytes(correct(source,[{index:2,values:{id:"00002"}}])),source.replace(",B,",",00002,"));
   });
+  const jan=archiveEntry("Backup/2026/01/2026-01.csv"),feb=archiveEntry("Backup/2026/02/2026-02.csv"),raw=archiveEntry("Backup/2026/01/Originali/Report.csv");
+  const historical=CUMULATIVE_HEADER.join(";")+"\r\n31/12/2025;08:00:00;0001;<0.100;DN;01/01/2026;LAB;T\r\n31/12/2025;08:01:00;0001;0.1200;DN;01/01/2026;LAB;T\r\n31/12/2025;08:02:00;1;9.00;DN;01/01/2026;LAB;T\r\n";
+  test("archive path strict and month from directory not measurement",()=>{eq(jan.month,"2026-01");eq(raw.kind,"raw");throws(()=>archiveEntry("Backup/2026/01/2026-02.csv"),"filename");throws(()=>archiveEntry("Backup/2026/13/x.csv"),"path");});
+  test("archive historic strings and leading zeros preserved",()=>{const r=parseCumulativeArchive(historical);eq(r.map(x=>x.fields[3]),["<0.100","0.1200","9.00"]);eq(r[0].fields[2],"0001");});
+  test("archive CSV quoting and strict header/width",()=>{eq(parseCumulativeArchive(CUMULATIVE_HEADER.join(";")+'\r\n;;"A;""B""\nC";0.2;DN;01/01/2026;;\r\n')[0].fields[2],'A;"B"\nC');throws(()=>parseCumulativeArchive("wrong;header\r\n"),"header");throws(()=>parseCumulativeArchive(CUMULATIVE_HEADER.join(";")+"\r\nA;B\r\n"),"record");throws(()=>parseCumulativeArchive(CUMULATIVE_HEADER.join(";")+"\r\n"+CUMULATIVE_HEADER.join(";")+"\r\n"),"Repeated");});
+  test("archive preview read only pagination, raw values intact",()=>{const p=previewArchive(jan,bytes(historical),{offset:1,limit:1});eq(p.total,3);eq(p.rows[0][3],"0.1200");const r=previewArchive(raw,bytes(fixture([{id:"A",value:"0.12300"}])));eq(r.rows[0][2],"0.12300");eq(r.metadata.model,"TL2310");});
+  async function asyncTest(name,fn){try{await fn();passed++;results.push("PASS "+name);}catch(e){failures.push(name+": "+e.message);results.push("FAIL "+name+": "+e.message);}}
+  await asyncTest("archive search sequential, all occurrences, raw excluded, exact ID",async()=>{const calls=[];const r=await searchArchive([feb,raw,jan],async e=>{calls.push(e.path);return bytes(historical);},{id:" 0001 "});eq(calls,[jan.path,feb.path]);eq(r.total,4);eq(r.results.map(x=>x.month),["2026-01","2026-01","2026-02","2026-02"]);ok(r.complete);});
+  await asyncTest("archive month scope, case insensitive complete ID, bounded results",async()=>{const r=await searchArchive([jan,feb],async()=>bytes(historical.replaceAll("0001","Qc_10")),{id:"qc_10",month:"2026-02",limit:1});eq(r.total,2);eq(r.results.length,1);ok(r.truncated&&r.complete);eq(r.scanned,1);});
+  await asyncTest("archive partial error and cancellation reported",async()=>{const r=await searchArchive([jan,feb],async e=>{if(e===undefined||e.month==="2026-02")throw Error("read failure");return bytes(historical);},{id:"0001"});eq(r.total,2);eq(r.errors.length,1);ok(!r.complete);const c=new AbortController();const stopped=await searchArchive([jan,feb],async()=>{c.abort();return bytes(historical);},{id:"0001",signal:c.signal});ok(stopped.cancelled&&!stopped.complete);eq(stopped.scanned,0);});
   return {passed,failures,results};
 }
 
-const result=runTests();
+const result=await runTests();
 console.log(result.results.join("\n"));
 console.log(`${result.passed}/${result.passed+result.failures.length} tests passed`);
 if(result.failures.length)process.exitCode=1;

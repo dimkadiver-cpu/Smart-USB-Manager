@@ -84,6 +84,18 @@ const test=async function(csv){
   $("#close-print").click();state.files=[many(75)];resetEdits();render();$("#print-signature").checked=false;renderPrint();
   const ps=[...document.querySelectorAll(".print-page")];assert(ps.length>=2,"75 rows paginate");assert(ps.every(p=>p.querySelector(".print-table thead")),"repeated table header");assert(ps.every(p=>Math.abs(bounds(p).bottom-bounds(p.querySelector(".print-bottom")).bottom-13*mm)<2),"page number at foot of every sheet");assert(document.querySelectorAll(".print-table tbody tr").length===75,"all rows retained");assert(document.querySelectorAll(".print-summary").length===1,"summary only at end");assert(!$(".print-signature"),"optional signature");assert(ps.at(-1).querySelector(".print-number").textContent==="Pagina "+ps.length+" di "+ps.length,"page numbering");$("#close-print").click();
   $("#clear").click();assert(!state.files.length&&!$("#raw-preview").textContent&&!$("#print-area").textContent,"clear");
+  // Local directory fixture: File handles only, no real filesystem writes.
+  const archiveCsv=CUMULATIVE_HEADER.join(";")+"\r\n31/12/2025;09:00:00;0001;<0.100;DN;01/01/2026;LAB;T\r\n31/12/2025;09:01:00;0001;0.1200;DN;01/01/2026;LAB;T\r\n";
+  function archivedFile(name,path,content){const f=new File([content],name);Object.defineProperty(f,"webkitRelativePath",{value:path});return f;}
+  $("#tab-archive").click();assert(!$("#archive-view").hidden&&$("#measurements-view").hidden,"archive tab");
+  selectArchiveFiles([archivedFile("2026-01.csv","Backup/2026/01/2026-01.csv",archiveCsv),archivedFile("Report.csv","Backup/2026/01/Originali/Report.csv",csv)]);
+  assert($("#archive-files").rows.length===2,"archive list");
+  $("#archive-id").value="0001";await runArchiveSearch();assert($("#archive-results").rows.length===2,"all historic matches");assert($("#archive-results").rows[0].cells[3].textContent==="<0.100","historic precision retained");
+  await openArchivePreview("Backup/2026/01/2026-01.csv");assert($("#archive-preview-body tbody").rows.length===2,"cumulative preview");
+  await openArchivePreview("Backup/2026/01/Originali/Report.csv");assert($("#archive-preview-body tbody").rows.length===5,"raw preview");
+  $("#archive-close").click();assert($("#archive-preview").hidden,"preview closed");
+  $("#archive-clear").click();assert(!archiveState.entries.length&&!$("#archive-results").rows.length,"archive cleared");
+  $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
   done.textContent="BROWSER_TEST_PASS";
  }catch(e){done.textContent="BROWSER_TEST_FAIL "+e.message;}
 };

@@ -1,4 +1,4 @@
-// Standalone test adapter: no device transport, no storage, no simulated archive.
+// Standalone test adapter: no device transport or persistent storage.
 const $=q=>document.querySelector(q);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const reason={MISSING_ID:"ID assente",INVALID_RESULT:"Valore assente/non valido",INVALID_UNIT:"Unità non NTU",HACH_ERROR:"Errore Hach",TIMESTAMP_UNVERIFIED:"Data/ora non verificata",HIGH:"Valore elevato",QC_OUT_OF_RANGE:"QC fuori limite",BELOW_LOQ:"Sotto LOQ"};

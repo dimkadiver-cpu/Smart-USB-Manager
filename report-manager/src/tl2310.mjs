@@ -36,7 +36,8 @@ export const HEADER = Object.freeze([
   ""
 ]);
 
-export function decodeCsv(text, {trackSpans=false}={}) {
+export function decodeCsv(text, {trackSpans=false,delimiter=","}={}) {
+  if(delimiter!==","&&delimiter!==";")throw Error("Unsupported delimiter");
   if(typeof text!=="string") throw new TypeError("CSV text required");
   const offset=text.charCodeAt(0)===0xfeff?1:0;
   if(offset) text=text.slice(1);
@@ -52,7 +53,7 @@ export function decodeCsv(text, {trackSpans=false}={}) {
       else {field+=c;if(c==="\n"||(c==="\r"&&text[i+1]!=="\n"))line++;}
       continue;
     }
-    if(c===","){pushField(i);continue;}
+    if(c===delimiter){pushField(i);continue;}
     if(c==="\r"||c==="\n"){pushRow(i);if(c==="\r"&&text[i+1]==="\n")i++;fieldStart=i+1;line++;start=line;continue;}
     if(closed)throw new Error(`Unexpected character after quote at line ${line}`);
     if(c==='"'){if(started)throw new Error(`Unexpected quote at line ${line}`);quoted=true;started=true;}
