@@ -1,7 +1,8 @@
 import {readFileSync,writeFileSync,mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
-import {spawnSync} from "node:child_process";
+import {spawnSync,spawn} from "node:child_process";
+import {setTimeout as delay} from "node:timers/promises";
 import {HEADER} from "../src/tl2310.mjs";
 const dir=mkdtempSync(join(tmpdir(),"report-browser-"));
 try{
@@ -73,7 +74,39 @@ const test=async function(csv){
 const html=readFileSync(page,"utf8").replace("</script>",()=>"\nawait ("+test.toString()+")("+JSON.stringify(csv)+");\n</script>");
 writeFileSync(page,html);
 const browser=process.env.BROWSER||"google-chrome";
-const res=spawnSync(browser,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--virtual-time-budget=10000","--dump-dom","file://"+page],{encoding:"utf8",timeout:45000,maxBuffer:4*1024*1024});
-if(res.error||res.status!==0||!res.stdout.includes('<pre id="browser-test-result">BROWSER_TEST_PASS</pre>'))throw Error("Browser test failed: "+(res.stdout?.match(/<pre id="browser-test-result">[\s\S]*?<\/pre>/)?.[0]||res.error||res.stderr?.slice(-1500)));
+// Real-time CDP polling: virtual-time dump-dom can finish before FileReader/image
+// decoding and canvas callbacks have completed.
+const profile=join(dir,"chrome-profile");
+const chrome=spawn(browser,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--remote-debugging-port=0","--user-data-dir="+profile,"file://"+page],{stdio:"ignore"});
+let ws;
+try{
+  const until=Date.now()+30000;
+  async function poll(fn){
+    while(Date.now()<until){try{const result=await fn();if(result)return result;}catch{}await delay(100);}
+    throw Error("Browser test timed out");
+  }
+  const port=await poll(()=>readFileSync(join(profile,"DevToolsActivePort"),"utf8").split("\n")[0]);
+  const target=await poll(async()=>{const targets=await (await fetch("http://127.0.0.1:"+port+"/json/list")).json();return targets.find(t=>t.type==="page"&&t.url.startsWith("file:"));});
+  ws=new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((ok,fail)=>{ws.addEventListener("open",ok,{once:true});ws.addEventListener("error",fail,{once:true});});
+  let id=0;
+  async function evaluate(expression){
+    const seq=++id;
+    return new Promise((ok,fail)=>{
+      const timer=setTimeout(()=>{ws.removeEventListener("message",listener);fail(Error("CDP response timeout"));},3000);
+      function listener(event){
+        const m=JSON.parse(event.data);if(m.id!==seq)return;
+        clearTimeout(timer);ws.removeEventListener("message",listener);
+        if(m.error||m.result?.exceptionDetails)fail(Error(JSON.stringify(m)));else ok(m.result.result.value);
+      }
+      ws.addEventListener("message",listener);ws.send(JSON.stringify({id:seq,method:"Runtime.evaluate",params:{expression,returnByValue:true}}));
+    });
+  }
+  const status=await poll(()=>evaluate('document.querySelector("#browser-test-result")?.textContent || ""'));
+  if(status!=="BROWSER_TEST_PASS")throw Error("Browser test failed: "+status);
+}finally{
+  ws?.close();chrome.kill();
+  if(chrome.exitCode===null&&chrome.signalCode===null)await new Promise(ok=>{chrome.once("exit",ok);setTimeout(ok,2000).unref();});
+}
 console.log("PASS Chromium: import, rendered rows, QC, LOQ, duplicate selection, exclusion, range, edit, print content, PNG/JPEG/WebP upload and rejection, raw, invalid import, scope block, clear");
 }finally{rmSync(dir,{recursive:true,force:true});}
