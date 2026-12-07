@@ -30,8 +30,13 @@ function render(){
     const c=r.selected, notes=[...c.reasons,...c.flags].map(x=>reason[x]||x);
     if(c.manualNtu)notes.push("NTU manuale");
     if(state.edits.get(c.recordKey)?.id!==undefined)notes.push("ID modificato");
-    const options=r.candidates.map((x,j)=>'<option value="'+esc(x.recordKey)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc("M"+(j+1)+" · "+(x.resultText||"vuota")+" · "+x.source.fileKey+":"+x.source.line+(!x.valid?" · non valida":""))+'</option>').join("");
-    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'">'+options+'</select> ':"")+'<span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||c.source.fileKey+":"+c.source.line)+'</span></td></tr>';
+    const options=r.candidates.map(x=>{
+      const ts=x.source.timestamp;
+      const when=ts?ts.date.split("-").reverse().join("/")+" "+ts.time:"";
+      const label=(x.resultText||"vuota")+(when?" · "+when:"")+(!x.valid?" · non valida":"");
+      return '<option value="'+esc(x.recordKey)+'" title="'+esc(x.source.fileKey+":"+x.source.line)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc(label)+'</option>';
+    }).join("");
+    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select> ':"")+'<span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td></tr>';
   }).join("");
   $("#include-all").checked=valid.length>0&&valid.length===included.length;
   $("#include-all").indeterminate=included.length>0&&included.length!==valid.length;

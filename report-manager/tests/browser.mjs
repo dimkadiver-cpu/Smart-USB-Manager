@@ -20,7 +20,7 @@ const test=async function(csv){
   assert(state.report.counts.raw===5,"raw count");assert(state.report.counts.anomalies===2,"anomalies");
   assert(state.report.rows[0].display==="9.90","QC selected");assert(state.report.rows[1].display==="<0.10","LOQ");
   assert($("#report-body").rows.length===4,"DOM row count");
-  const pick=$("#report-body [data-pick]");pick.selectedIndex=0;pick.dispatchEvent(new Event("change",{bubbles:true}));assert(state.report.rows[0].display==="9.50","manual duplicate");
+  const pick=$("#report-body [data-pick]");assert(pick.options[0].textContent==="9.5 · 01/01/2026 08:00:00","compact candidate label");assert(pick.options[0].title==="synthetic.csv:6","source tooltip retained");assert(!pick.parentElement.textContent.includes("synthetic.csv"),"source hidden from visible duplicate selector");pick.selectedIndex=0;pick.dispatchEvent(new Event("change",{bubbles:true}));assert(state.report.rows[0].display==="9.50","manual duplicate");
   const include=$("#report-body [data-include]");include.click();assert(state.report.counts.included===1,"exclusion");
   selectColumn(1);assert(rangeText().includes("<0.10"),"copy range");
   const cell=$("#report-body [data-cell='2,0']");cell.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));const input=cell.querySelector("input");input.value="002";input.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));assert(state.report.rows.some(r=>r.id==="002"&&r.valid),"ID edit");
