@@ -1,7 +1,7 @@
 # SPEC 01 — Smart USB Manager
 
-- Data: 2026-12-04
-- Versione: 1.6-design — completamento mockup impostazioni
+- Data: 2026-12-07
+- Versione: 1.7-design — schema cumulativo e operatore unico
 - Stato: decisioni funzionali concordate; dettagli aperti esplicitati; nessuna validazione hardware
 - Target: LILYGO T-Dongle-S3 standard (non Plus), Hach TL2310
 - Interfaccia: italiano; [mockup interattivo aggiornato](../mockups/smart-usb-manager.html), dati dimostrativi e stile invariato
@@ -88,7 +88,7 @@ Per un singolo strumento la gerarchia anno/mese è sufficiente; sede, nome, marc
 ### 5.1 Originali e cumulativo sono distinti
 
 - Originali: tutti i CSV prodotti dallo strumento, con la sola eventuale correzione esplicita dell'identificativo campione (campo nota nel flusso Hach atteso, da verificare su CSV reale). Non alterare ID operatore, risultati, unità, timestamp o altri campi; non eliminare record. Modifiche manuali NTU, LOQ, arrotondamenti e scelta duplicati riguardano solo il dataset elaborato. Nessuna copia storica permanente o audit aggiuntivo.
-- Cumulativo: un CSV mensile con i soli risultati selezionati ed elaborati dalla SPEC 02. Non è un accorpamento grezzo.
+- Cumulativo: un CSV mensile `YYYY-MM.csv` con i soli risultati selezionati ed elaborati dalla SPEC 02 §8 (schema v1). Non è un accorpamento grezzo.
 - Il formato dei risultati è indipendente dallo schema Hach. Il browser produce righe, intestazione e dati finali secondo il contratto SPEC 02. Il firmware controlla limiti, versione/formato di scambio e coerenza, non interpreta le misure.
 - Non deduplicare per ID, valore o timestamp; non ordinare o ricalcolare i risultati sul dongle. L'idempotenza riguarda esclusivamente la ripetizione tecnica della stessa chiusura.
 - Un cumulativo elaborato non è ricostruibile automaticamente dai grezzi: la selezione e le trasformazioni non sono memorizzate nei CSV Hach. Proteggerlo come dato originale ai fini del backup.
@@ -155,11 +155,11 @@ Display 160×80 da confermare, stato leggibile con IP, USB pronta/in pausa, offl
 
 Requisiti funzionali nella [SPEC 02 — Report Manager](02-report-manager.md); formato Hach, dettagli del contratto e collaudo da completare su CSV reale anonimizzato. Il browser interpreta il formato Hach, mostra file singoli o insieme, seleziona campioni, gestisce ripetizioni, controlli, mapping, calcoli, precisione, codifiche e campi aggiuntivi. Produce un dataset finale e un CSV con schema proprio; report grafico può differire. Il firmware salva senza conoscere semantica analitica.
 
-La sigla della misura rimane immutabile nei grezzi; mappa amministrativa sigla/nominativo. Operatore del report proposto dal riconoscimento automatico, modificabile mediante selezione senza alterare identità della misura. Se più operatori o sigla ignota, scelta esplicita. Conservazione dei due riferimenti nel cumulativo proposta, colonne definitive da concordare.
+La sigla della misura rimane immutabile nei grezzi; mappa amministrativa sigla/nominativo. Operatore del report proposto dal riconoscimento automatico, modificabile mediante selezione senza alterare identità della misura. Se più operatori o sigla ignota, scelta esplicita. Nel cumulativo si conserva esclusivamente l'operatore report (decisione confermata 07/12/2026); i campi Hach rimangono nei grezzi. Schema v1 in SPEC 02 §8.
 
 Stampa A4 e PDF tramite browser/sistema operativo (window.print e CSS di stampa); nessun driver stampante, PowerShell o accesso Windows nel dongle. Stampante fisica configurata sul PC; eventuale stampa IP diretta solo dopo verifica della necessità e compatibilità, non bloccante. Copia negli appunti da validare nel contesto browser/HTTPS; alternativa manuale se limitata. Nessun parsing Hach definitivo nella SPEC 01.
 
-Contratto tra specifiche da fissare prima dell'integrazione: revisione input, payload risultati confermati e correzioni ID puntuali, schema CSV versionato, intestazione e delimitatori/codifica, data effettiva della misura conservata (mese di destinazione assegnato dal firmware), zero risultati esplicito, limiti dimensione, risposta di commit. Non costruire API di elaborazione generica.
+Contratto tra specifiche da fissare prima dell'integrazione: revisione input, payload risultati confermati e correzioni ID puntuali, schema CSV v1 definito in SPEC 02, integrazione intestazione e delimitatori/codifica, data effettiva della misura conservata (mese di destinazione assegnato dal firmware), zero risultati esplicito, limiti dimensione, risposta di commit. Non costruire API di elaborazione generica.
 
 ## 9. Implementazione embedded
 
@@ -189,4 +189,4 @@ Prima PoC minima, poi estendere lo stesso firmware. Gate pertinenti bloccano le 
 
 Minimo proposto 20 cicli con misure indipendentemente registrate: 0 mancanti, 0 duplicati introdotti dal sistema, 0 alterazioni non autorizzate dei grezzi, 0 corruzioni e 0 riavvii Hach necessari nell'handoff supportato. Non è una garanzia assoluta di assenza guasti. Testare dimenticanza, più CSV, più PC, revisione obsoleta, retry chiusura, zero risultati espliciti, reset a ogni fase critica, chiusura a cavallo di mese e retry con destinazione invariata, SD piena, clock e rete assenti, backup arretrati, conflitti, pulizia interrotta e recupero da rete. Nessuna cancellazione non verificata. Testare stampa reale con browser aziendale, e il contratto SPEC 02 prima di dichiarare il flusso completo.
 
-Decisioni aperte: formato reale Hach, contratto correzioni ID e conferma schema di output; comportamento senza USB e ricreazione; RAM/alimentazione; SMB e policy IT; data non attendibile; stampante fisica e dettagli report. Non inventare evidenze. I default proposti sono regolabili e non risultano misurati. Nessun dato di laboratorio reale, credenziale o log sensibile in GitHub; non cambiare visibilità o licenza del repository.
+Decisioni aperte: formato reale Hach, contratto correzioni ID e integrazione schema di output; comportamento senza USB e ricreazione; RAM/alimentazione; SMB e policy IT; data non attendibile; stampante fisica e dettagli report. Non inventare evidenze. I default proposti sono regolabili e non risultano misurati. Nessun dato di laboratorio reale, credenziale o log sensibile in GitHub; non cambiare visibilità o licenza del repository.

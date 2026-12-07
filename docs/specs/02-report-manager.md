@@ -1,9 +1,9 @@
 # SPEC 02 — Report Manager
 
 - Data: 2026-12-07
-- Versione: 0.4-design
-- Stato: requisiti funzionali concordati; formato osservato su un CSV reale, NTU fissa; contratto finale, casi non osservati e collaudo ancora aperti
-- Infrastruttura: [SPEC 01 v1.6](01-smart-usb-manager.md)
+- Versione: 0.5-design
+- Stato: requisiti funzionali concordati; formato osservato su un CSV reale, NTU fissa; schema cumulativo v1 e operatore unico concordati; contratto chiusura, casi non osservati e collaudo hardware ancora aperti
+- Infrastruttura: [SPEC 01 v1.7](01-smart-usb-manager.md)
 - Unico prodotto, unica interfaccia e [piano coordinato](../plans/2026-12-02-smart-usb-manager-implementation.md).
 
 ## 1. Obiettivo e perimetro
@@ -108,7 +108,7 @@ Pulsante Copia risultati: tutti i risultati validi inclusi nel report, in ordine
 
 ## 7. Operatori e strumenti
 
-Pannello admin comune: mappa sigla → nominativo. Operatore misura desunto dal campo Hach originale secondo §2.1 (mappatura preesistente da confermare); operatore report è quello indicato nell'intestazione del report, proposto automaticamente quando possibile e modificabile, senza cambiare sigla originale. Se più operatori o sigla ignota, scelta esplicita dell'operatore report. Nessun account individuale.
+Pannello admin comune: mappa sigla → nominativo. Operatore misura desunto dal campo Hach originale secondo §2.1 (mappatura preesistente da confermare); operatore report è quello indicato nell'intestazione del report, proposto automaticamente quando possibile e modificabile, senza cambiare sigla originale. Se più operatori o sigla ignota, scelta esplicita dell'operatore report. Solo tale operatore confluisce nel cumulativo; i campi originali rimangono nei grezzi. Nessun account individuale.
 
 Ogni chiavetta ha configurazione autonoma: sede/laboratorio, nome strumento, marca/modello (es. Hach TL2310), identificativo/cespite, hostname. Sede e identificativo disponibili nel CSV e stampa, nome/modello nel web e stampa. Il percorso SMB è completo, indipendente, impostato da amministratore secondo la struttura aziendale; non derivarlo da sede o cespite. Niente aggregazione tra dongle. Identificativo univoco aziendale e hostname distinti; evitare destinazioni sovrapposte.
 
@@ -116,19 +116,23 @@ Ogni chiavetta ha configurazione autonoma: sede/laboratorio, nome strumento, mar
 
 Dataset di sole righe finali confermate, stesso risultato e ordinamento del report. Anomalie non corrette e righe escluse non sono aggiunte. QC validi inclusi per default. Il file mensile si aggiorna per data di archiviazione, non data misura; nessuna riscrittura o suddivisione dei grezzi per mese di misura. La data effettiva della misura è conservata. Nessuna colonna di audit o origine modifica. I risultati manuali appartengono al dataset finale, non al grezzo NTU.
 
-Schema proposto, da confermare prima dell'integrazione reale:
+Schema v1, approvata la semplificazione a un solo operatore il 07/12/2026. File mensile `YYYY-MM.csv` nella struttura SPEC 01 (mantenere `Originali/` separata). Colonne nell'ordine esatto:
+
 ```csv
-Data misura;Ora misura;ID campione;NTU;Operatore misura;Operatore report;Data report;Sede;ID strumento
-05/12/2026;08:31;QC10;10.03;DN;DN;05/12/2026;ABI;TURB-001
-05/12/2026;08:36;126101;<0.10;DN;DN;05/12/2026;ABI;TURB-001
+Data misura;Ora;ID campione;NTU;Operatore;Data report;Sede;Cespite
+05/12/2026;08:31:00;QC_10;10.03;DN;07/12/2026;ABI;TURB-001
+05/12/2026;08:36:00;000001;<0.10;DN;07/12/2026;ABI;TURB-001
 ```
-UTF-8, separatore ;, punto decimale, escaping CSV corretto, intestazione unica. I valori sono dimostrativi; nessun dato reale. Per correzione manuale NTU senza timestamp reale della nuova misura non inventare data/ora: decidere con il CSV reale come rappresentare il dato disponibile. Il firmware non ricalcola né ordina i record del cumulativo.
+
+Dati illustrativi. Operatore = valore indicato nell'intestazione del report, comune alle righe della stessa chiusura, non la sigla Hach della singola misura. Data report = data riportata nell'intestazione (non determina il mese di archiviazione). Sede e Cespite dalla configurazione del dispositivo. Identificativi stringa, zeri iniziali preservati. Data misura `DD/MM/YYYY`, Ora `HH:mm:ss`: riferimento al record originale selezionato, anche quando il risultato elaborato è corretto manualmente; non attribuire una nuova ora di misura. Se timestamp originale non interpretabile, entrambi i campi vuoti (scelta tecnica conservativa del serializzatore di collaudo, da confermare prima dell'integrazione reale). I dati originali restano consultabili nei grezzi.
+
+UTF-8, separatore punto e virgola, decimale punto, CRLF, intestazione unica. Quoting CSV per separatore, virgolette e ritorni a capo, raddoppiare le virgolette interne. Niente BOM (scelta tecnica per semplificare l'accodamento; da verificare su Excel/gestionale aziendale). Nessuna colonna audit, unità separata o operatore misura. Nessun ricalcolo né riordino firmware. Il browser può preparare un CSV di una singola chiusura in isolamento; il vero accodamento recuperabile, selezione vuota esplicita, limiti payload e revisione input rimangono nel contratto firmware SPEC 01. Il file mensile non è ricostruibile dai grezzi e non va deduplicato tra chiusure distinte.
 
 ### 8.1 Consultazione e ricerca nell'Archivio
 
 In consultazione, aprire sia i CSV originali sia il cumulativo elaborato direttamente nel browser, in sola lettura, oltre al download. Una sola anteprima per volta, richiudibile. I valori del cumulativo vanno mostrati come salvati (incluse stringhe LOQ e precisione storica), senza applicare le impostazioni analitiche attuali; per gli originali mostrare i record senza ricalcoli o trasformazioni. Nessun editing, rigenerazione o ristampa storica in questo intervento.
 
-Ricerca per ID campione completo (proposta: confronto case-insensitive, spazi esterni ignorati, zeri iniziali preservati), limitabile a un mese di archiviazione locale oppure a tutti i mesi locali. Utilizzare esclusivamente i cumulativi elaborati; riportare tutte le occorrenze senza deduplicare, con data/ora misura, ID, valore salvato, operatore misura e mese di archiviazione, accesso al cumulativo di provenienza. Non inferire mese da data misura. Nessun database, indice persistente, ricerca SMB o ripristino automatico. Dichiarare che i mesi solo rete sono esclusi; nessun risultato non equivale ad assenza nei grezzi o sul server.
+Ricerca per ID campione completo (proposta: confronto case-insensitive, spazi esterni ignorati, zeri iniziali preservati), limitabile a un mese di archiviazione locale oppure a tutti i mesi locali. Utilizzare esclusivamente i cumulativi elaborati; riportare tutte le occorrenze senza deduplicare, con data/ora misura, ID, valore salvato, operatore report (colonna Operatore) e mese di archiviazione, accesso al cumulativo di provenienza. Non inferire mese da data misura. Nessun database, indice persistente, ricerca SMB o ripristino automatico. Dichiarare che i mesi solo rete sono esclusi; nessun risultato non equivale ad assenza nei grezzi o sul server.
 
 Produzione: leggere i CSV in modo sequenziale, un file alla volta, parser CSV nel browser, evitare caricamento contemporaneo di tutti i mesi; limitare buffer e paginare i risultati se necessario, mostrare errori e ricerca incompleta senza presentarla come esito esaustivo. La scansione e l'anteprima rispettano ownership, serializzazione I/O, timeout/annullamento e ritorno in acquisizione della SPEC 01. Non conservare copie operative dello storico nel browser dopo il ritorno. Il mockup lavora su dati sintetici già in memoria, non dimostra prestazioni o I/O reali.
 
@@ -150,4 +154,4 @@ Archivia e torna in acquisizione invia dataset elaborato confermato e correzioni
 
 Test minimi: file singolo/multiplo, duplicati campioni e QC, parità target, limiti esatti, LOQ prima di rounding, virgola/punto solo secondo formato reale, BOM/CRLF, metadati, quoting, intestazione inattesa, tre colonne Unità (usare esclusivamente posizione 4), NTU accettata, unità diversa/assente anomala senza conversione, ID con zeri iniziali, record senza ID/valore, valori non validi, record non registrati, correzioni e riordinamento, merge duplicati dopo editing, NTU manuale o svuotato solo nell'elaborato, salvataggio ID nel solo campo autorizzato, grezzi e record esclusi preservati, stale input e reset durante chiusura, copia intervallo e celle vuote, più colonne, selezione indipendente, stampa multipagina, cumulativo/ordine, due strumenti con destinazioni distinte.
 
-Prima integrazione reale: usare fixture sintetiche/anonimizzate che riproducono lo schema osservato; verificare ulteriori CSV, tipi log, errori, varianti formato e confermare la fonte operatore misura; definire comportamento QC/ID ripetuti su più giorni/file, valori effettivi delle soglie, schema finale, contratto correzioni puntuali, data/ora per valori manuali e comportamento senza USB. Confermare layout di stampa su esempio reale e trasferimento Ctrl+C nel gestionale. Nessuna validazione hardware o software dichiarata in questa specifica.
+Prima integrazione reale: usare fixture sintetiche/anonimizzate che riproducono lo schema osservato; verificare ulteriori CSV, tipi log, errori, varianti formato e confermare la fonte operatore misura; definire comportamento QC/ID ripetuti su più giorni/file, valori effettivi delle soglie, integrazione schema v1, contratto correzioni puntuali, conferma politica timestamp non interpretabili e comportamento senza USB. Layout di stampa V8 approvato dall'utente dopo prova locale; resta da verificare trasferimento Ctrl+C nel gestionale e stampa fisica. Nessuna validazione hardware o software dichiarata in questa specifica.

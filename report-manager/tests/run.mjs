@@ -1,5 +1,6 @@
 import { HEADER, decodeCsv, parseTl2310 } from "../src/tl2310.mjs";
 import { buildReport, finalRows, copyIncluded } from "../src/report.mjs";
+import { CUMULATIVE_HEADER, serializeCumulative } from "../src/cumulative.mjs";
 
 function encodeField(v){return /[",\r\n]/.test(v)?'"'+v.replaceAll('"','""')+'"':v;}
 
@@ -43,6 +44,37 @@ function runTests(){
   test("explicit settings, no invented defaults",()=>{throws(()=>report([{id:"A"}],{},{}),"Explicit");throws(()=>report([],{}, {...settings,qc10:{...settings.qc10,min:"11"}}),"QC configuration");throws(()=>report([],{}, {...settings,qc02:{...settings.qc02,id:"QC_10"}}),"QC configuration");});
   test("TSV control characters rejected in ID, no injected rows",()=>{const r=report([{id:"A\tB"}]);throws(()=>copyIncluded(r,"table"),"TSV");});
   test("synthetic 31-record profile matches observed cardinalities",()=>{const rows=[...["9.4","10.9","9.8"].map(value=>({id:"QC_10",value})),{id:"QC_02",value:"0.18"},...Array.from({length:21},(_,i)=>({id:`SYN${String(i+1).padStart(3,"0")}`,value:"0.123"})),{id:"SYN001",value:"0.321"},...Array.from({length:5},()=>({id:"",operator:"TEST"}))];const r=report(rows);eq(r.counts,{raw:31,readings:31,other:0,samples:21,qc:2,anomalies:5,included:23});eq(r.rows.length,28);});
+  const meta={operator:"REPORT_OP",reportDate:"2026-12-07",site:"LAB",asset:"TURB-001"};
+  test("cumulative exact schema, report operator only, dates and LOQ",()=>{
+    const r=report([{id:"QC_10",value:"9.77",operator:"HACH_A"},{id:"000001",value:"0.001",operator:"HACH_B",date:"2026/11/30 09:11:12"}]);
+    eq(serializeCumulative(r,meta),"Data misura;Ora;ID campione;NTU;Operatore;Data report;Sede;Cespite\r\n01/01/2026;08:00:00;QC_10;9.77;REPORT_OP;07/12/2026;LAB;TURB-001\r\n30/11/2026;09:11:12;000001;<0.10;REPORT_OP;07/12/2026;LAB;TURB-001\r\n");
+  });
+  test("cumulative uses selected rows and current order, no hidden raw values",()=>{
+    const f=file([{id:"10",value:"1"},{id:"2",value:"0.5"},{id:"2",value:"0.8"},{id:"BAD",unit:"FNU"},{id:""}]);
+    const cfg={...settings,order:"id"},initial=buildReport([f],cfg);
+    const chosen=buildReport([f],cfg,{choices:{[initial.rows[0].key]:f.records[2].key},excluded:[initial.rows[1].key]});
+    eq(serializeCumulative(chosen,meta).split("\r\n").filter(Boolean).slice(1),["01/01/2026;08:00:00;2;0.80;REPORT_OP;07/12/2026;LAB;TURB-001"]);
+  });
+  test("cumulative escaping preserves separators, quotes and multiline IDs",()=>{
+    const r=report([{id:'A;"B"\nC',value:"0.25"}]);
+    eq(serializeCumulative(r,{...meta,site:'LAB;"A"'}),CUMULATIVE_HEADER.join(";")+'\r\n01/01/2026;08:00:00;"A;""B""\nC";0.25;REPORT_OP;07/12/2026;"LAB;""A""";TURB-001\r\n');
+  });
+  test("cumulative manual result retains source date, unknown timestamp blank",()=>{
+    const f=file([{id:"A",value:"0.5"},{id:"B",date:"invalid"}]);
+    const r=buildReport([f],settings,{edits:[{recordKey:f.records[0].key,ntu:"0.75"}]});
+    eq(serializeCumulative(r,meta).split("\r\n").filter(Boolean).slice(1),["01/01/2026;08:00:00;A;0.75;REPORT_OP;07/12/2026;LAB;TURB-001",";;B;0.50;REPORT_OP;07/12/2026;LAB;TURB-001"]);
+  });
+  test("cumulative empty selection header only, metadata required",()=>{
+    const r=report([]);
+    eq(serializeCumulative(r,meta),CUMULATIVE_HEADER.join(";")+"\r\n");
+    throws(()=>serializeCumulative(r,{...meta,operator:" "}),"operator");
+    throws(()=>serializeCumulative(r,{...meta,reportDate:"2026-02-29"}),"date");
+    throws(()=>serializeCumulative(r,{...meta,site:null}),"site");
+  });
+  test("cumulative unresolved duplicate scope cannot export",()=>{
+    const r=buildReport([file([{id:"A"}],"a"),file([{id:"A"}],"b")],settings);
+    throws(()=>serializeCumulative(r,meta),"scope");
+  });
   return {passed,failures,results};
 }
 
