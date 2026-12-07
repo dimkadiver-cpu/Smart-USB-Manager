@@ -25,6 +25,9 @@ try{
   const bbox=run("pdftotext",["-bbox",pdf,"-"]);
   const left=[...bbox.matchAll(/<word xMin="([\d.]+)"/g)].map(m=>Number(m[1]));
   if(!left.length||Math.min(...left)<20*72/25.4-0.8)throw Error("Left margin violated: "+Math.min(...left));
+  const nums=[...bbox.matchAll(/<word xMin="[\d.]+" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">Pagina<\/word>/g)];
+  if(nums.length!==count||nums.some(m=>Number(m[2])<280*72/25.4||Number(m[2])>288*72/25.4))throw Error("Page number not at bottom: "+JSON.stringify(nums.map(m=>m[2])));
+  console.log("PASS footer position on "+count+" pages");
   console.log("PASS PDF "+n+" rows / "+count+" A4 pages; all IDs exactly once, page numbers, header, left text bound "+Math.min(...left).toFixed(1)+" pt");
  }
 }finally{rmSync(dir,{recursive:true,force:true});}

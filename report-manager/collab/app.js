@@ -191,6 +191,7 @@ function renderPrint(){
     pages.forEach((p,i)=>{
       p.querySelector(".print-number").textContent="Pagina "+(i+1)+" di "+pages.length;
       if(i<pages.length-1){p.querySelector(".print-summary").remove();p.querySelector(".print-signature")?.remove();}
+      p.classList.add("is-paginated");
     });
     $("#print-preview-scroll").scrollTop=0;$("#close-print").focus();
   }catch(e){closePrint();throw e;}
