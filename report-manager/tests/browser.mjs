@@ -32,11 +32,37 @@ const test=async function(csv){
   function many(n){return {...source,records:Array.from({length:n},(_,i)=>({...source.records[2],key:JSON.stringify(["print.csv",i+1]),fileKey:"print.csv",recordIndex:i+1,sampleId:"SYN"+String(i+1).padStart(4,"0"),commentRaw:"SYN"+String(i+1).padStart(4,"0")}))};}
   state.files=[many(30)];state.scope="all";resetEdits();render();
   $("#print-company").value="LAB TEST";$("#print-site").value="SEDE TEST";$("#print-asset").value="CESPITE TEST";$("#print-date").value="2026-12-07";
-  renderPrint();assert(document.querySelectorAll(".print-page").length===1,"30 rows one page");assert($("#print-area .print-table tbody").rows.length===30,"30 rows printed");assert($("#print-area").textContent.includes("07/12/2026"),"date formatted");assert($("#print-area").textContent.includes("CESPITE TEST"),"asset");
+  // Exercise the real file input with valid and invalid images, not just a data URL assignment.
+  const canvas=document.createElement("canvas");canvas.width=80;canvas.height=40;
+  const ctx=canvas.getContext("2d");ctx.fillStyle="#2165a4";ctx.fillRect(0,0,80,40);ctx.fillStyle="#fff";ctx.fillRect(10,10,20,20);
+  async function uploadLogo(file){
+    const dt=new DataTransfer();dt.items.add(file);$("#print-logo").files=dt.files;
+    $("#print-logo").dispatchEvent(new Event("change",{bubbles:true}));
+    for(let i=0;printLogoPending&&i<200;i++)await new Promise(ok=>setTimeout(ok,20));
+    assert(!printLogoPending,"logo upload finished");
+  }
+  for(const [type,ext] of [["image/png","png"],["image/jpeg","jpg"],["image/webp","webp"]]){
+    const blob=await new Promise(ok=>canvas.toBlob(ok,type));
+    assert(blob&&blob.type===type,"fixture "+type);
+    await uploadLogo(new File([blob],"test."+ext,{type}));
+    assert(printLogo.startsWith("data:"+type+";base64,")&&$("#print-logo-status").textContent==="Logo caricato","upload "+type);
+    renderPrint();const logo=$(".print-logo");await logo.decode();
+    assert(logo.naturalWidth===80&&logo.naturalHeight===40&&getComputedStyle(logo).objectFit==="contain","visible undistorted "+type);
+    $("#close-print").click();
+  }
+  const lastLogo=printLogo;
+  await uploadLogo(new File(["invalid"],"bad.png",{type:"image/png"}));
+  assert(printLogo===lastLogo,"corrupt image rejected");
+  await uploadLogo(new File(["<svg/>"],"bad.svg",{type:"image/svg+xml"}));
+  assert(printLogo===lastLogo,"unsupported image rejected");
+  await uploadLogo(new File([new Uint8Array(1000001)],"large.png",{type:"image/png"}));
+  assert(printLogo===lastLogo,"oversized image rejected");
+  $("#remove-print-logo").click();assert(!printLogo&&$("#print-logo-status").textContent==="Nessun logo","logo removed");
+  renderPrint();assert(!$(".print-logo"),"removed logo absent");assert(document.querySelectorAll(".print-page").length===1,"30 rows one page");assert($("#print-area .print-table tbody").rows.length===30,"30 rows printed");assert($("#print-area").textContent.includes("07/12/2026"),"date formatted");assert($("#print-area").textContent.includes("CESPITE TEST"),"asset");
   const p=$(".print-page"),content=$(".print-content");assert(Math.abs(content.getBoundingClientRect().left-p.getBoundingClientRect().left-20*96/25.4)<1,"20mm preview margin");assert(p.querySelector(".print-header").getBoundingClientRect().height>=20*96/25.4-1,"spacious header");assert(p.querySelector(".print-meta").getBoundingClientRect().height>=11*96/25.4-1,"spacious date operator band");
   const mm=96/25.4, bounds=el=>el.getBoundingClientRect();
   assert(bounds(p.querySelector(".print-summary")).top-bounds(p.querySelector(".print-table")).bottom>=5*mm-1,"summary gap 5 mm");
-  assert(bounds(p.querySelector(".print-signature")).top-bounds(p.querySelector(".print-summary")).bottom>=5*mm-1,"signature gap 5 mm");
+  assert(bounds(p.querySelector(".print-signature")).top-bounds(p.querySelector(".print-summary")).bottom>=10*mm-1,"signature gap 10 mm");
   assert(Math.abs(bounds(p).bottom-bounds(p.querySelector(".print-bottom")).bottom-13*mm)<2,"page number at foot of sheet");
   $("#close-print").click();state.files=[many(75)];resetEdits();render();$("#print-signature").checked=false;renderPrint();
   const ps=[...document.querySelectorAll(".print-page")];assert(ps.length>=2,"75 rows paginate");assert(ps.every(p=>p.querySelector(".print-table thead")),"repeated table header");assert(ps.every(p=>Math.abs(bounds(p).bottom-bounds(p.querySelector(".print-bottom")).bottom-13*mm)<2),"page number at foot of every sheet");assert(document.querySelectorAll(".print-table tbody tr").length===75,"all rows retained");assert(document.querySelectorAll(".print-summary").length===1,"summary only at end");assert(!$(".print-signature"),"optional signature");assert(ps.at(-1).querySelector(".print-number").textContent==="Pagina "+ps.length+" di "+ps.length,"page numbering");$("#close-print").click();
@@ -49,5 +75,5 @@ writeFileSync(page,html);
 const browser=process.env.BROWSER||"google-chrome";
 const res=spawnSync(browser,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--virtual-time-budget=10000","--dump-dom","file://"+page],{encoding:"utf8",timeout:45000,maxBuffer:4*1024*1024});
 if(res.error||res.status!==0||!res.stdout.includes('<pre id="browser-test-result">BROWSER_TEST_PASS</pre>'))throw Error("Browser test failed: "+(res.stdout?.match(/<pre id="browser-test-result">[\s\S]*?<\/pre>/)?.[0]||res.error||res.stderr?.slice(-1500)));
-console.log("PASS Chromium: import, rendered rows, QC, LOQ, duplicate selection, exclusion, range, edit, print content, raw, invalid import, scope block, clear");
+console.log("PASS Chromium: import, rendered rows, QC, LOQ, duplicate selection, exclusion, range, edit, print content, PNG/JPEG/WebP upload and rejection, raw, invalid import, scope block, clear");
 }finally{rmSync(dir,{recursive:true,force:true});}
