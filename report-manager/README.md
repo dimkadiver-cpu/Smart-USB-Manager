@@ -15,7 +15,7 @@ Independent of the device, phase D preparatory work authorized 2026-12-07. Not a
 node report-manager/tests/run.mjs
 ```
 
-Node 22 test runner needs no packages. The synthetic CSV generator in tests uses the observed schema and invented values/IDs, including a 31-record shape fixture. The original upload was inspected locally (no sensitive CSV committed). Tests executed in JavaScript isolate before commit; Node CI is a separate verification. The modules are native ESM for later browser integration; no frontend framework or package install.
+Node 22 test runner needs no packages. The synthetic CSV generator in tests uses the observed schema and invented values/IDs, including a 31-record shape fixture. The original upload was inspected locally (no sensitive CSV committed). All 24 tests passed in JavaScript isolate before commit and again in [Node 22 CI run 47818568090](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47818568090), tested commit `b631640e20dd53403d3e9717e9449df142fa39a4`. No browser or actual hardware run. The modules are native ESM for later browser integration; no frontend framework or package install.
 
 Example:
 ```js
