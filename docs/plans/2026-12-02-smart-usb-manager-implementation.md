@@ -121,3 +121,5 @@ Aggiornamento requisiti 2026-12-07: schema base Hach osservato nella SPEC 02 v0.
 - [ ] Consegnare firmware identificato da commit e build, istruzioni installazione/recupero e uso quotidiano, limiti, decisioni aperte e report gate. Nessun rilascio operativo prima di evidenze e approvazione.
 
 Un gate fallito richiede revisione circoscritta, non aggiramenti, cambio hardware preventivo o introduzione automatica di agenti PC. Non committare credenziali/dati reali. Le spunte della fase A attestano soltanto attività software documentate nel report fase A; nessun gate fisico è stato superato.
+
+Aggiornamento collaudo browser 2026-12-07: adapter locale separato generato dal CSS del mockup e dal core JS, caricamento CSV da PC, tabella e interazioni di prova, stampa marcata COLLAUDO. Nessuna integrazione hardware, persistenza o rilascio. Test browser sintetico in CI; verificare risultato e collaudo con utente.

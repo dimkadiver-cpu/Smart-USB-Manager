@@ -1,0 +1,13 @@
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+const root=resolve(dirname(fileURLToPath(import.meta.url)),"../..");
+const read=p=>readFileSync(resolve(root,p),"utf8");
+const mockup=read("docs/mockups/smart-usb-manager.html");
+const style=mockup.match(/<style>[\s\S]*?<\/style>/);
+if(!style)throw Error("Approved mockup style not found");
+const code=["report-manager/src/tl2310.mjs","report-manager/src/report.mjs","report-manager/collab/app.js"].map(p=>read(p).replace(/^export (?=(?:const|function) )/gm,"")).join("\n");
+if(/<\/script/i.test(code))throw Error("Unexpected script end in bundle");
+const out=resolve(process.argv[2]||"report-manager/dist/report-manager.html");
+let html=read("report-manager/collab/template.html").replace("<!-- MOCKUP_STYLE -->",()=>style[0]).replace("<!-- CORE_SCRIPT -->",()=>'<script type="module">\n'+code+'\n</script>');
+mkdirSync(dirname(out),{recursive:true});writeFileSync(out,html);console.log(out);

@@ -74,3 +74,8 @@ Seguire SPEC 02: tabella editabile, QC10 più vicino al target, QC02 prima valid
 Archivio: anteprima in sola lettura dei grezzi e cumulativi, ricerca ID nei cumulativi locali per mese o tutti i mesi; mantenere valori storici e tutte le occorrenze, non cercare sul server SMB. Nessun indice/database. Scansione sequenziale, annullabile e con limiti in produzione; mockup interattivo su dati sintetici aggiornato. Nessuna ristampa storica prevista.
 
 Impostazioni mockup completate per la simulazione browser: bozza tra categorie, salvataggio unico, conferma scarto, persistenza locale best effort, import/export/reset non segreti, anteprima display/LED e soglia SD. Backup/rete e hardware restano simulati. Produzione: NVS protetta, credenziali e autenticazione reali, validazione atomica e collaudo.
+
+
+### Collaudo browser indipendente (07/12/2026)
+
+Aggiunto adapter di collaudo locale in `report-manager/collab/`, generato dal CSS del mockup originale e dai moduli core. Nessuna modifica al mockup originale, firmware o API. Istruzioni in [README](../report-manager/README.md): generare HTML con `node report-manager/collab/build.mjs`, aprirlo e caricare CSV dal PC. Impostazioni analitiche esplicite; valori dimostrativi non approvati. Nessuna persistenza, archiviazione, rete o scrittura originali. Il parser effettivo è stato eseguito localmente sul CSV reale (31 record NTU; nessun dato pubblicato); test Chrome sintetico e artefatto in CI, esito da verificare. Collaudo fisico sempre dal gate 1.

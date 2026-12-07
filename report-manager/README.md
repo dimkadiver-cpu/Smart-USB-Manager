@@ -28,3 +28,13 @@ const tsv = copyIncluded(report, "table");
 ```
 
 Remaining: confirm operator measure mapping, actual QC/LOQ/decimal settings and duplicate scope, unobserved log/error variants, finalized payload/revision and cumulative schema. Connect approved UI only after appropriate tests/gates; no production C1–D or hardware claims. See SPEC 02 v0.3 and handoff.
+
+## Browser collaudo (2026-12-07)
+
+Generate the offline, self-contained HTML from the original mockup CSS and the same two production-candidate core modules:
+
+```sh
+node report-manager/collab/build.mjs
+```
+
+Open `report-manager/dist/report-manager.html` locally. No server, no runtime dependency, no network/USB/SMB, no simulated archive and no persistence. The original approved mockup is unchanged; the test adapter reuses its style and measurement table, not its simulated device state. Use the explicit test settings button for demonstration only, or enter approved lab parameters. The report operator is entered explicitly. File selection replaces the current dataset; duplicate filenames rejected; 8 MiB/file temporary browser-test limit; strict UTF-8. Editing ID resets group choices/inclusions when regrouping; editing a result recomputes selection. Unknown logs or cross-file/day duplicate scope block final copy/print. Printing is marked COLLAUDO. No cumulative export or raw archive writes. Browser CI uses headless Chrome with synthetic files; it tests DOM behavior, not physical clipboard or printer. Real uploaded CSV parsed locally using the byte-identical parser (Git blob d9ac6ccc94b3caf1a149ece9017ebbfa147ba280): 31 records, 31 NTU, 26 nonempty IDs, 23 distinct IDs, 31 valid timestamps, zero errors. No real file or identifying data committed. Full actual-file browser run still to be performed by user. CI builds a downloadable HTML artifact.

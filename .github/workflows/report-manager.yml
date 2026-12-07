@@ -16,3 +16,11 @@ jobs:
           node-version: '22'
       - run: node --version
       - run: node report-manager/tests/run.mjs
+      - run: node report-manager/tests/browser.mjs
+      - run: node report-manager/collab/build.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report-manager-browser-test
+          path: report-manager/dist/report-manager.html
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,139 @@
+// Standalone test adapter: no device transport, no storage, no simulated archive.
+const $=q=>document.querySelector(q);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const reason={MISSING_ID:"ID assente",INVALID_RESULT:"Valore assente/non valido",INVALID_UNIT:"Unità non NTU",HACH_ERROR:"Errore Hach",TIMESTAMP_UNVERIFIED:"Data/ora non verificata",HIGH:"Valore elevato",QC_OUT_OF_RANGE:"QC fuori limite",BELOW_LOQ:"Sotto LOQ"};
+const state={files:[],scope:"all",edits:new Map(),choices:{},excluded:new Set(),range:null,report:null,drag:false,importing:false,epoch:0};
+const form=$("#lab-settings");
+function settings(){
+  const v=id=>$("#"+id).value;
+  return {decimals:v("decimals")===""?NaN:Number(v("decimals")),order:v("report-order"),qc10:{id:v("qc10"),target:v("target"),min:v("q10min"),max:v("q10max")},qc02:{id:v("qc02"),min:v("q02min")||null,max:v("q02max")},loq:{enabled:$("#loq-on").checked,value:v("loq")},high:{enabled:$("#high-on").checked,value:v("high")}};
+}
+function message(text){$("#message").textContent=text;}
+function clearSelections(){state.choices={};state.excluded.clear();state.range=null;}
+function filesInScope(){return state.scope==="all"?state.files:state.files.filter(f=>f.fileKey===state.scope);}
+function current(){
+  const fs=filesInScope(),keys=new Set(fs.flatMap(f=>f.records.map(r=>r.key)));
+  return buildReport(fs,settings(),{edits:[...state.edits.values()].filter(e=>keys.has(e.recordKey)),choices:state.choices,excluded:[...state.excluded]});
+}
+function render(){
+  state.report=null;let error="";
+  try{if(state.files.length)state.report=current();}catch(e){error=e.message;}
+  const report=state.report,rows=report?.rows??[],valid=rows.filter(r=>r.valid),included=rows.filter(r=>r.included);
+  $("#counts").innerHTML=[["Campioni validi",report?.counts.samples??0],["Controlli QC",report?.counts.qc??0],["Anomalie da verificare",report?.counts.anomalies??0]].map(([label,n])=>'<div class="metric"><div><span>'+esc(label)+'</span><strong>'+n+'</strong></div></div>').join("");
+  $("#file-summary").textContent=state.files.length+" CSV locali · "+(report?.counts.raw??0)+" record nell'elaborazione";
+  $("#scope").innerHTML='<option value="all">Tutti i CSV</option>'+state.files.map(f=>'<option value="'+esc(f.fileKey)+'">'+esc(f.fileKey)+'</option>').join("");
+  $("#scope").value=state.scope;
+  const issues=report?.issues??[];
+  $("#issues").textContent=error?("Configurazione/analisi: "+error):issues.length?"Output finale bloccato: "+issues.map(i=>i.code==="DUPLICATE_SCOPE_UNCONFIRMED"?"duplicati tra file/giorni, regola da confermare":"tipo log non verificato").join("; "):"";
+  $("#issues").hidden=!error&&!issues.length;
+  $("#report-body").innerHTML=rows.map((r,i)=>{
+    const c=r.selected, notes=[...c.reasons,...c.flags].map(x=>reason[x]||x);
+    if(c.manualNtu)notes.push("NTU manuale");
+    if(state.edits.get(c.recordKey)?.id!==undefined)notes.push("ID modificato");
+    const options=r.candidates.map((x,j)=>'<option value="'+esc(x.recordKey)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc("M"+(j+1)+" · "+(x.resultText||"vuota")+" · "+x.source.fileKey+":"+x.source.line+(!x.valid?" · non valida":""))+'</option>').join("");
+    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'">'+options+'</select> ':"")+'<span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||c.source.fileKey+":"+c.source.line)+'</span></td></tr>';
+  }).join("");
+  $("#include-all").checked=valid.length>0&&valid.length===included.length;
+  $("#include-all").indeterminate=included.length>0&&included.length!==valid.length;
+  $("#include-all").disabled=!valid.length;
+  $("#included").textContent=included.length+" risultati inclusi";
+  const blocked=!report||issues.length>0||!included.length;
+  for(const id of ["copy-results","copy-table"])$("#"+id).disabled=blocked;
+  $("#print-report").disabled=blocked||!$("#report-operator").value.trim();
+  $("#raw-files").innerHTML=state.files.map((f,i)=>'<tr><td>'+esc(f.fileKey)+'</td><td>'+f.records.length+'</td><td><button class="btn quiet" data-raw="'+i+'">Apri grezzo</button></td></tr>').join("");
+  paintRange();
+}
+function resetEdits(){state.edits.clear();clearSelections();}
+async function loadFiles(fileList){
+  const token=++state.epoch;
+  state.importing=true;
+  const incoming=[];
+  try{
+    if(!fileList.length)return;
+    const names=new Set();
+    for(const f of fileList){
+      if(names.has(f.name))throw Error("Nomi file duplicati: "+f.name);
+      names.add(f.name);
+      if(f.size>8*1024*1024)throw Error("File oltre 8 MiB: "+f.name);
+      const text=new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer());
+      incoming.push(parseTl2310(text,f.name));
+    }
+    if(token!==state.epoch)return;
+    state.files=incoming;state.scope="all";resetEdits();$("#raw-preview").replaceChildren();message("Importazione riuscita. File originali non modificati.");
+    render();
+  }catch(e){if(token===state.epoch)message("Importazione rifiutata; dati precedenti conservati. "+e.message);}
+  finally{if(token===state.epoch)state.importing=false;}
+}
+$("#csv-input").addEventListener("change",e=>{const files=[...e.target.files];e.target.value="";void loadFiles(files);});
+$("#clear").addEventListener("click",()=>{state.epoch++;state.importing=false;state.files=[];state.scope="all";resetEdits();$("#raw-preview").replaceChildren();$("#print-area").replaceChildren();message("Dati locali rimossi dalla pagina.");render();});
+$("#scope").addEventListener("change",e=>{state.scope=e.target.value;clearSelections();render();});
+form.addEventListener("submit",e=>{e.preventDefault();clearSelections();render();});
+$("#report-order").addEventListener("change",()=>{state.range=null;render();});
+$("#report-operator").addEventListener("input",()=>{$("#print-report").disabled=!state.report||!!state.report.issues.length||!state.report.rows.some(r=>r.included)||!$("#report-operator").value.trim();});
+$("#test-settings").addEventListener("click",()=>{
+  for(const [k,v] of Object.entries({qc10:"QC_10",qc02:"QC_02",target:"10",q10min:"9",q10max:"11",q02min:"",q02max:"0.20",loq:"0.10",decimals:"2",high:"2"}))$("#"+k).value=v;
+  $("#loq-on").checked=true;$("#high-on").checked=true;clearSelections();message("Valori DIMOSTRATIVI applicati: non criteri di laboratorio approvati.");render();
+});
+$("#include-all").addEventListener("change",e=>{for(const r of state.report.rows.filter(r=>r.valid)){if(e.target.checked)state.excluded.delete(r.key);else state.excluded.add(r.key);}render();});
+$("#report-body").addEventListener("change",e=>{
+  const t=e.target,rows=state.report?.rows??[];
+  if(t.matches("[data-include]")){const r=rows[Number(t.dataset.include)];if(t.checked)state.excluded.delete(r.key);else state.excluded.add(r.key);render();}
+  if(t.matches("[data-pick]")){const r=rows[Number(t.dataset.pick)];state.choices[r.key]=t.value;state.range=null;render();}
+});
+$("#raw-files").addEventListener("click",e=>{
+  const b=e.target.closest("[data-raw]");if(!b)return;
+  const f=state.files[Number(b.dataset.raw)];
+  $("#raw-preview").innerHTML='<p class="small muted">'+esc(f.fileKey)+' · '+esc(f.metadata.model)+'</p><div class="table-wrap"><table><thead><tr>'+f.header.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+f.records.map(r=>'<tr>'+r.fields.map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+});
+function paintRange(){
+  document.querySelectorAll("[data-cell]").forEach(el=>{const [r,c]=el.dataset.cell.split(",").map(Number),x=state.range;el.classList.toggle("cell-selected",!!x&&r>=Math.min(x[0],x[2])&&r<=Math.max(x[0],x[2])&&c>=Math.min(x[1],x[3])&&c<=Math.max(x[1],x[3]));});
+}
+function rangeText(){
+  const x=state.range;if(!x||!state.report)return "";
+  const result=[];
+  for(let i=Math.min(x[0],x[2]);i<=Math.max(x[0],x[2]);i++){
+    const r=state.report.rows[i];if(!r)break;
+    result.push([r.id,r.display].slice(Math.min(x[1],x[3]),Math.max(x[1],x[3])+1).map(v=>{if(/[\t\r\n]/.test(v))throw Error("Cella con caratteri di controllo TSV");return v;}).join("\t"));
+  }return result.join("\r\n");
+}
+function selectColumn(c){const n=state.report?.rows.length??0;if(n){state.range=[0,c,n-1,c];paintRange();}}
+$("#report-grid").addEventListener("pointerdown",e=>{
+  if(e.target.closest("input,select,button"))return;const cell=e.target.closest("[data-cell]"),head=e.target.closest("[data-col]");
+  if(head){selectColumn(Number(head.dataset.col));return;}
+  if(!cell)return;const [r,c]=cell.dataset.cell.split(",").map(Number);
+  state.range=e.shiftKey&&state.range?[state.range[0],state.range[1],r,c]:[r,c,r,c];state.drag=true;paintRange();
+});
+$("#report-grid").addEventListener("pointerover",e=>{const cell=e.target.closest("[data-cell]");if(state.drag&&state.range&&cell){const [r,c]=cell.dataset.cell.split(",").map(Number);state.range=[state.range[0],state.range[1],r,c];paintRange();}});
+for(const event of ["pointerup","pointercancel"])document.addEventListener(event,()=>state.drag=false);
+$("#report-grid").addEventListener("keydown",e=>{const h=e.target.closest("[data-col]");if(h&&["Enter"," "].includes(e.key)){e.preventDefault();selectColumn(Number(h.dataset.col));}});
+$("#report-body").addEventListener("dblclick",e=>{
+  const cell=e.target.closest("[data-cell]");if(!cell||cell.querySelector("input"))return;
+  const [i,c]=cell.dataset.cell.split(",").map(Number),row=state.report.rows[i],selected=row.selected;
+  if(c===1&&(selected.reasons.includes("INVALID_UNIT")||selected.reasons.includes("HACH_ERROR"))){message("Unità/errore strumentale non correggibile come NTU.");return;}
+  const input=document.createElement("input");input.className="cell-editor";input.value=c===0?row.id:selected.resultText;input.setAttribute("aria-label",c===0?"Modifica ID":"Modifica valore");cell.replaceChildren(input);input.focus();input.select();
+  let cancelled=false;
+  input.addEventListener("keydown",ev=>{if(ev.key==="Escape"){cancelled=true;ev.stopPropagation();input.blur();}if(ev.key==="Enter"){ev.preventDefault();input.blur();}});
+  input.addEventListener("blur",()=>{if(!cancelled){
+    const ed={...(state.edits.get(selected.recordKey)||{recordKey:selected.recordKey})};
+    if(c===0){ed.id=input.value.trim();if(ed.id!==row.id){clearSelections();message("ID modificato: scelte/inclusioni azzerate, verificare i gruppi.");}}
+    else{ed.ntu=input.value.trim()||null;delete state.choices[row.key];}
+    state.edits.set(selected.recordKey,ed);
+  }state.range=null;render();},{once:true});
+});
+document.addEventListener("copy",e=>{
+  if(!state.range||document.activeElement?.matches("input,textarea,select"))return;
+  try{e.clipboardData.setData("text/plain",rangeText());e.preventDefault();message("Intervallo copiato.");}catch(err){e.preventDefault();message(err.message);}
+});
+async function copyText(value){
+  try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(value);else{const t=document.createElement("textarea");t.value=value;t.style.position="fixed";t.style.opacity="0";document.body.append(t);t.select();const ok=document.execCommand("copy");t.remove();if(!ok)throw Error("Clipboard non disponibile");}message("Copiato negli appunti.");}catch(e){message("Copia non disponibile: "+e.message);}
+}
+for(const mode of ["results","table"])$("#copy-"+mode).addEventListener("click",()=>{try{void copyText(copyIncluded(state.report,mode));}catch(e){message(e.message);}});
+function renderPrint(){
+  const rows=finalRows(state.report),operator=$("#report-operator").value.trim();
+  if(!operator)throw Error("Specificare operatore report");
+  const area=$("#print-area");
+  area.innerHTML='<article class="report-sheet"><h2>Report misurazioni — COLLAUDO</h2><p>Non valido come report operativo</p><div class="sheet-meta"><span><strong>Operatore:</strong> '+esc(operator)+'</span><span><strong>Strumento:</strong> Hach TL2310</span><span><strong>Parametro:</strong> Torbidità (NTU)</span></div><table><thead><tr><th>N.</th><th>ID campione</th><th class="align-right">Torbidità (NTU)</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(r.id)+'</td><td class="align-right">'+esc(r.ntu)+'</td></tr>').join("")+'</tbody></table><p>Campioni con risultato: '+rows.filter(r=>r.kind==="sample").length+'</p></article>';
+}
+$("#print-report").addEventListener("click",()=>{try{renderPrint();window.print();}catch(e){message(e.message);}});
+window.addEventListener("afterprint",()=>$("#print-area").replaceChildren());
+render();
