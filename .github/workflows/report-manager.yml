@@ -1,0 +1,18 @@
+name: Report Manager core
+on:
+  push:
+    branches: [feature/firmware-foundation]
+    paths: ['report-manager/**', '.github/workflows/report-manager.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --version
+      - run: node report-manager/tests/run.mjs

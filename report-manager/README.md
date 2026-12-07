@@ -1,0 +1,30 @@
+# Report Manager — isolated browser core
+
+Independent of the device, phase D preparatory work authorized 2026-12-07. Not a second firmware or PC application. No DOM/mockup changes, network calls, archive writes, production API, dependencies or actual laboratory CSVs in this directory.
+
+- `src/tl2310.mjs`: strict observed 34-field TL2310 Italian header, four metadata records, BOM/CRLF and quoted CSV support. Unknown headers/row widths fail explicitly; unknown log types remain visible separately and block final output pending semantics. Record keys identify file and 1-based data record index, physical source line also retained. File key must be unique within the import; not yet a production revision identifier.
+- `src/report.mjs`: pure grouping, exact decimal QC distance/ties and thresholds before rounding, LOQ, display, anomalies, stable ordering, explicit edits and candidate choices, inclusion, final row selection and button-copy text. Original fields never mutated. ID correction intents identify only Commento: and carry expected old value; not an archive API or physical write.
+- No defaults for metrological settings. Caller supplies explicit QC identifiers/target/min/max (QC02 min optional), decimals, order and enabled flags/thresholds. No units setting. Sample and QC IDs compared exactly after external whitespace trim; leading zeros preserved. File order lexical by unique file key (stable fallback), record order within file. These are isolated technical choices, not a finalized cross-day policy. Duplicate IDs across files or days (or unknown date in a duplicate group) produce an unresolved scope issue and block final output, even though provisional candidates can be inspected. Unknown log records also block final output. No automatic grouping of blank IDs.
+- Unit must be exactly NTU in the result column; Hach error and wrong/absent unit cannot be cleared by local ID/NTU edits. Missing/invalid numeric result can be corrected explicitly. Numeric parser accepts plain signed decimal text, up to 30 digits; no exponent, comma decimal or non-finite coercion. Exact base-10 arithmetic and half-away-from-zero rounding, 0–10 decimals (technical limits subject to lab confirmation). No negative-value metrological rejection rule assumed. Invalid timestamp retained as raw source with warning, not fabricated.
+- No operator inference: both original Hach fields exposed separately. Report operator UI and definitive cumulative schema pending clarification; finalRows is an intermediate dataset, not a complete monthly CSV. Manual NTU retains original source timestamp and a manual flag; no new measurement time invented.
+- Edits use recordKey; choices/exclusion keyed by current group key; stale references fail rather than silently selecting another row. UI must reconcile group selection after edits. No implicit result/ID fabrication. No physical persistence/recovery code.
+
+## Test
+
+```sh
+node report-manager/tests/run.mjs
+```
+
+Node 22 test runner needs no packages. The synthetic CSV generator in tests uses the observed schema and invented values/IDs, including a 31-record shape fixture. The original upload was inspected locally (no sensitive CSV committed). Tests executed in JavaScript isolate before commit; Node CI is a separate verification. The modules are native ESM for later browser integration; no frontend framework or package install.
+
+Example:
+```js
+import { parseTl2310 } from "./src/tl2310.mjs";
+import { buildReport, finalRows, copyIncluded } from "./src/report.mjs";
+const file = parseTl2310(csvText, "unique-source.csv");
+const report = buildReport([file], labSettings, { edits: [], choices: {}, excluded: [] });
+const rows = finalRows(report); // throws on unresolved import/scope issues
+const tsv = copyIncluded(report, "table");
+```
+
+Remaining: confirm operator measure mapping, actual QC/LOQ/decimal settings and duplicate scope, unobserved log/error variants, finalized payload/revision and cumulative schema. Connect approved UI only after appropriate tests/gates; no production C1–D or hardware claims. See SPEC 02 v0.3 and handoff.
