@@ -56,6 +56,17 @@ const test=async function(csv){
     assert(document.querySelectorAll(".print-page").length===1,"30 rows with logo on one page");
     $("#close-print").click();
   }
+  // Switch layout with the same logo, then load a square image using the original side position.
+  $("#print-logo-layout").value="side";renderPrint();
+  let sideLogo=$(".print-logo");let lr=sideLogo.getBoundingClientRect(),tr=sideLogo.nextElementSibling.getBoundingClientRect();
+  assert(sideLogo.parentElement.classList.contains("logo-side")&&Math.abs(lr.width-14*96/25.4)<1&&Math.abs(lr.height-14*96/25.4)<1,"side layout box");
+  assert(tr.left>=lr.right+2*96/25.4-1,"side logo left of text");
+  assert(document.querySelectorAll(".print-page").length===1,"30 rows side logo one page");$("#close-print").click();
+  canvas.width=80;canvas.height=80;ctx.fillStyle="#2165a4";ctx.fillRect(0,0,80,80);
+  const square=await new Promise(ok=>canvas.toBlob(ok,"image/png"));await uploadLogo(new File([square],"square.png",{type:"image/png"}));
+  renderPrint();sideLogo=$(".print-logo");await sideLogo.decode();
+  assert(sideLogo.naturalWidth===80&&sideLogo.naturalHeight===80&&sideLogo.parentElement.classList.contains("logo-side"),"square logo in original position");$("#close-print").click();
+  $("#print-logo-layout").value="above";renderPrint();assert(!$(".print-lab").classList.contains("logo-side"),"layout can be switched without reupload");$("#close-print").click();
   const lastLogo=printLogo;
   await uploadLogo(new File(["invalid"],"bad.png",{type:"image/png"}));
   assert(printLogo===lastLogo,"corrupt image rejected");
