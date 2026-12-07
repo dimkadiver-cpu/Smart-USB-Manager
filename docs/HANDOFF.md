@@ -91,3 +91,5 @@ Rifinitura finale stampa richiesta 07/12: riepilogo a 5 mm dalla tabella, firma 
 CI finale footer V5: [run 47857056207](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47857056207), commit e31bcc7a2f25a4d3d892db15f6ad36d923eb8a24; core 24/24, Chromium e PDF 30/75 righe PASS, posizione numero pagina verificata su ogni foglio. Stampa fisica da verificare. Nessuna integrazione hardware.
 
 V6: distanza firma dal riepilogo 10 mm (prima 5), logo PNG/JPEG/WebP fino a 1 MB, validazione immagini e rimozione; test browser di caricamento effettivo e PDF con logo su ogni pagina. Esito CI da verificare. Nessuna modifica firmware o motore analitico.
+
+V7: logo orizzontale sopra laboratorio/sede, fascia dedicata 12 mm alta, larghezza blocco sinistro, proporzioni preservate. PDF utente mostra logo 165×35 (non committato). Nessun cambiamento alla firma o tabella; test precedenti V6 falliti al cleanup directory Chrome, introdotto retry. Esito CI V7 da verificare.

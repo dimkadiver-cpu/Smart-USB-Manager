@@ -34,8 +34,8 @@ const test=async function(csv){
   state.files=[many(30)];state.scope="all";resetEdits();render();
   $("#print-company").value="LAB TEST";$("#print-site").value="SEDE TEST";$("#print-asset").value="CESPITE TEST";$("#print-date").value="2026-12-07";
   // Exercise the real file input with valid and invalid images, not just a data URL assignment.
-  const canvas=document.createElement("canvas");canvas.width=80;canvas.height=40;
-  const ctx=canvas.getContext("2d");ctx.fillStyle="#2165a4";ctx.fillRect(0,0,80,40);ctx.fillStyle="#fff";ctx.fillRect(10,10,20,20);
+  const canvas=document.createElement("canvas");canvas.width=165;canvas.height=35;
+  const ctx=canvas.getContext("2d");ctx.fillStyle="#2165a4";ctx.fillRect(0,0,165,35);ctx.fillStyle="#fff";ctx.fillRect(10,10,20,20);
   async function uploadLogo(file){
     const dt=new DataTransfer();dt.items.add(file);$("#print-logo").files=dt.files;
     $("#print-logo").dispatchEvent(new Event("change",{bubbles:true}));
@@ -48,7 +48,12 @@ const test=async function(csv){
     await uploadLogo(new File([blob],"test."+ext,{type}));
     assert(printLogo.startsWith("data:"+type+";base64,")&&$("#print-logo-status").textContent==="Logo caricato","upload "+type);
     renderPrint();const logo=$(".print-logo");await logo.decode();
-    assert(logo.naturalWidth===80&&logo.naturalHeight===40&&getComputedStyle(logo).objectFit==="contain","visible undistorted "+type);
+    assert(logo.naturalWidth===165&&logo.naturalHeight===35&&getComputedStyle(logo).objectFit==="contain","visible undistorted "+type);
+    const logoRect=logo.getBoundingClientRect(),labRect=logo.parentElement.getBoundingClientRect(),textRect=logo.nextElementSibling.getBoundingClientRect();
+    assert(logoRect.width>=45*96/25.4&&logoRect.width<=labRect.width+1,"wide logo uses dedicated width");
+    assert(textRect.top>=logoRect.bottom+1.5*96/25.4-1,"logo above laboratory/site");
+    assert(getComputedStyle(logo).objectFit==="contain"&&getComputedStyle(logo).objectPosition==="0% 50%","aspect ratio preserved by containment");
+    assert(document.querySelectorAll(".print-page").length===1,"30 rows with logo on one page");
     $("#close-print").click();
   }
   const lastLogo=printLogo;
@@ -109,4 +114,4 @@ try{
   if(chrome.exitCode===null&&chrome.signalCode===null)await new Promise(ok=>{chrome.once("exit",ok);setTimeout(ok,2000).unref();});
 }
 console.log("PASS Chromium: import, rendered rows, QC, LOQ, duplicate selection, exclusion, range, edit, print content, PNG/JPEG/WebP upload and rejection, raw, invalid import, scope block, clear");
-}finally{rmSync(dir,{recursive:true,force:true});}
+}finally{rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200});}

@@ -11,7 +11,7 @@ try{
  for(const n of [30,75]){
   const rows=Array.from({length:n},(_,i)=>{const r=Array(34).fill("");Object.assign(r,{0:"2026/01/01 08:00:00",1:"Reading Log",2:"0.25",3:"NTU",22:"SYN"+String(i+1).padStart(4,"0")});return r;});
   const csv=[["TL2310"],["Numero di serie","SYNTHETIC"],["Location:","TEST"],["Versione strumento:","TEST"],HEADER,...rows].map(r=>r.join(",")).join("\r\n")+"\r\n";
-  const script='\n$("#test-settings").click();await loadFiles([new File(['+JSON.stringify(csv)+'],"print.csv")]);$("#report-operator").value="OPERATORE TEST";$("#print-company").value="LAB TEST";$("#print-site").value="SEDE TEST";$("#print-asset").value="ASSET TEST";$("#print-date").value="2026-12-07";const logoCanvas=document.createElement("canvas");logoCanvas.width=80;logoCanvas.height=40;const logoCtx=logoCanvas.getContext("2d");logoCtx.fillStyle="#2165a4";logoCtx.fillRect(0,0,80,40);logoCtx.fillStyle="white";logoCtx.fillRect(10,10,20,20);printLogo=logoCanvas.toDataURL("image/png");renderPrint();await $(".print-logo").decode();\n';
+  const script='\n$("#test-settings").click();await loadFiles([new File(['+JSON.stringify(csv)+'],"print.csv")]);$("#report-operator").value="OPERATORE TEST";$("#print-company").value="LAB TEST";$("#print-site").value="SEDE TEST";$("#print-asset").value="ASSET TEST";$("#print-date").value="2026-12-07";const logoCanvas=document.createElement("canvas");logoCanvas.width=165;logoCanvas.height=35;const logoCtx=logoCanvas.getContext("2d");logoCtx.fillStyle="#2165a4";logoCtx.fillRect(0,0,165,35);logoCtx.fillStyle="white";logoCtx.fillRect(10,10,20,20);printLogo=logoCanvas.toDataURL("image/png");renderPrint();await $(".print-logo").decode();\n';
   const page=join(dir,n+".html"),pdf=join(dir,n+".pdf");
   writeFileSync(page,base.replace("</script>",()=>script+"</script>"));
   run(process.env.BROWSER||"google-chrome",["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--virtual-time-budget=10000","--no-pdf-header-footer","--print-to-pdf="+pdf,"file://"+page]);
@@ -28,7 +28,7 @@ try{
   const nums=[...bbox.matchAll(/<word xMin="[\d.]+" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">Pagina<\/word>/g)];
   if(nums.length!==count||nums.some(m=>Number(m[2])<280*72/25.4||Number(m[2])>288*72/25.4))throw Error("Page number not at bottom: "+JSON.stringify(nums.map(m=>m[2])));
   const images=run("pdfimages",["-list",pdf]);
-  const imagePages=new Set(images.split("\n").map(line=>line.match(/^\s*(\d+)\s+\d+\s+image\s+80\s+40\s+/)).filter(Boolean).map(m=>Number(m[1])));
+  const imagePages=new Set(images.split("\n").map(line=>line.match(/^\s*(\d+)\s+\d+\s+image\s+165\s+35\s+/)).filter(Boolean).map(m=>Number(m[1])));
   if(imagePages.size!==count||Array.from({length:count},(_,i)=>i+1).some(p=>!imagePages.has(p)))throw Error("Logo missing from printed page: "+images);
   console.log("PASS logo embedded on "+count+" pages");
   console.log("PASS footer position on "+count+" pages");
