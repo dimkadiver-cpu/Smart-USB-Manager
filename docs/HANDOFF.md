@@ -95,3 +95,5 @@ V6: distanza firma dal riepilogo 10 mm (prima 5), logo PNG/JPEG/WebP fino a 1 MB
 V7: logo orizzontale sopra laboratorio/sede, fascia dedicata 12 mm alta, larghezza blocco sinistro, proporzioni preservate. PDF utente mostra logo 165×35 (non committato). Nessun cambiamento alla firma o tabella; test precedenti V6 falliti al cleanup directory Chrome, introdotto retry. Esito CI V7 da verificare.
 
 V8: su richiesta utente, posizione logo selezionabile sopra laboratorio/sede oppure a fianco (originale quadrato). Impostazione temporanea nel collaudo e da rendere persistente nel pannello admin di produzione. Test browser/PDF per entrambe le disposizioni. Firma, tabella e firmware invariati.
+
+V8 CI [47860133146](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47860133146), sorgente 8b09928cd509913184f630f0630369358a8871f6: 24/24 core, Chromium upload PNG/JPEG/WebP e cambio disposizione, PDF A4 con entrambe le posizioni su 30 e 75 risultati: PASS. Verifiche fisiche e configurazione persistente sul dispositivo restano aperte.
