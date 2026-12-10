@@ -1,6 +1,6 @@
 # Handoff — Smart USB Manager
 
-Aggiornato 2026-12-10/11 — firmware esteso compilato e avviato fisicamente, retroilluminazione corretta, LCD stabile, LED rosso con SD assente e API HTTP raggiungibile. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Nessun rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5, piano v1.6 e mockup approvato restano baseline.
+Aggiornato 2026-12-10/11 — firmware esteso compilato e avviato fisicamente, retroilluminazione corretta, LCD stabile, LED rosso con SD assente e API HTTP raggiungibile. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Nessun rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5, piano v1.7 e mockup approvato restano baseline.
 
 ## Ripartenza immediata — collaudo concentrato 11/12/2026
 
@@ -17,6 +17,14 @@ Aggiornato 2026-12-10/11 — firmware esteso compilato e avviato fisicamente, re
 
 Restano aperti: scrittura/persistenza FAT32, ownership USB/firmware effettiva, Hach, UI report end-to-end, NVS su hardware, archiviazione test, STA/SMB reali autorizzati, recupero da interruzione e carico prolungato. Funzioni produttive (sicurezza credenziali, chiusura reale, backup mensile automatico e cleanup) non completate. Non ridisegnare mockup/stampa V8, non ripartire dallo sviluppo fase A, nessun merge main.
 
+
+## Decisione OTA — prossimo incremento dopo il primo collaudo TL2310 (11/12/2026)
+
+Approvato dall'utente: aggiungere aggiornamento manuale firmware OTA via browser dal PC del laboratorio raggiunto in remoto, senza riportare ogni volta il T-Dongle-S3 a casa. **Non implementare né flashare OTA prima del primo collaudo TL2310 con il candidato attuale.** Dopo raccolta evidenze e correzioni del primo test, avviare C5 prima del collaudo completo (gate 5): [piano v1.7, incremento OTA](plans/2026-12-02-smart-usb-manager-implementation.md#incremento-ota--decisione-approvata-da-avviare-dopo-il-primo-collaudo-tl2310).
+
+Configurazione attuale single_app_large, flash 16 MiB: migrazione USB iniziale necessaria. Proposta due slot da 3 MiB, otadata, conservazione NVS e microSD, caricamento BIN manuale e rollback nativo; verificare layout e procedura di migrazione, definire contratto/SPEC prima di scrivere codice. Sicurezza admin, autenticità immagine, trasporto protetto, manutenzione esclusiva senza attività USB/SD/SMB, prova di rilascio host prima del riavvio. Nessun auto-update GitHub, cloud o esposizione Internet. Per accesso remoto affidabile serve LAN autorizzata e STA persistente/protetta (oggi configurazione test in RAM), oppure recupero locale; non supporre che l'AP isolato sia raggiungibile dal PC remoto senza interrompere la connessione. Prove aggiornamento/rollback e conservazione dati prima di adottare OTA nelle iterazioni successive.
+
+OTA **NON IMPLEMENTATO / NON COLLAUDATO**. Questo aggiornamento riguarda solo documentazione. Nessun nuovo gate PASS, nessun cambio al firmware installato o merge main.
 
 ## Candidato esteso per il collaudo concentrato — 2026-12-10 (storico, superato dagli esiti sopra)
 
@@ -74,7 +82,7 @@ Prossima prova: microSD FAT32 dedicata, verifica PC scrittura/append/hash/espuls
 ## Documenti autorevoli
 
 - [SPEC 01 v1.7 — Smart USB Manager](specs/01-smart-usb-manager.md)
-- [Piano v1.5](plans/2026-12-02-smart-usb-manager-implementation.md)
+- [Piano v1.7](plans/2026-12-02-smart-usb-manager-implementation.md)
 - [Mockup HTML aggiornato](mockups/smart-usb-manager.html), stile approvato conservato: riferimento grafico, non simulazione da usare come logica di produzione.
 - [SPEC 02 v0.5 — Report Manager](specs/02-report-manager.md): formato osservato su CSV reale, ID da Commento:, NTU fissa, casi non osservati e contratto da chiudere.
 - [Report conclusivo fase A](phase-a-pre-hardware.md): build, test, versioni, limiti, hash e prove CI.
@@ -120,7 +128,7 @@ Stack candidato ESP-IDF/C++, TinyUSB/esp_tinyusb, microSD FAT32, NVS, HTTP/HTTPS
 
 **Baseline storica di ripartenza del 07/12, superata per le attività indipendenti dalla revisione 10/12 in testa al documento.** Non ricominciare la fase A o il core browser V9, non ridisegnare il mockup e non attivare C1–D produttivi prima dei relativi gate. Non effettuare merge su main senza autorizzazione esplicita. In assenza di merge, continuare sul branch esistente; dopo merge autorizzato, usare un branch hardware dedicato da main aggiornato.
 
-1. Leggere integralmente questo handoff, entrambe le SPEC, piano v1.5, report fase A, README firmware e hardware/gates.md. Verificare HEAD di `feature/firmware-foundation`, main, eventuali commit successivi e CI; seguire la scelta branch indicata sopra. Su PC con accesso al repository: checkout del branch; se il clone esiste già, aggiornare solo con fast-forward. Non resettare il lavoro dell'utente.
+1. Leggere integralmente questo handoff, entrambe le SPEC, piano v1.7, report fase A, README firmware e hardware/gates.md. Verificare HEAD di `feature/firmware-foundation`, main, eventuali commit successivi e CI; seguire la scelta branch indicata sopra. Su PC con accesso al repository: checkout del branch; se il clone esiste già, aggiornare solo con fast-forward. Non resettare il lavoro dell'utente.
 2. **Primo passo concreto:** identificare modello standard, revisione PCB e microSD di test FAT32; verificare pinout/flash/PSRAM, materiale per diagnostica UART 3,3 V (non obbligatorio per ogni prova), ambiente Windows/ESP-IDF e disponibilità del PC. Chiedere solo le informazioni fisiche mancanti (ad es. foto revisione o COM rilevata), non decisioni già consolidate. Non iniziare dal torbidimetro né usare dati reali.
 3. Gate 1, prima parte PC: controllare eventuale firmware/dati originali prima del flash, autorizzazione per sovrascrittura, entrare in BOOT, identificare COM, verificare hash e configurazione del BIN o ricompilare localmente con lock invariato. Usare procedura ufficiale/README. Mai erase-flash come default, mai formattazione automatica; usare microSD sacrificabile. Verificare boot, recupero, enumerazione USB, SD e diagnostica; registrare eventuali errori prima di modificare codice.
 4. Gate 2, parte PC: file sintetico `logger/POC.CSV` e sentinella `Backup/sentinel.csv`; hash, scrittura/append, espulsione sicura Windows, riconnessione e integrità. Per test HTTP/handoff preparare una build locale con `CONFIG_SMART_USB_POC_HANDOFF=y` e password AP temporanea 8–63 caratteri tramite menuconfig (non committare password, sdkconfig o BIN personalizzato).

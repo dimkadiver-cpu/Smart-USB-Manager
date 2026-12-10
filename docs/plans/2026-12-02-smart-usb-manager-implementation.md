@@ -1,11 +1,11 @@
 # Piano di implementazione — Smart USB Manager
 
-- Data aggiornamento: 2026-12-10
-- Versione: 1.6-plan
+- Data aggiornamento: 2026-12-11
+- Versione: 1.7-plan
 - Baseline documentale precedente: 573c8265f05ee291cab0d650832d92faaec93cb3
 - Requisiti: [SPEC 01 v1.7](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.5](../specs/02-report-manager.md)
 - [Handoff](../HANDOFF.md) · [Mockup interattivo aggiornato](../mockups/smart-usb-manager.html)
-- Stato aggiornato 2026-12-05: fase A software completata sul branch `feature/firmware-foundation` (CI finale PASS); gate fisici NON ESEGUITI, C1–D produttivi non avviati. [Report fase A](../phase-a-pre-hardware.md) · [Gate hardware](../../hardware/gates.md). Main invariato. Aggiornamento di avanzamento, senza modifica di requisiti o versione del piano.
+- Stato aggiornato 2026-12-11: fase A software completata; candidato esteso avviato fisicamente e CI 48665843266 PASS. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. C1–D sperimentali anticipati, non produttivi. [Report fase A](../phase-a-pre-hardware.md) · [Gate hardware](../../hardware/gates.md) · [Handoff corrente](../HANDOFF.md). Main invariato.
 
 ## Revisione sequenza autorizzata — 2026-12-10
 
@@ -31,6 +31,22 @@ Priorità del prossimo giorno di laboratorio (11/12): usare PoC già funzionante
 - Gate 1 PARTIAL; gate 2 PARTIAL (enumerazione/lettura PC exFAT); gate 3 PARTIAL limitatamente al prerequisito Wi-Fi/HTTP, handoff non eseguito; gate 4 BLOCKED, gate 5 NOT-RUN. Nessun gate fisico complessivo PASS. Mancano FAT32 sacrificabile, verifica recupero/risorse sotto carico, persistenza, Hach e rilascio host, SMB.
 
 Prossima prova: microSD FAT32 dedicata, verifica PC scrittura/append/hash/espulsione/riconnessione, poi handoff PC controllato e ritorno. Solo dopo prerequisiti pertinenti, prova TL2310 in acquisizione con misure non produttive e confronto indipendente; nessun handoff Hach senza evidenza di flush/rilascio. Non usare dati insostituibili.
+
+## Incremento OTA — decisione approvata, da avviare dopo il primo collaudo TL2310
+
+Obiettivo: aggiornare il firmware compilato sul PC di casa caricando il solo BIN applicativo dal browser del PC del laboratorio, raggiunto tramite accesso remoto già autorizzato dall'operatore. Nessun servizio cloud, agente PC aggiuntivo, auto-update GitHub o pubblicazione Internet del dongle.
+
+**Ordine vincolante:** (1) primo collaudo con il candidato attualmente installato, microSD sacrificabile e prerequisiti PC, poi acquisizione TL2310 non produttiva; consultazione Hach solo con rilascio/flush dimostrato; (2) raccolta evidenze e correzioni emerse; (3) definire e revisionare il contratto OTA, aggiornare SPEC 01 per le nuove funzioni, quindi implementare OTA; (4) flash USB di migrazione con nuovo bootloader/tabella partizioni, preservando la configurazione; (5) collaudare OTA su dispositivo non produttivo; (6) usare OTA per successive iterazioni da remoto. Non attendere la conclusione di tutti i gate per sviluppare OTA, ma non anticiparlo al primo collaudo. Non cambiare il firmware attuale per questa attività documentale.
+
+### C5 — Manutenzione firmware OTA (prima del gate 5)
+
+- [ ] Verificare layout effettivo installato: oggi single_app_large, flash 16 MiB. Progetto proposto: due slot ota_0/ota_1 da 3 MiB ciascuno, otadata e NVS preservata, allineamenti e capienza verificati; nessuna partizione aggiuntiva senza esigenza. Migrazione iniziale USB esplicita, backup configurazione e verifica offset NVS prima del flash, procedura di recupero via BOOT/COM; niente erase-flash predefinito o modifica eFuse senza autorizzazione. Gli aggiornamenti applicativi ordinari non devono riscrivere bootloader o tabella partizioni.
+- [ ] Aggiungere sezione Firmware al pannello admin esistente, con versione, commit sorgente, slot attivo, stato verifica/rollback, selezione BIN, avanzamento/esito reale e conferma riavvio. Non ridisegnare mockup/stampa. Usare API OTA native ESP-IDF e scrittura streaming nello slot inattivo, non microSD né buffering dell'intera immagine in RAM.
+- [ ] Contratto sicurezza: accesso admin autenticato, trasporto protetto sulla rete autorizzata e protezione CSRF/origin. Verificare dimensione, formato, target, identità progetto, compatibilità layout/configurazione, integrità e autenticità crittografica (firma e chiave di verifica affidabile, non solo hash fornito dal client). Definire gestione chiavi/versioni e recupero prima di esporre OTA sulla LAN; nessun segreto in Git. Niente aggiornamento automatico da Internet.
+- [ ] Manutenzione esclusiva con coordinatore: rifiutare aggiornamento se USB_HOST, scritture, download, archiviazione, backup o lavoro persistente incompleto. Ottenere rilascio host dimostrato, bloccare nuove operazioni, flush/unmount sicuri prima di riavviare; non forzare detach Hach. Se non è possibile verificare lo stato sicuro, aggiornamento bloccato. Non promettere manutenzione remota senza questo prerequisito.
+- [ ] Attivare rollback nativo ESP-IDF. Validare il nuovo avvio con controlli deterministici di configurazione, risorse, servizi e accessibilità di manutenzione prima di marcare l'app valida; SD assente e servizi esterni offline non devono causare rollback ingiustificato. Testare perdita rete/alimentazione, upload interrotto, BIN errato/non firmato, avvio guasto, mancata conferma, ripristino versione precedente, NVS e SD intatte. Evitare migrazioni NVS incompatibili con rollback; non modificare dati produttivi durante validazione.
+- [ ] Verificare raggiungibilità dal PC remoto via STA sulla rete di test autorizzata e riconnessione dopo riavvio. Attuale provisioning STA/SMB di prova solo RAM: serve configurazione STA persistente e protetta, o procedura locale di recupero documentata; non collegare il PC remoto a un AP isolato se ciò interrompe l'accesso remoto. Testare credenziali, indirizzo/hostname, recupero AP e alimentazione durante OTA. Nessuna esposizione WAN o credenziale aziendale prima di autorizzazione IT e sicurezza.
+- [ ] Evidenze: build CI combinata, dimensioni slot, hash e commit di entrambi i BIN, esiti A→B→A e rollback guasto, continuità config e dati sintetici, misure heap/stack, rifiuto OTA in acquisizione/backup, recupero via USB. Solo dopo PASS consentire iterazioni remote su configurazione di collaudo. Gate 1–5 e approvazione operativa restano invariati; OTA non sostituisce le prove Hach.
 
 ## 1. Strategia
 
@@ -138,6 +154,8 @@ Aggiornamento requisiti 2026-12-07: schema base Hach osservato nella SPEC 02 v0.
 - [ ] Integrare comando unico di chiusura con payload finale e correzioni ID, convalida revisione, esito persistito. Test ID persistito solo nel campo corretto, NTU manuale solo nell'elaborato, record esclusi conservati, rifiuto sorgenti obsolete, reset durante correzione. Test che selezionare pochi risultati non escluda originali; più file, più operatori, zero selezioni esplicite, doppio clic e retry.
 
 ## 5. Gate 5 — Integrazione e collaudo finale
+
+- [ ] Completare il collaudo C5 OTA prima del rilascio: manutenzione sicura, aggiornamento autenticato, riavvio/rollback, conservazione NVS e SD, raggiungibilità e recupero fisico. Nessun cambio dei criteri Hach.
 
 - [ ] Stesso firmware con MSC, Wi-Fi/HTTP, display, sicurezza, archiviazione e SMB; proprietà SD esclusiva. Ripetere 20 cicli proposti e prova prolungata (almeno 4 ore proposte, da adattare al lavoro effettivo).
 - [ ] Risorse: heap interno libero/minimo/blocco maggiore, DMA, stack high-water mark, flash, tempi e throughput. Misurare acquisizione, consultazione, copia, backup, ritorno, riconnessione e HTTPS; fissare margini e timeout dai dati, non dalla SRAM nominale. Buffer iniziale 4 KiB, polling 2 s e budget backup 60 s soltanto candidati sperimentali, da validare. Nessuna attesa indefinita o allocazione fallita.
