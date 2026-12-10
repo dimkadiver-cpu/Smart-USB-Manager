@@ -17,6 +17,21 @@ static bool safe_share(const char *s){
     for(size_t i=0;i<n;++i){char c=s[i];if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'))return false;}
     return true;
 }
+struct Credentials{
+    char server[16],share[65],user[65],password[128],domain[65];
+};
+// Initial values from local test build only, otherwise set via direct AP.
+static Credentials credentials{};
+static bool credentials_initialized=false;
+static void init_credentials(){
+    if(credentials_initialized)return;
+    snprintf(credentials.server,sizeof(credentials.server),"%s",CONFIG_SMART_USB_POC_SMB_SERVER);
+    snprintf(credentials.share,sizeof(credentials.share),"%s",CONFIG_SMART_USB_POC_SMB_SHARE);
+    snprintf(credentials.user,sizeof(credentials.user),"%s",CONFIG_SMART_USB_POC_SMB_USER);
+    snprintf(credentials.password,sizeof(credentials.password),"%s",CONFIG_SMART_USB_POC_SMB_PASSWORD);
+    snprintf(credentials.domain,sizeof(credentials.domain),"%s",CONFIG_SMART_USB_POC_SMB_DOMAIN);
+    credentials_initialized=true;
+}
 struct Connection{
     smb2_context *ctx=smb2_init_context();
     bool connected=false;
@@ -98,9 +113,10 @@ static const char *run(const string &month){
     using namespace smartusb::archive_test;
     if(!valid_month(month))return "INVALID_MONTH";
     string marker;if(!small("/sd/FieldTest/ENABLE-TEST.txt",marker,64)||marker!="SMARTUSB-FIELD-TEST\n")return "TEST_MARKER_REQUIRED";
-    if(!ipv4(CONFIG_SMART_USB_POC_SMB_SERVER)||!safe_share(CONFIG_SMART_USB_POC_SMB_SHARE)||!strlen(CONFIG_SMART_USB_POC_SMB_USER))return "TEST_SHARE_NOT_CONFIGURED";
+    init_credentials();
+    if(!ipv4(credentials.server)||!safe_share(credentials.share)||!strlen(credentials.user))return "TEST_SHARE_NOT_CONFIGURED";
     esp_netif_ip_info_t info{};
-    if(!field_sta||esp_netif_get_ip_info(field_sta,&info)!=ESP_OK||!info.ip.addr)return "STA_NOT_CONNECTED";
+    if(!field_sta_connected()||esp_netif_get_ip_info(field_sta,&info)!=ESP_OK||!info.ip.addr)return "STA_NOT_CONNECTED";
     const string year=month.substr(0,4),mon=month.substr(5);
     const string local="/sd/FieldTest/Backup/"+year+"/"+mon,remote="SmartUSB-FieldTest/"+year+"/"+mon;
     std::vector<string> originals;
@@ -111,9 +127,9 @@ static const char *run(const string &month){
     smb2_set_version(conn.ctx,SMB2_VERSION_ANY3);
     smb2_set_sign(conn.ctx,1);
     smb2_set_seal(conn.ctx,1);
-    smb2_set_password(conn.ctx,CONFIG_SMART_USB_POC_SMB_PASSWORD);
-    if(strlen(CONFIG_SMART_USB_POC_SMB_DOMAIN))smb2_set_domain(conn.ctx,CONFIG_SMART_USB_POC_SMB_DOMAIN);
-    if(smb2_connect_share(conn.ctx,CONFIG_SMART_USB_POC_SMB_SERVER,CONFIG_SMART_USB_POC_SMB_SHARE,CONFIG_SMART_USB_POC_SMB_USER)!=0)return "CONNECT_ERROR";
+    smb2_set_password(conn.ctx,credentials.password);
+    if(strlen(credentials.domain))smb2_set_domain(conn.ctx,credentials.domain);
+    if(smb2_connect_share(conn.ctx,credentials.server,credentials.share,credentials.user)!=0)return "CONNECT_ERROR";
     conn.connected=true;
     if(!dir(conn.ctx,"SmartUSB-FieldTest")||!dir(conn.ctx,"SmartUSB-FieldTest/"+year)||!dir(conn.ctx,remote)||!dir(conn.ctx,remote+"/Originali"))return "REMOTE_DIRECTORY_ERROR";
     for(const auto &name:originals)if(!publish(conn.ctx,local+"/Originali/"+name,remote+"/Originali/"+name,deadline))return "COPY_OR_CONFLICT";
@@ -126,12 +142,32 @@ static esp_err_t field_smb_test_handler(httpd_req_t *req){
 #ifndef SMARTUSB_SMB_TEST
     return reply(req,"403 Forbidden","SMB test not linked in this build");
 #else
-    if(req->content_len||!field_request(req)||!header_is(req,"X-Field-Write","smb-test")||!field_revision_matches(req))return reply(req,"409 Conflict","Explicit test confirmation and current revision required");
+    if(req->content_len||!field_request(req)||!field_admin(req)||!header_is(req,"X-Field-Write","smb-test")||!field_revision_matches(req))return reply(req,"409 Conflict","Explicit test confirmation and current revision required");
     char query[32]{};
     if(httpd_req_get_url_query_str(req,query,sizeof(query))!=ESP_OK||strncmp(query,"month=",6)!=0)return reply(req,"400 Bad Request","Month required");
     if(!ownership.begin_io())return reply(req,"409 Conflict","FAT unavailable");
     const char *result=field_smb::run(query+6);
     ownership.end_io();
     return reply(req,!strcmp(result,"VERIFIED_TEST_COPY")?"200 OK":"409 Conflict",result);
+#endif
+}
+
+static esp_err_t field_smb_config_handler(httpd_req_t *req){
+#ifndef SMARTUSB_SMB_TEST
+    return reply(req,"403 Forbidden","SMB test not linked in this build");
+#else
+    if(!field_request(req)||!field_admin(req))return reply(req,"403 Forbidden","Test administration requires direct AP and its password");
+    if(ownership.busy())return reply(req,"409 Conflict","Storage operation active");
+    cJSON *root=field_read_json(req,1536);
+    field_smb::Credentials next{};
+    bool good=cJSON_IsObject(root)&&cJSON_GetArraySize(root)==5&&
+      field_str(root,"server",15,next.server,1)&&field_smb::ipv4(next.server)&&
+      field_str(root,"share",64,next.share,1)&&field_smb::safe_share(next.share)&&
+      field_str(root,"user",64,next.user,1)&&field_str(root,"password",127,next.password)&&
+      field_str(root,"domain",64,next.domain);
+    if(root)cJSON_Delete(root);
+    if(!good){memset(&next,0,sizeof(next));return reply(req,"400 Bad Request","Invalid test share credentials");}
+    field_smb::credentials=next;field_smb::credentials_initialized=true;memset(&next,0,sizeof(next));
+    return reply(req,"200 OK","Test share configured in RAM only; no connection or write yet");
 #endif
 }

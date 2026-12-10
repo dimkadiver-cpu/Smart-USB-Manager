@@ -15,6 +15,25 @@ document.querySelector(".nav-caption").textContent="Impostazioni report · bozza
 document.querySelector(".lab-notice strong").textContent="Collaudo — lettura SD protetta e file di prova locali";
 document.querySelector(".lab-notice p").textContent="I CSV del dongle sono accessibili solo in consultazione PoC da PC. Modifiche, stampa e cumulativo rimangono nel browser; nessuna archiviazione sul dispositivo.";
 const fieldMsg=t=>$("#field-message").textContent=t;
+function testAdminHeaders(){
+  const password=$("#field-admin-key").value;
+  if(password.length<8||password.length>63)throw Error("Inserire la password AP di prova nel pannello Impostazioni rete");
+  return {"X-Test-Admin":password};
+}
+const networkPanel=document.createElement("details");networkPanel.className="card lab-config";
+networkPanel.innerHTML='<summary><strong>Impostazioni rete e amministrazione — test</strong></summary><div style="padding:14px;display:grid;gap:12px"><p class="small muted">Collegarsi direttamente a SmartUSB-PoC. Solo rete di prova autorizzata, non credenziali aziendali. Password non salvate su flash; occorre riconfigurare dopo riavvio.</p><label>Password amministrazione test (password AP) <input id="field-admin-key" type="password" autocomplete="off"></label><form id="field-network-form"><div class="lab-fields"><label>SSID di prova<input id="field-network-ssid" maxlength="32" required></label><label>Password Wi-Fi<input id="field-network-pass" type="password" autocomplete="off" minlength="8" maxlength="63" required></label><label>Hostname DHCP<input id="field-network-host" value="smartusb-poc" maxlength="31" required></label></div><button class="btn primary" type="submit">Connetti rete di prova</button></form><form id="field-smb-form"><div class="lab-fields"><label>IPv4 server<input id="field-smb-server" maxlength="15" required></label><label>Share dedicata<input id="field-smb-share" maxlength="64" required></label><label>Utente test<input id="field-smb-user" maxlength="64" required></label><label>Password SMB<input id="field-smb-pass" type="password" autocomplete="off" maxlength="127"></label><label>Dominio (opz.)<input id="field-smb-domain" maxlength="64"></label></div><button class="btn secondary" type="submit">Configura share in RAM</button></form><p id="field-setup-msg" class="small muted" role="status"></p></div>';
+fieldPanel.after(networkPanel);
+async function testSetup(path,body,clear){
+  const msg=$("#field-setup-msg");
+  try{
+    if(!confirm("Confermi che si tratta soltanto di credenziali e rete di prova autorizzate?"))return;
+    const r=await fetch(path,{method:"POST",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"Content-Type":"application/json"},body:JSON.stringify(body)});
+    msg.textContent=r.status+" "+await r.text();
+  }catch(e){msg.textContent="Esito non confermato: "+e.message;}
+  finally{$("#"+clear).value="";void fieldRefresh();}
+}
+$("#field-network-form").addEventListener("submit",e=>{e.preventDefault();void testSetup("/api/field/network-test",{ssid:$("#field-network-ssid").value,password:$("#field-network-pass").value,hostname:$("#field-network-host").value},"field-network-pass");});
+$("#field-smb-form").addEventListener("submit",e=>{e.preventDefault();void testSetup("/api/field/smb-config-test",{server:$("#field-smb-server").value,share:$("#field-smb-share").value,user:$("#field-smb-user").value,password:$("#field-smb-pass").value,domain:$("#field-smb-domain").value},"field-smb-pass");});
 const archiveTestPanel=document.createElement("details");archiveTestPanel.className="card lab-config";
 archiveTestPanel.innerHTML='<summary><strong>Chiusura persistente — test isolato</strong></summary><div style="padding:14px;display:grid;gap:8px"><p class="small muted">Solo PC, FAT32 sacrificabile, firmware test abilitato. Preparare FieldTest/ENABLE-TEST.txt con SMARTUSB-FIELD-TEST e LF, FieldTest/logger con copie sintetiche. Non tocca logger Hach. Non applica correzioni ID ai file SD.</p><div class="lab-fields"><label>Mese test<input id="archive-test-month" type="month"></label><label>Codice lavoro (8 hex)<input id="archive-test-job" maxlength="8"></label></div><button id="archive-test-run" class="btn secondary">Archivia copie sintetiche</button><p id="archive-test-message" role="status"></p></div>';
 fieldPanel.after(archiveTestPanel);
@@ -27,7 +46,7 @@ $("#smb-test-run").addEventListener("click",async()=>{
     try{
       const data=await fieldList("logger"),month=$("#smb-test-month").value;
       if(!/^\d{4}-\d{2}$/.test(month))throw Error("Mese richiesto");
-      const r=await fetch("/api/field/smb-test?month="+month,{method:"POST",headers:{"X-Field-Read":"yes","X-Field-Write":"smb-test","X-Field-Revision":data.revision},cache:"no-store"});
+      const r=await fetch("/api/field/smb-test?month="+month,{method:"POST",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Write":"smb-test","X-Field-Revision":data.revision},cache:"no-store"});
       msg.textContent=r.status+" "+await r.text();
     }catch(e){msg.textContent="Esito non confermato: "+e.message;}
     finally{btn.disabled=false;void fieldRefresh();}
@@ -41,7 +60,7 @@ $("#archive-test-run").addEventListener("click",async()=>{
       if(!state.report||state.edits.size)throw Error("Report richiesto; correzioni non ammesse in questa prova persistente");
       const data=await fieldList("logger");
       const payload=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:$("#print-site").value,asset:$("#print-asset").value});
-      const r=await fetch("/api/field/archive-test",{method:"POST",headers:{"X-Field-Read":"yes","X-Field-Write":"archive-test","X-Field-Revision":data.revision,"Content-Type":"application/json"},body:JSON.stringify({job:$("#archive-test-job").value,month:$("#archive-test-month").value,payload})});
+      const r=await fetch("/api/field/archive-test",{method:"POST",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Write":"archive-test","X-Field-Revision":data.revision,"Content-Type":"application/json"},body:JSON.stringify({job:$("#archive-test-job").value,month:$("#archive-test-month").value,payload})});
       msg.textContent=r.status+" "+await r.text()+" · Conservare stesso codice, mese e payload per retry.";
     }catch(e){msg.textContent="Esito non confermato: "+e.message;}
     finally{btn.disabled=false;void fieldRefresh();}
@@ -49,7 +68,7 @@ $("#archive-test-run").addEventListener("click",async()=>{
 const nav=document.querySelector(".tabs");
 const gear=document.createElement("button");gear.type="button";gear.className="tab";gear.textContent="Impostazioni";gear.setAttribute("aria-label","Impostazioni report");
 nav.append(gear);
-gear.addEventListener("click",()=>{archiveTab(false);document.querySelector("#draft-load").scrollIntoView({block:"center"});document.querySelector("#draft-load").focus();});
+gear.addEventListener("click",()=>{archiveTab(false);networkPanel.open=true;networkPanel.scrollIntoView({block:"start"});$("#field-admin-key").focus();});
 const commands=document.createElement("div");commands.className="lab-files";
 commands.innerHTML='<button id="field-consult" class="btn primary" disabled>Consulta misure (solo PC)</button><button id="field-return" class="btn secondary" disabled>Torna in acquisizione</button>';
 fieldPanel.append(commands);
@@ -138,7 +157,7 @@ $("#draft-save").addEventListener("click",async()=>{
   try{
     config(settings()); // same validation as the analytical engine; no demo defaults added
     const values=Object.fromEntries(draftIds.map(id=>{const el=$("#"+id);return [id,el.type==="checkbox"?el.checked:el.value];}));
-    const res=await fetch("/api/field/settings",{method:"POST",cache:"no-store",headers:{"X-Field-Read":"yes","X-Field-Write":"report-draft","X-Config-Revision":draftRevision,"Content-Type":"application/json"},body:JSON.stringify(values)});
+    const res=await fetch("/api/field/settings",{method:"POST",cache:"no-store",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Write":"report-draft","X-Config-Revision":draftRevision,"Content-Type":"application/json"},body:JSON.stringify(values)});
     if(!res.ok)throw Error(res.status+" "+await res.text());
     const rev=res.headers.get("X-Config-Revision");await res.json();
     if(!rev)throw Error("Conferma di revisione assente");
@@ -170,7 +189,7 @@ async function fieldRefresh(){
     field.owner=status.error?"ERROR":status.owner;
     const mode={USB_HOST:"Acquisizione USB",FIRMWARE:"Consultazione PoC",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
     document.querySelector(".mode strong").textContent=mode;
-    $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+" · heap libero "+status.heap_free+" B";
+    $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+" · STA "+(status.sta_connected?"connessa":"non connessa")+" · heap libero "+status.heap_free+" B";
     const ready=field.owner==="FIRMWARE"&&!status.busy;
     $("#field-consult").disabled=field.owner!=="USB_HOST"||status.busy||!status.experimental_handoff||field.loading;
     $("#field-return").disabled=!ready||field.loading||!status.experimental_handoff;

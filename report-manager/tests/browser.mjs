@@ -110,7 +110,7 @@ const test=async function(csv,fieldMode){
       assert(headers.get("X-Field-Read")==="yes","explicit read header");
       if(url==="/api/field/settings"){
         if(options.method==="POST"){
-          assert(headers.get("X-Field-Write")==="report-draft","explicit draft save");
+          assert(headers.get("X-Field-Write")==="report-draft","explicit draft save");assert(headers.get("X-Test-Admin")==="test-password","admin header");
           if(headers.get("X-Config-Revision")!==settingsRev)return new Response("stale",{status:409});
           settingsValue=JSON.parse(options.body);settingsRev="saved";return json(settingsValue,{"X-Config-Revision":settingsRev});
         }
@@ -139,7 +139,7 @@ const test=async function(csv,fieldMode){
       $("#archive-id").value="0001";await runArchiveSearch();assert($("#archive-results").rows.length===2&&reads===before+1,"lazy archive search");
       remoteRev="changed";await openArchivePreview(archivePath);assert($("#archive-preview-meta").textContent.includes("409"),"stale revision shown");
       $("#tab-measurements").click();$("#draft-load").click();await until(()=>!draftBusy);assert(!$("#draft-save").disabled,"draft loaded");
-      $("#test-settings").click();$("#print-company").value="TEST DEVICE";
+      $("#test-settings").click();$("#print-company").value="TEST DEVICE";$("#field-admin-key").value="test-password";
       $("#draft-save").click();await until(()=>!draftBusy);assert(settingsValue?.["print-company"]==="TEST DEVICE","draft persisted through API");
       $("#print-company").value="CHANGED";$("#draft-load").click();await until(()=>!draftBusy);assert($("#print-company").value==="TEST DEVICE","draft reload");
       settingsRev="other";$("#draft-save").click();await until(()=>!draftBusy);assert($("#draft-save").disabled&&$("#draft-status").textContent.includes("409"),"stale config rejected");

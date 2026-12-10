@@ -70,7 +70,7 @@ static esp_err_t field_settings_get(httpd_req_t *req){
     return result;
 }
 static esp_err_t field_settings_post(httpd_req_t *req){
-    if(!field_request(req)||!header_is(req,"X-Field-Write","report-draft"))return reply(req,"403 Forbidden","Explicit draft save required");
+    if(!field_request(req)||!field_admin(req)||!header_is(req,"X-Field-Write","report-draft"))return reply(req,"403 Forbidden","Explicit draft save required");
     if(req->content_len==0||req->content_len>FIELD_SETTINGS_MAX)return reply(req,"400 Bad Request","Invalid draft size");
     char content_type[64]{};
     if(httpd_req_get_hdr_value_str(req,"Content-Type",content_type,sizeof(content_type))!=ESP_OK||

@@ -48,9 +48,14 @@ static const char *owner_name() {
         default: return "NONE";
     }
 }
+static bool field_sta_connected(){
+    wifi_ap_record_t ap{};
+    esp_netif_ip_info_t info{};
+    return field_sta&&esp_wifi_sta_get_ap_info(&ap)==ESP_OK&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK&&info.ip.addr;
+}
 static void field_ip(char (&out)[16]){
     esp_netif_ip_info_t info{};
-    if(field_sta&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK&&info.ip.addr){
+    if(field_sta_connected()&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK&&info.ip.addr){
         snprintf(out,sizeof(out),IPSTR,IP2STR(&info.ip));return;
     }
     if(field_ap&&esp_netif_get_ip_info(field_ap,&info)==ESP_OK&&info.ip.addr){
@@ -125,7 +130,7 @@ static bool start_usb() {
     auto slot = slot_config();
     esp_vfs_fat_sdmmc_mount_config_t mount{};
     mount.format_if_mount_failed = false;
-    mount.max_files = 2;
+    mount.max_files = 4; // serialized operations; archive staging and nested scans need bounded handles
     return ok(esp_vfs_fat_sdmmc_mount(MOUNT, &host, &slot, &mount, &fat_card), "exclusive FAT mount") && fat_card;
 }
 [[maybe_unused]] static bool return_to_usb() {
@@ -149,12 +154,12 @@ static esp_err_t status_handler(httpd_req_t *req) {
     char json[384];
     snprintf(json, sizeof(json),
         "{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"heap_free\":%u,\"heap_min\":%u,"
-        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"ip\":\"%s\",\"experimental_handoff\":%s}",
+        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"ip\":\"%s\",\"sta_connected\":%s,\"experimental_handoff\":%s}",
         owner_name(), ownership.busy() ? "true" : "false", ownership.failed() ? "true" : "false",
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()), ip,
+        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()), ip, field_sta_connected()?"true":"false",
 #ifdef CONFIG_SMART_USB_POC_HANDOFF
         "true"
 #else
@@ -230,6 +235,7 @@ static esp_err_t download_handler(httpd_req_t *req) {
     return result;
 }
 #include "field_api.inc"
+#include "field_admin.inc"
 #include "field_settings.inc"
 #include "field_archive_api.inc"
 #include "field_smb.inc"
@@ -265,10 +271,8 @@ static bool start_web() {
     const char *sta_ssid=CONFIG_SMART_USB_POC_STA_SSID;
     const char *sta_password=CONFIG_SMART_USB_POC_STA_PASSWORD;
     const bool sta_enabled=strlen(sta_ssid)>0&&strlen(sta_ssid)<=32&&strlen(sta_password)>=8&&strlen(sta_password)<=63;
-    if(sta_enabled){
-        field_sta=esp_netif_create_default_wifi_sta();
-        if(!field_sta||esp_netif_set_hostname(field_sta,CONFIG_SMART_USB_POC_HOSTNAME)!=ESP_OK)return false;
-    }
+    field_sta=esp_netif_create_default_wifi_sta();
+    if(!field_sta||esp_netif_set_hostname(field_sta,CONFIG_SMART_USB_POC_HOSTNAME)!=ESP_OK)return false;
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     if (!ok(esp_wifi_init(&init), "Wi-Fi init") ||
         !ok(esp_wifi_set_storage(WIFI_STORAGE_RAM), "Wi-Fi RAM config") ||
@@ -294,7 +298,7 @@ static bool start_web() {
     refresh_field_led();
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 12288;
-    config.max_uri_handlers = 16;
+    config.max_uri_handlers = 20;
     config.recv_wait_timeout = 5;
     config.send_wait_timeout = 5;
     httpd_handle_t server = nullptr;
@@ -305,7 +309,8 @@ static bool start_web() {
         {"/api/files/download", HTTP_GET, download_handler},
         {"/report", HTTP_GET, field_page_handler}, {"/api/field/list", HTTP_GET, field_list_handler}, {"/api/field/file", HTTP_GET, field_file_handler},
         {"/api/field/settings", HTTP_GET, field_settings_get}, {"/api/field/settings", HTTP_POST, field_settings_post},
-        {"/api/field/archive-test", HTTP_POST, field_archive_test_handler}, {"/api/field/smb-test", HTTP_POST, field_smb_test_handler}
+        {"/api/field/archive-test", HTTP_POST, field_archive_test_handler}, {"/api/field/smb-test", HTTP_POST, field_smb_test_handler},
+        {"/api/field/network-test", HTTP_POST, field_network_setup}, {"/api/field/smb-config-test", HTTP_POST, field_smb_config_handler}
     };
     for (const auto &route : routes) {
         httpd_uri_t uri{};
