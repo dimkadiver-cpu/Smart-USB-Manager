@@ -5,27 +5,27 @@ Candidato, non rilascio operativo. Non confondere build/CI con compatibilità TL
 ## Preparazione Windows (ESP-IDF CMD 5.5.4)
 Conservare il BIN e flash_args della PoC funzionante fuori dal repo, non pubblicare password/sdconfig. Controllare git status e aggiornare fast-forward. Il firmware originale rimane nel backup verificato. Non fare erase-flash.
 
-Per includere tutte le funzioni sperimentali in una sola build, dopo CI verde:
+La build estesa è già installata e avviata (vedere HANDOFF). Non ricompilare senza motivo. Per riprodurla, dopo CI verde e salvataggio della build funzionante:
 ```cmd
 cd /d "%USERPROFILE%\Smart-USB-Manager\firmware"
 git status --short
 git pull --ff-only
-git clone --depth 1 --branch libsmb2-6.2 https://github.com/sahlberg/libsmb2.git "%USERPROFILE%\smartusb-libsmb2"
-git -C "%USERPROFILE%\smartusb-libsmb2" rev-parse HEAD
-copy /Y tools\libsmb2-probe.cmake "%USERPROFILE%\smartusb-libsmb2\CMakeLists.txt"
-copy /Y sdkconfig sdkconfig.local
-idf.py -B build-field -D SDKCONFIG=sdkconfig.local -D SMARTUSB_SMB_TEST=ON -D EXTRA_COMPONENT_DIRS="%USERPROFILE%\smartusb-libsmb2" menuconfig
+git clone --depth 1 --branch libsmb2-6.2 https://github.com/sahlberg/libsmb2.git "%USERPROFILE%\libsmb2"
+git -C "%USERPROFILE%\libsmb2" rev-parse HEAD
+copy /Y tools\libsmb2-probe.cmake "%USERPROFILE%\libsmb2\CMakeLists.txt"
+if not exist sdkconfig.local copy sdkconfig sdkconfig.local
+idf.py -B build-field -D SDKCONFIG=sdkconfig.local -D SMARTUSB_SMB_TEST=ON -D EXTRA_COMPONENT_DIRS="%USERPROFILE%\libsmb2" menuconfig
 ```
 
 Verificare commit libsmb2 = d67e213a5c4e7e4969fd81f0b95e4ca5831fbba1. Non riclonare/sovrascrivere sdkconfig.local se già presenti: ispezionare prima. Menu Smart USB Manager - laboratory PoC: AP password temporanea, handoff PC, archive test. LCD/LED solo se pinout/revisione confermati. Lasciare SSID/SMB credenziali vuoti: configurabili in RAM dalla pagina Impostazioni. Nessun segreto reale. Salvare e compilare:
 ```cmd
-idf.py -B build-field -D SDKCONFIG=sdkconfig.local -D SMARTUSB_SMB_TEST=ON -D EXTRA_COMPONENT_DIRS="%USERPROFILE%\smartusb-libsmb2" build
-idf.py -B build-field size
+idf.py -B build-field -D SDKCONFIG=sdkconfig.local -D SMARTUSB_SMB_TEST=ON -D EXTRA_COMPONENT_DIRS="%USERPROFILE%\libsmb2" build
+idf.py -B build-field -D SDKCONFIG=sdkconfig.local -D SMARTUSB_SMB_TEST=ON -D EXTRA_COMPONENT_DIRS="%USERPROFILE%\libsmb2" size
 git diff -- dependencies.lock
 ```
 Se il lock cambia, verificare dipendenze risolte rispetto alla baseline; l'aggiunta del componente opzionale può cambiare manifest_hash. Non committare automaticamente. Se build fallisce, conservare output, non flashare; la PoC funzionante è fallback. Registrare SHA-256 dei BIN locali. Flash solo su autorizzazione, BOOT/COM verificata, senza SD:
 ```cmd
-idf.py -B build-field -p COM3 flash
+idf.py -B build-field -D SDKCONFIG=sdkconfig.local -D SMARTUSB_SMB_TEST=ON -D EXTRA_COMPONENT_DIRS="%USERPROFILE%\libsmb2" -p COM3 flash
 ```
 
 ## Una sessione, raccolta evidenze
