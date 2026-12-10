@@ -79,6 +79,7 @@ jobs:
         continue-on-error: true
         with:
           artifact-ids: ${{ steps.firmware-upload.outputs.artifact-id }}
+          merge-multiple: true
           path: /tmp/verified-firmware-evidence
       - name: Wait for artifact publication on first download failure
         if: steps.firmware-download.outcome == 'failure'
@@ -87,11 +88,18 @@ jobs:
         if: steps.firmware-download.outcome == 'failure'
         with:
           artifact-ids: ${{ steps.firmware-upload.outputs.artifact-id }}
+          merge-multiple: true
           path: /tmp/verified-firmware-evidence
       - name: Verify downloaded artifact contents
         shell: bash
         run: |
           cd /tmp/verified-firmware-evidence
+          # Explicit artifact IDs may extract to a named subdirectory.
+          if [ ! -f SHA256SUMS ]; then
+            cd firmware-build-evidence
+          fi
+          test -s SHA256SUMS
+          test "$(cat commit.txt)" = "$GITHUB_SHA"
           sha256sum -c SHA256SUMS
   smb-compile-only:
     runs-on: ubuntu-latest
