@@ -1,0 +1,91 @@
+#pragma once
+#include "sdkconfig.h"
+#include <cstdint>
+#include <cstring>
+#include <cstdio>
+#include "driver/gpio.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+// Candidate standard T-Dongle-S3 LCD pinout: CS4, MOSI3, CLK5, DC2,
+// RST1, BL38. Panel offsets/orientation and BL polarity need physical test.
+// No framebuffer or storage access.
+namespace smartusb {
+class FieldLcd {
+public:
+    bool init(){
+#ifdef CONFIG_SMART_USB_POC_LCD
+        gpio_config_t c{};
+        c.pin_bit_mask=(1ULL<<1)|(1ULL<<2)|(1ULL<<3)|(1ULL<<4)|(1ULL<<5)|(1ULL<<38);
+        c.mode=GPIO_MODE_OUTPUT;
+        if(gpio_config(&c)!=ESP_OK)return false;
+        gpio_set_level(GPIO_NUM_4,1);gpio_set_level(GPIO_NUM_5,0);
+        gpio_set_level(GPIO_NUM_38,0);gpio_set_level(GPIO_NUM_1,0);pause(20);
+        gpio_set_level(GPIO_NUM_1,1);pause(120);
+        cmd(0x01);pause(150);cmd(0x11);pause(120);
+        const uint8_t format=0x05,orientation=0x68;
+        cmd(0x3a,&format,1);cmd(0x36,&orientation,1);cmd(0x21);cmd(0x13);cmd(0x29);pause(20);
+        ready_=true;
+        fill(0,0,160,80,0);
+        gpio_set_level(GPIO_NUM_38,1);
+#endif
+        return ready_;
+    }
+    void show(const char *state,const char *ip){
+#ifdef CONFIG_SMART_USB_POC_LCD
+        if(!ready_)return;
+        if(strcmp(last_state_,state)==0&&strcmp(last_ip_,ip)==0)return;
+        snprintf(last_state_,sizeof(last_state_),"%s",state);
+        snprintf(last_ip_,sizeof(last_ip_),"%s",ip);
+        fill(0,0,160,80,0);
+        text(4,4,"SMART USB",0xffff);
+        text(4,26,last_state_,0x07ff);
+        text(4,50,last_ip_,0xffff);
+#else
+        (void)state;(void)ip;
+#endif
+    }
+private:
+    bool ready_=false;
+#ifdef CONFIG_SMART_USB_POC_LCD
+    char last_state_[22]{},last_ip_[22]{};
+    static void pause(unsigned ms){vTaskDelay(pdMS_TO_TICKS(ms));}
+    static void send(uint8_t v){
+        for(int i=7;i>=0;--i){gpio_set_level(GPIO_NUM_3,(v>>i)&1);gpio_set_level(GPIO_NUM_5,1);gpio_set_level(GPIO_NUM_5,0);}
+    }
+    static void cmd(uint8_t v,const uint8_t *p=nullptr,unsigned n=0){
+        gpio_set_level(GPIO_NUM_4,0);gpio_set_level(GPIO_NUM_2,0);send(v);
+        gpio_set_level(GPIO_NUM_2,1);for(unsigned i=0;i<n;++i)send(p[i]);gpio_set_level(GPIO_NUM_4,1);
+    }
+    static void fill(unsigned x,unsigned y,unsigned w,unsigned h,uint16_t color){
+        if(!w||!h||x+w>160||y+h>80)return;
+        // Candidate landscape offsets for 80x160 ST7735S mini panel.
+        unsigned x0=x+1,x1=x0+w-1,y0=y+26,y1=y0+h-1;
+        const uint8_t a[]={static_cast<uint8_t>(x0>>8),static_cast<uint8_t>(x0),static_cast<uint8_t>(x1>>8),static_cast<uint8_t>(x1)};
+        const uint8_t b[]={static_cast<uint8_t>(y0>>8),static_cast<uint8_t>(y0),static_cast<uint8_t>(y1>>8),static_cast<uint8_t>(y1)};
+        cmd(0x2a,a,4);cmd(0x2b,b,4);cmd(0x2c);
+        gpio_set_level(GPIO_NUM_4,0);gpio_set_level(GPIO_NUM_2,1);
+        for(unsigned row=0;row<h;row++){
+            for(unsigned col=0;col<w;col++){send(color>>8);send(color&255);}
+            if(row%8==7)vTaskDelay(1);
+        }
+        gpio_set_level(GPIO_NUM_4,1);
+    }
+    static const uint8_t *glyph(char c){
+        // Original 3x5 glyphs, each row a 3-bit mask; ASCII digits/uppercase.
+        static constexpr uint8_t digits[10][5]={{7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},{7,4,7,1,7},{7,4,7,5,7},{7,1,2,2,2},{7,5,7,5,7},{7,5,7,1,7}};
+        static constexpr uint8_t letters[26][5]={{2,5,7,5,5},{6,5,6,5,6},{7,4,4,4,7},{6,5,5,5,6},{7,4,6,4,7},{7,4,6,4,4},{7,4,5,5,7},{5,5,7,5,5},{7,2,2,2,7},{1,1,1,5,7},{5,5,6,5,5},{4,4,4,4,7},{5,7,7,5,5},{5,7,7,7,5},{7,5,5,5,7},{6,5,6,4,4},{7,5,5,7,1},{6,5,6,5,5},{7,4,7,1,7},{7,2,2,2,2},{5,5,5,5,7},{5,5,5,5,2},{5,5,7,7,5},{5,5,2,5,5},{5,5,2,2,2},{7,1,2,4,7}};
+        static constexpr uint8_t blank[]={0,0,0,0,0},dot[]={0,0,0,0,2},dash[]={0,0,7,0,0};
+        if(c>='0'&&c<='9')return digits[c-'0'];
+        if(c>='A'&&c<='Z')return letters[c-'A'];
+        return c=='.'?dot:c=='-'?dash:blank;
+    }
+    static void text(unsigned x,unsigned y,const char *s,uint16_t color){
+        for(;*s&&x+6<=160;++s,x+=8){const auto *g=glyph(*s);
+            for(unsigned row=0;row<5;++row)for(unsigned col=0;col<3;++col)
+                if(g[row]&(4>>col))fill(x+col*2,y+row*2,2,2,color);
+        }
+    }
+#endif
+};
+}

@@ -18,4 +18,20 @@ menu "Smart USB Manager - laboratory PoC"
             GPIO40 data and GPIO39 clock, as documented by LILYGO.
             Enable only after confirming standard board and pinout.
             Low brightness; no storage or ownership changes.
+    config SMART_USB_POC_LCD
+        bool "Enable experimental ST7735 LCD (standard board only)"
+        default n
+        help
+            Verify PCB and display pins first. Test-only display.
+    config SMART_USB_POC_STA_SSID
+        string "Isolated WPA2 test network SSID (blank = AP only)"
+        default ""
+        help
+            Not for corporate credentials. AP remains available in this test build.
+    config SMART_USB_POC_STA_PASSWORD
+        string "Disposable test network password (8-63 chars)"
+        default ""
+    config SMART_USB_POC_HOSTNAME
+        string "Test DHCP hostname"
+        default "smartusb-poc"
 endmenu

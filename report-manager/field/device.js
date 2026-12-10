@@ -2,11 +2,11 @@
 const field = {revision:null,archiveRevision:null,archiveRequest:0,loading:false,owner:null,originals:new Map()};
 const fieldPanel=document.createElement("section");
 fieldPanel.className="card lab-card";
-fieldPanel.innerHTML='<div class="card-head"><div><h3>Dispositivo — collaudo integrato</h3><p class="small muted">Solo microSD sacrificabile e PC. Non usare dati produttivi. Nessun comando di chiusura o backup.</p></div><a class="btn secondary" href="/">Diagnostica PoC</a></div><p id="field-status" role="status">Connessione…</p><div class="lab-files"><button id="field-load" class="btn primary" disabled>Leggi CSV dal dongle</button><button id="field-export" class="btn secondary">Esporta cumulativo di prova</button><button id="field-originals" class="btn secondary">Prepara originali corretti</button></div><div id="field-raw-exports" class="lab-files"></div><p id="field-message" class="small muted" role="status"></p>';
+fieldPanel.innerHTML='<div class="card-head"><div><h3>Dispositivo — collaudo integrato</h3><p class="small muted">Solo microSD sacrificabile e PC. Non usare dati produttivi. Nessun comando di chiusura o backup.</p></div><a class="btn secondary" href="/diagnostics">Diagnostica PoC</a></div><p id="field-status" role="status">Connessione…</p><div class="lab-files"><button id="field-load" class="btn primary" disabled>Leggi CSV dal dongle</button><button id="field-export" class="btn secondary">Esporta cumulativo di prova</button><button id="field-originals" class="btn secondary">Prepara originali corretti</button></div><div id="field-raw-exports" class="lab-files"></div><p id="field-message" class="small muted" role="status"></p>';
 document.querySelector("#measurements-view").prepend(fieldPanel);
 const fieldArchive=document.createElement("div");
 fieldArchive.className="lab-files";
-fieldArchive.innerHTML='<button id="field-archive" class="btn primary" disabled>Leggi archivio dal dongle</button><a class="btn secondary" href="/">Diagnostica PoC</a>';
+fieldArchive.innerHTML='<button id="field-archive" class="btn primary" disabled>Leggi archivio dal dongle</button><a class="btn secondary" href="/diagnostics">Diagnostica PoC</a>';
 $("#archive-view").prepend(fieldArchive);
 document.querySelector(".brand-sub").textContent="Report Manager · collaudo integrato";
 document.querySelector(".mode strong").textContent="Connessione…";
@@ -15,6 +15,22 @@ document.querySelector(".nav-caption").textContent="Impostazioni report · bozza
 document.querySelector(".lab-notice strong").textContent="Collaudo — lettura SD protetta e file di prova locali";
 document.querySelector(".lab-notice p").textContent="I CSV del dongle sono accessibili solo in consultazione PoC da PC. Modifiche, stampa e cumulativo rimangono nel browser; nessuna archiviazione sul dispositivo.";
 const fieldMsg=t=>$("#field-message").textContent=t;
+const nav=document.querySelector(".tabs");
+const gear=document.createElement("button");gear.type="button";gear.className="tab";gear.textContent="Impostazioni";gear.setAttribute("aria-label","Impostazioni report");
+nav.append(gear);
+gear.addEventListener("click",()=>{archiveTab(false);document.querySelector("#draft-load").scrollIntoView({block:"center"});document.querySelector("#draft-load").focus();});
+const commands=document.createElement("div");commands.className="lab-files";
+commands.innerHTML='<button id="field-consult" class="btn primary" disabled>Consulta misure (solo PC)</button><button id="field-return" class="btn secondary" disabled>Torna in acquisizione</button>';
+fieldPanel.append(commands);
+async function fieldCommand(url,headers){
+  try{const r=await fetch(url,{method:"POST",headers,cache:"no-store"});fieldMsg(r.status+" "+await r.text());}
+  catch(e){fieldMsg("Esito non confermato: "+e.message);}
+  finally{void fieldRefresh();}
+}
+$("#field-consult").addEventListener("click",()=>{
+  if(confirm("Solo PC e SD di prova: espulsione sicura Windows già completata? Non usare sul TL2310."))void fieldCommand("/api/consult",{"X-PoC-Host-Ejected":"yes"});
+});
+$("#field-return").addEventListener("click",()=>{if(confirm("Tornare in acquisizione senza archiviare?"))void fieldCommand("/api/return",{"X-PoC-Command":"return"});});
 // Preserve original File handles only after a successful import. No file writes.
 const localLoadFiles=loadFiles;
 loadFiles=async function(fileList){
@@ -123,10 +139,12 @@ async function fieldRefresh(){
     field.owner=status.error?"ERROR":status.owner;
     const mode={USB_HOST:"Acquisizione USB",FIRMWARE:"Consultazione PoC",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
     document.querySelector(".mode strong").textContent=mode;
-    $("#field-status").textContent=mode+" · heap libero "+status.heap_free+" B";
+    $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+" · heap libero "+status.heap_free+" B";
     const ready=field.owner==="FIRMWARE"&&!status.busy;
+    $("#field-consult").disabled=field.owner!=="USB_HOST"||status.busy||!status.experimental_handoff||field.loading;
+    $("#field-return").disabled=!ready||field.loading||!status.experimental_handoff;
     $("#field-load").disabled=!ready||field.loading;$("#field-archive").disabled=!ready||field.loading;
-  }catch(e){field.owner=null;$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;}
+  }catch(e){field.owner=null;$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;}
 }
 $("#field-load").addEventListener("click",async()=>{
   if(field.loading)return;

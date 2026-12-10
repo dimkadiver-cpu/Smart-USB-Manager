@@ -7,6 +7,7 @@
 #include "sdkconfig.h"
 #include "ownership.hpp"
 #include "field_led.hpp"
+#include "field_lcd.hpp"
 #include "driver/sdmmc_host.h"
 #include "sdmmc_cmd.h"
 #include "esp_vfs_fat.h"
@@ -33,6 +34,9 @@ static const char *MOUNT = "/sd";
 static const char *FIXTURE = "/sd/logger/POC.CSV";
 static uint32_t field_revision=0;
 static smartusb::FieldLed field_led;
+static smartusb::FieldLcd field_lcd;
+static esp_netif_t *field_sta=nullptr;
+static esp_netif_t *field_ap=nullptr;
 static Ownership ownership; // app_main before server start, then single HTTP server task
 static sdmmc_card_t usb_card{};
 static sdmmc_card_t *fat_card = nullptr;
@@ -44,7 +48,19 @@ static const char *owner_name() {
         default: return "NONE";
     }
 }
+static void field_ip(char (&out)[16]){
+    esp_netif_ip_info_t info{};
+    if(field_sta&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK&&info.ip.addr){
+        snprintf(out,sizeof(out),IPSTR,IP2STR(&info.ip));return;
+    }
+    if(field_ap&&esp_netif_get_ip_info(field_ap,&info)==ESP_OK&&info.ip.addr){
+        snprintf(out,sizeof(out),IPSTR,IP2STR(&info.ip));return;
+    }
+    strcpy(out,"OFFLINE");
+}
 static void refresh_field_led() {
+    char ip[16];field_ip(ip);
+    field_lcd.show(ownership.failed()?"ERRORE":owner_name(),ip);
     if(ownership.failed()){field_led.color(255,0,0);return;}
     if(ownership.owner()==Owner::USB_HOST){field_led.color(0,255,0);return;}
     if(ownership.owner()==Owner::FIRMWARE){field_led.color(0,0,255);return;}
@@ -129,15 +145,16 @@ static esp_err_t reply(httpd_req_t *req, const char *status, const char *body) {
 }
 static esp_err_t status_handler(httpd_req_t *req) {
     refresh_field_led();
+    char ip[16];field_ip(ip);
     char json[384];
     snprintf(json, sizeof(json),
         "{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"heap_free\":%u,\"heap_min\":%u,"
-        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"experimental_handoff\":%s}",
+        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"ip\":\"%s\",\"experimental_handoff\":%s}",
         owner_name(), ownership.busy() ? "true" : "false", ownership.failed() ? "true" : "false",
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()),
+        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()), ip,
 #ifdef CONFIG_SMART_USB_POC_HANDOFF
         "true"
 #else
@@ -241,11 +258,19 @@ static bool start_web() {
     }
     if (!ok(nvs_flash_init(), "NVS init (no erase)")) return false;
     if (!ok(esp_netif_init(), "netif init") || !ok(esp_event_loop_create_default(), "event loop")) return false;
-    if (!esp_netif_create_default_wifi_ap()) return false;
+    field_ap=esp_netif_create_default_wifi_ap();
+    if(!field_ap)return false;
+    const char *sta_ssid=CONFIG_SMART_USB_POC_STA_SSID;
+    const char *sta_password=CONFIG_SMART_USB_POC_STA_PASSWORD;
+    const bool sta_enabled=strlen(sta_ssid)>0&&strlen(sta_ssid)<=32&&strlen(sta_password)>=8&&strlen(sta_password)<=63;
+    if(sta_enabled){
+        field_sta=esp_netif_create_default_wifi_sta();
+        if(!field_sta||esp_netif_set_hostname(field_sta,CONFIG_SMART_USB_POC_HOSTNAME)!=ESP_OK)return false;
+    }
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     if (!ok(esp_wifi_init(&init), "Wi-Fi init") ||
         !ok(esp_wifi_set_storage(WIFI_STORAGE_RAM), "Wi-Fi RAM config") ||
-        !ok(esp_wifi_set_mode(WIFI_MODE_AP), "Wi-Fi AP mode")) return false;
+        !ok(esp_wifi_set_mode(sta_enabled?WIFI_MODE_APSTA:WIFI_MODE_AP), "Wi-Fi AP mode")) return false;
     wifi_config_t wifi{};
     const char *ssid = "SmartUSB-PoC";
     memcpy(wifi.ap.ssid, ssid, strlen(ssid));
@@ -254,17 +279,26 @@ static bool start_web() {
     wifi.ap.channel = 1;
     wifi.ap.max_connection = 2;
     wifi.ap.authmode = WIFI_AUTH_WPA2_PSK;
-    if (!ok(esp_wifi_set_config(WIFI_IF_AP, &wifi), "Wi-Fi config") ||
-        !ok(esp_wifi_start(), "Wi-Fi start")) return false;
+    if(!ok(esp_wifi_set_config(WIFI_IF_AP,&wifi),"Wi-Fi AP config"))return false;
+    if(sta_enabled){
+        wifi_config_t sta{};
+        memcpy(sta.sta.ssid,sta_ssid,strlen(sta_ssid));
+        memcpy(sta.sta.password,sta_password,strlen(sta_password));
+        sta.sta.threshold.authmode=WIFI_AUTH_WPA2_PSK;
+        if(!ok(esp_wifi_set_config(WIFI_IF_STA,&sta),"Wi-Fi STA test config"))return false;
+    }
+    if(!ok(esp_wifi_start(),"Wi-Fi start"))return false;
+    if(sta_enabled&&!ok(esp_wifi_connect(),"Wi-Fi STA test connect"))ESP_LOGW(TAG,"STA test connection failed; AP retained");
+    refresh_field_led();
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 12288;
-    config.max_uri_handlers = 12;
+    config.max_uri_handlers = 16;
     config.recv_wait_timeout = 5;
     config.send_wait_timeout = 5;
     httpd_handle_t server = nullptr;
     if (!ok(httpd_start(&server, &config), "HTTP start")) return false;
     const struct { const char *path; httpd_method_t method; esp_err_t (*handler)(httpd_req_t *); } routes[] = {
-        {"/", HTTP_GET, page_handler}, {"/api/status", HTTP_GET, status_handler},
+        {"/", HTTP_GET, field_page_handler}, {"/diagnostics", HTTP_GET, page_handler}, {"/api/status", HTTP_GET, status_handler},
         {"/api/consult", HTTP_POST, consult_handler}, {"/api/return", HTTP_POST, return_handler},
         {"/api/files/download", HTTP_GET, download_handler},
         {"/report", HTTP_GET, field_page_handler}, {"/api/field/list", HTTP_GET, field_list_handler}, {"/api/field/file", HTTP_GET, field_file_handler},
@@ -281,7 +315,7 @@ static bool start_web() {
 extern "C" void app_main() {
     ESP_LOGW(TAG, "PRE-HARDWARE: no production data; reset reason=%d", static_cast<int>(esp_reset_reason()));
     field_revision=esp_random();
-    field_led.init();refresh_field_led();
+    field_lcd.init();field_led.init();refresh_field_led();
     const auto token = ownership.begin(Owner::USB_HOST);
     const bool success = start_usb();
     ownership.complete(token, success ? Owner::USB_HOST : Owner::NONE, success);
