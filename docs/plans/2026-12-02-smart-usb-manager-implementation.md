@@ -1,7 +1,7 @@
 # Piano di implementazione — Smart USB Manager
 
 - Data aggiornamento: 2026-12-11
-- Versione: 1.7-plan
+- Versione: 1.8-plan
 - Baseline documentale precedente: 573c8265f05ee291cab0d650832d92faaec93cb3
 - Requisiti: [SPEC 01 v1.7](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.5](../specs/02-report-manager.md)
 - [Handoff](../HANDOFF.md) · [Mockup interattivo aggiornato](../mockups/smart-usb-manager.html)
@@ -36,7 +36,19 @@ Prossima prova: microSD FAT32 dedicata, verifica PC scrittura/append/hash/espuls
 
 Obiettivo: aggiornare il firmware compilato sul PC di casa caricando il solo BIN applicativo dal browser del PC del laboratorio, raggiunto tramite accesso remoto già autorizzato dall'operatore. Nessun servizio cloud, agente PC aggiuntivo, auto-update GitHub o pubblicazione Internet del dongle.
 
-**Ordine vincolante:** (1) primo collaudo con il candidato attualmente installato, microSD sacrificabile e prerequisiti PC, poi acquisizione TL2310 non produttiva; consultazione Hach solo con rilascio/flush dimostrato; (2) raccolta evidenze e correzioni emerse; (3) definire e revisionare il contratto OTA, aggiornare SPEC 01 per le nuove funzioni, quindi implementare OTA; (4) flash USB di migrazione con nuovo bootloader/tabella partizioni, preservando la configurazione; (5) collaudare OTA su dispositivo non produttivo; (6) usare OTA per successive iterazioni da remoto. Non attendere la conclusione di tutti i gate per sviluppare OTA, ma non anticiparlo al primo collaudo. Non cambiare il firmware attuale per questa attività documentale.
+**Ordine vincolante:** (1) primo collaudo con il candidato attualmente installato, microSD sacrificabile e prerequisiti PC, poi acquisizione TL2310 non produttiva; consultazione Hach solo con rilascio/flush dimostrato; (2) raccolta evidenze e correzioni emerse; (3) definire e revisionare il contratto OTA, aggiornare SPEC 01 per le nuove funzioni e implementare C5 insieme al sottoinsieme C4 dispositivo/rete descritto di seguito; (4) flash USB di migrazione con nuovo bootloader/tabella partizioni, preservando la configurazione; (5) collaudare OTA su dispositivo non produttivo; (6) usare OTA per successive iterazioni da remoto. Non attendere la conclusione di tutti i gate per sviluppare OTA, ma non anticiparlo al primo collaudo. Non cambiare il firmware attuale per questa attività documentale.
+
+### Allineamento C4 dispositivo + C5 OTA — unico candidato post-collaudo
+
+Dopo il primo collaudo TL2310 (non prima), coordinare le correzioni emerse, il completamento dei controlli fisici già previsti da SPEC 01/mockup e OTA nella stessa finestra di sviluppo e nella stessa build di migrazione USB. Non introdurre nuovi requisiti grafici, non cambiare layout stampa V8, non riaprire l'intero C4 né subordinare OTA al completamento di C1–D produttivi. Mantenere modifiche e test separabili per sottosistema; se un difetto non critico del display ritarda OTA, rinviare la sola rifinitura dichiarandola aperta, senza saltare i prerequisiti di sicurezza.
+
+- [ ] LCD: riprodurre le otto schermate del mockup originale (Acquisizione/USB PRONTA; Consultazione/USB IN PAUSA; Commutazione/ATTENDERE; Archiviazione/ARCHIVIAZIONE; Avvio/AVVIO; Configurazione/SETUP; Ripristino/RIPRISTINO; Errore/USB NON PRONTA). Intestazione, stato Wi-Fi/IP effettivo, indicazione SD, laboratorio/branding, colori e leggibilità su 160×80; niente stato simulato o indicazione di USB pronta non verificata. Gestire Wi-Fi assente come condizione trasversale. Aggiornamento automatico anche senza polling browser; evitare redraw inutili, blocchi I/O e reset. Verificare orientamento/offset fisici, font e testi lunghi. Conservare GPIO38 active-low.
+- [ ] LED: verde acquisizione, blu consultazione, giallo attività, rosso errore, viola setup; avvio neutro come mockup, senza confondere proprietà SD con operazione effettiva. Pilotaggio e luminosità coerenti, opzione LED disattivato.
+- [ ] Impostazioni C4 già previste: display sempre acceso oppure risparmio con timeout e luminosità ridotta; luminosità normale, rotazione 0°/180°, LED on/off e luminosità, branding/logo RGB565 limitato secondo SPEC. Collegare controlli reali al pannello admin esistente, salvare configurazione non segreta in NVS con validazione e default compatibili con rollback. Risparmio non deve interrompere acquisizione/servizi. Non inventare modalità display nuove rispetto al mockup.
+- [ ] Pulsante fisico valutato al rilascio: breve <3 s controllo/risveglio display; 3–<10 s ritorno sicuro senza archiviare; ≥10 s setup protetto. Verificare BOOT/revisione, debounce e riavvio; nessuna azione distruttiva, nessuna interruzione scritture, nessun bypass ownership/flush. Non interferire con ingresso ROM bootloader.
+- [ ] Rete e accesso admin: persistenza STA protetta, riconnessione, recupero AP protetto e accessibilità dopo reboot/rollback; realizzare insieme ai prerequisiti C5, non duplicare sistemi di impostazioni. Nessuna credenziale aziendale o LAN non autorizzata.
+- [ ] Collaudo con microSD FAT32 sacrificabile: otto stati in condizioni realmente raggiungibili, luminosità/attenuazione/risveglio, LED e pulsante, riavvio e persistenza, regressione MSC/HTTP/report e risorse sotto carico. Stati non raggiungibili in sicurezza sul TL2310 vanno provati su fixture/PC o marcati BLOCKED, non forzati.
+- [ ] Integrare C5 e questi incrementi C4 nel candidato di migrazione. Conservare build funzionante precedente, completare CI e test locali, effettuare un unico flash USB programmato se possibile; poi prove fisiche OTA, rollback e regressioni. Ulteriori rifiniture applicative via OTA soltanto dopo esito positivo. La procedura USB resta necessaria per recupero o modifiche future a bootloader/partizioni.
 
 ### C5 — Manutenzione firmware OTA (prima del gate 5)
 
