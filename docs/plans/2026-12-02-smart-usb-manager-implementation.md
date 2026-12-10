@@ -1,15 +1,40 @@
 # Piano di implementazione — Smart USB Manager
 
-- Data aggiornamento: 2026-12-04
-- Versione: 1.5-plan
+- Data aggiornamento: 2026-12-10
+- Versione: 1.6-plan
 - Baseline documentale precedente: 573c8265f05ee291cab0d650832d92faaec93cb3
 - Requisiti: [SPEC 01 v1.7](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.5](../specs/02-report-manager.md)
 - [Handoff](../HANDOFF.md) · [Mockup interattivo aggiornato](../mockups/smart-usb-manager.html)
 - Stato aggiornato 2026-12-05: fase A software completata sul branch `feature/firmware-foundation` (CI finale PASS); gate fisici NON ESEGUITI, C1–D produttivi non avviati. [Report fase A](../phase-a-pre-hardware.md) · [Gate hardware](../../hardware/gates.md). Main invariato. Aggiornamento di avanzamento, senza modifica di requisiti o versione del piano.
 
+## Revisione sequenza autorizzata — 2026-12-10
+
+L'utente autorizza ad anticipare lo sviluppo verso un firmware quasi completo dopo i primi riscontri fisici separati USB MSC e HTTP. Questa revisione modifica l'ordine di sviluppo, non le SPEC, i criteri dei gate o l'autorizzazione al rilascio. Restare sul branch feature/firmware-foundation, nessun merge main. Le indicazioni storiche di non iniziare C1–D prima dei gate sono superate solo per preparazione/integrazione reversibile e test isolati come segue.
+
+1. Conservare firmware PoC verificato come riferimento riproducibile; registrare commit, lock, SHA-256 dei BIN locali e stato reale. Prima di ogni nuovo flash conservare la build funzionante. Non abilitare nuove operazioni SD nel firmware usato per il primo collaudo Hach.
+2. C4/D anticipabili: integrare mockup approvato (non ridisegnarlo), core browser V9 e layout stampa V8, configurazione validata, NVS e protezione admin, display/LED dopo verifica pin/revisione, stato e diagnostica reali. Funzioni prive di backend devono risultare indisponibili, non simulare successo. Test sintetici e regressione browser/firmware; non chiamare questa integrazione produttiva completata.
+3. C1 anticipabile: contratti API e implementazione read-only con accesso esclusivamente in ownership FIRMWARE, revisione input, limiti/streaming, path ammessi, serializzazione, timeout, rifiuto stato obsoleto e test. Nessuna lettura FAT in USB_HOST/NONE; lasciare consultazione Hach disabilitata fino al gate 3. Mantenere PoC PC esplicito, non confonderlo con sicurezza host.
+4. C2/D anticipabili in isolamento: contratto chiusura, payload cumulativo, correzioni ID, recovery e collisioni con fixture e test di interruzione. Nessuna chiusura/archiviazione/scrittura produttiva attivabile prima del gate 3 e della verifica del contratto SPEC 02/clock; niente cancellazioni automatiche. Integrare archivio read-only rispettando ownership e gate.
+5. C3 anticipabile in isolamento: adattatore libsmb2 e test locali, timeout/errori, nessuna connessione non autorizzata, backup e pulizia reali bloccati fino al gate 4 e ai prerequisiti locali. Nessun segreto in Git; niente SMB1 o eFuse non approvate.
+6. Ogni incremento deve avere build e test di regressione, evidenze e limiti dichiarati; se il gate fallisce, correggere il sottosistema interessato, non aggirare la protezione. Gate 5 e approvazione operativa obbligatori.
+
+Priorità del prossimo giorno di laboratorio (11/12): usare PoC già funzionante e microSD FAT32 sacrificabile, completare preliminari PC e poi acquisizione Hach non produttiva. Non subordinare questa prova alla UI completa; non sostituire i test hardware con sviluppo. Nessun nuovo firmware integrato è dichiarato pronto per il campo in assenza di build/test.
+
+## Evidenze fisiche — 2026-12-10 (riferite dall'operatore)
+
+- Scheda etichettata T-Dongle-S3 standard, FCC ID 2ASYE-T-DONGLE-S3; revisione PCB e PSRAM non verificate. Prima accensione con alimentatore 5 V/1 A, display di fabbrica visibile.
+- ROM bootloader accessibile su COM3, USB Serial/JTAG. esptool 5.7.0: ESP32-S3 QFN56 rev v0.2, flash 16 MiB quad, 3,3 V. Backup integrale di fabbrica 16777216 B, SHA-256 `f6b2e3a5731fb4fd2234a4974eb80f6ad4d0336b2d62e003b572bcfee16bf898`, verifica diretta digest matched; conservato sul PC, non in Git.
+- ZIP CI 47544129199, sorgente 76d8cc53fdab687f6b3a29c72f49b29b0be1e70c: SHA-256 ZIP e 14 file del manifesto corrispondenti. Flash standard autorizzato: bootloader 20832 B a 0x0, partizioni 3072 B a 0x8000, app 319552 B a 0x10000; hash verificati da esptool. Nessun erase-flash integrale.
+- Windows riconosce USB MSC e mostra il contenuto di una microSD exFAT. Solo osservazione di lettura/visibilità, non prova di scrittura o persistenza, né di mount locale exFAT/FAT32. Scheda con dati importanti esclusa dalle ulteriori prove.
+- Clone Windows del branch a HEAD 7b8317d99274562d228670b762f7d95baff44fc9; ESP-IDF 5.5.4 attivo, build standard 319552 B PASS, build locale AP + handoff 911136 B PASS, 41% circa della partizione app disponibile. Hash BIN locale e lock effettivo non ancora registrati; nessuna affermazione di identità binaria con CI.
+- Avvio PoC Wi-Fi senza SD confermato da browser a 192.168.4.1 e API status. Risposta: owner NONE, busy false, error true, heap_free 248408 B, heap_min 236188 B, largest_internal 200704 B, http_stack_hwm 5680 B, reset_reason 1, experimental_handoff true. Errore storage compatibile con SD assente. Log flash PoC non acquisito; esecuzione osservata tramite HTTP. Credenziale AP temporanea non pubblicata.
+- Gate 1 PARTIAL; gate 2 PARTIAL (enumerazione/lettura PC exFAT); gate 3 PARTIAL limitatamente al prerequisito Wi-Fi/HTTP, handoff non eseguito; gate 4 BLOCKED, gate 5 NOT-RUN. Nessun gate fisico complessivo PASS. Mancano FAT32 sacrificabile, verifica recupero/risorse sotto carico, persistenza, Hach e rilascio host, SMB.
+
+Prossima prova: microSD FAT32 dedicata, verifica PC scrittura/append/hash/espulsione/riconnessione, poi handoff PC controllato e ritorno. Solo dopo prerequisiti pertinenti, prova TL2310 in acquisizione con misure non produttive e confronto indipendente; nessun handoff Hach senza evidenza di flush/rilascio. Non usare dati insostituibili.
+
 ## 1. Strategia
 
-Un solo progetto ESP-IDF, esteso per incrementi. Obiettivo prioritario: sostituire la rimozione fisica della chiavetta. Non anticipare il prodotto completo prima di verificare MSC e handoff sul TL2310. Consentire sviluppo locale anche se la rete SMB non è disponibile; ogni gate blocca le funzionalità pertinenti, tutti i gate applicabili e SPEC 02 bloccano il rilascio completo.
+Un solo progetto ESP-IDF, esteso per incrementi. Obiettivo prioritario: sostituire la rimozione fisica della chiavetta. Anticipare integrazioni reversibili e test isolati secondo revisione 10/12; non attivare il prodotto completo prima di verificare MSC e handoff sul TL2310. Consentire sviluppo locale anche se la rete SMB non è disponibile; ogni gate blocca le funzionalità pertinenti, tutti i gate applicabili e SPEC 02 bloccano il rilascio completo.
 
 Non sviluppare parser Hach nel firmware, cumulativo grezzo, sessioni utente o applicative, gestione utenti, scheduler multipli, cataloghi o framework di sincronizzazione. Non modificare mockup, licenza, visibilità o main senza richiesta.
 
@@ -35,7 +60,7 @@ Non sviluppare parser Hach nel firmware, cumulativo grezzo, sessioni utente o ap
 - [x] Preparare una checklist hardware/gates.md e istruzioni bring-up. Annotare commit, versione toolchain, PASS/FAIL/PARTIAL/BLOCKED/NOT-RUN ed evidenze.
 - [ ] Se disponibili prima del dongle: prova chiavetta normale su TL2310, ricreazione file, misure senza USB, esportazione manuale e CSV anonimizzato; raccogliere requisiti SMB non sensibili. Prove precedenti su chiavetta normale parziali; completare al gate 2/4, opzionale prima dell'hardware.
 
-**Uscita A:** build PoC USB/SD/web riuscita e riproducibile, esiti test e guida flash. Eventuali altre build/test separati esplicitati. Nessuna dichiarazione di funzionamento fisico. **Uscita A software soddisfatta:** [CI 47544129199](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199), commit sorgente `76d8cc53fdab687f6b3a29c72f49b29b0be1e70c`; prove fisiche ancora bloccate.
+**Uscita A:** build PoC USB/SD/web riuscita e riproducibile, esiti test e guida flash. Eventuali altre build/test separati esplicitati. Nessuna dichiarazione di funzionamento fisico. **Uscita A software soddisfatta:** [CI 47544129199](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199), commit sorgente `76d8cc53fdab687f6b3a29c72f49b29b0be1e70c`; prove fisiche iniziate il 10/12; gate ancora parziali.
 
 ## 3. HARDWARE REQUIRED — Rischi fondamentali
 
@@ -62,7 +87,7 @@ Utilizzare microSD di test FAT32, chiavetta normale di riferimento, PC Windows, 
 - [ ] Ripetere almeno 20 cicli proposti con più accensioni, archiviazione e ritorno semplice; verificare record attesi, originali e assenza riavvii Hach.
 - PASS: procedura ripetibile sufficientemente sicura; esclusività e persistenza dimostrate nelle condizioni supportate. Se cache o ricreazione restano irrisolte, STOP consultazione/chiusura; non forzare l'handoff.
 
-Gate 1–3 precedono l'implementazione produttiva locale. I lavori indipendenti possono proseguire senza dichiarare i gate superati.
+Gate 1–3 precedono l'attivazione produttiva locale. I lavori indipendenti e le integrazioni protette possono proseguire secondo revisione 10/12 senza dichiarare i gate superati.
 
 ## 4. Sviluppo funzionale per incrementi
 
@@ -104,7 +129,7 @@ Implementazione:
 
 ### D — SPEC 02 e integrazione
 
-Aggiornamento requisiti 2026-12-07: schema base Hach osservato nella SPEC 02 v0.5, ID report da Commento:, NTU fissa con validazione unità risultato e senza conversioni. Sviluppo/test browser isolati con fixture non produttive possibili su incarico esplicito; non anticipare integrazione o rilassare gate fisici. Attività preparatoria autorizzata: core JavaScript isolato in [report-manager/](../../report-manager/README.md), parser e motore con test sintetici; non equivale a completare D o l'integrazione. 24/24 test PASS anche in [Node CI](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47818568090); nessun gate fisico superato.
+Aggiornamento requisiti 2026-12-07: schema base Hach osservato nella SPEC 02 v0.5, ID report da Commento:, NTU fissa con validazione unità risultato e senza conversioni. Sviluppo/test browser isolati con fixture non produttive possibili su incarico esplicito; non rilassare gate fisici; integrazione protetta anticipabile secondo revisione 10/12. Attività preparatoria autorizzata: core JavaScript isolato in [report-manager/](../../report-manager/README.md), parser e motore con test sintetici; non equivale a completare D o l'integrazione. 24/24 test PASS anche in [Node CI](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47818568090); nessun gate fisico superato.
 - [ ] Implementare impostazioni reali con validazione atomica prima di modificare stato, NVS protetta, gestione credenziali e import/export senza segreti; collaudare display/LED, soglia SD, timer e backup. Mockup: bozze multi-categoria, conferma scarto, salvataggio locale best effort, import/export e reset demo; non riutilizzare persistenza browser o autenticazione demo nel firmware.
 - [ ] Implementare apertura in sola lettura dei CSV archiviati e ricerca ID sui cumulativi locali, mese/tutti i mesi, senza ricalcolare i valori storici. Scansione sequenziale e limiti di memoria, annullamento, errore parziale, mesi solo rete esclusi. Testare ID con zeri iniziali, occorrenze ripetute, date misura diverse dal mese archivio, nessun risultato, file non leggibile, ritorno e cleanup. Mockup dimostrativo aggiornato; funzionalità produttiva non implementata.
 - [ ] Completare i casi Hach non osservati (errori, log, varianti, operatore misura) e il contratto della [SPEC 02](../specs/02-report-manager.md) su CSV reale anonimizzato. Vista Misurazioni e pannello admin già aggiornati nel mockup; verificare i flussi nel browser prima della UI produttiva.
