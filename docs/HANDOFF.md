@@ -1,8 +1,33 @@
 # Handoff — Smart USB Manager
 
-Aggiornato 2026-12-07 — **sviluppo pre-hardware concluso: firmware PoC fase A e Report Manager V9 di collaudo verificati; prossimo lavoro al ricevimento del T-Dongle-S3 fisico.** SPEC 01 v1.7, SPEC 02 v0.5, piano v1.5 e mockup approvato costituiscono la baseline funzionale corrente sul branch `feature/firmware-foundation`. La baseline precedente è su main, HEAD verificato `efc0c28621a97066eb03a7086a0629c2b0926341`; il sorgente V9 verificato è `9fde29a98817a0d05c92bdb2f958280e884edf26`. Nessun merge eseguito. Un eventuale merge pre-hardware è ammissibile come consolidamento, non come rilascio operativo, ma richiede autorizzazione esplicita dell'utente; se autorizzato, ripartire da main aggiornato su branch hardware dedicato. Altrimenti riutilizzare il branch corrente. Non proseguire con nuove funzionalità o redesign in attesa dell'hardware.
+Aggiornato 2026-12-10 — fase A software completata; primi riscontri fisici USB MSC e Wi-Fi/HTTP eseguiti separatamente. Gate 1–3 PARTIAL. Sequenza di integrazione anticipata autorizzata, senza rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5, piano v1.6 e mockup approvato restano baseline.
 
-## Sintesi per il nuovo agente
+## Revisione sequenza autorizzata — 2026-12-10
+
+L'utente autorizza ad anticipare lo sviluppo verso un firmware quasi completo dopo i primi riscontri fisici separati USB MSC e HTTP. Questa revisione modifica l'ordine di sviluppo, non le SPEC, i criteri dei gate o l'autorizzazione al rilascio. Restare sul branch feature/firmware-foundation, nessun merge main. Le indicazioni storiche di non iniziare C1–D prima dei gate sono superate solo per preparazione/integrazione reversibile e test isolati come segue.
+
+1. Conservare firmware PoC verificato come riferimento riproducibile; registrare commit, lock, SHA-256 dei BIN locali e stato reale. Prima di ogni nuovo flash conservare la build funzionante. Non abilitare nuove operazioni SD nel firmware usato per il primo collaudo Hach.
+2. C4/D anticipabili: integrare mockup approvato (non ridisegnarlo), core browser V9 e layout stampa V8, configurazione validata, NVS e protezione admin, display/LED dopo verifica pin/revisione, stato e diagnostica reali. Funzioni prive di backend devono risultare indisponibili, non simulare successo. Test sintetici e regressione browser/firmware; non chiamare questa integrazione produttiva completata.
+3. C1 anticipabile: contratti API e implementazione read-only con accesso esclusivamente in ownership FIRMWARE, revisione input, limiti/streaming, path ammessi, serializzazione, timeout, rifiuto stato obsoleto e test. Nessuna lettura FAT in USB_HOST/NONE; lasciare consultazione Hach disabilitata fino al gate 3. Mantenere PoC PC esplicito, non confonderlo con sicurezza host.
+4. C2/D anticipabili in isolamento: contratto chiusura, payload cumulativo, correzioni ID, recovery e collisioni con fixture e test di interruzione. Nessuna chiusura/archiviazione/scrittura produttiva attivabile prima del gate 3 e della verifica del contratto SPEC 02/clock; niente cancellazioni automatiche. Integrare archivio read-only rispettando ownership e gate.
+5. C3 anticipabile in isolamento: adattatore libsmb2 e test locali, timeout/errori, nessuna connessione non autorizzata, backup e pulizia reali bloccati fino al gate 4 e ai prerequisiti locali. Nessun segreto in Git; niente SMB1 o eFuse non approvate.
+6. Ogni incremento deve avere build e test di regressione, evidenze e limiti dichiarati; se il gate fallisce, correggere il sottosistema interessato, non aggirare la protezione. Gate 5 e approvazione operativa obbligatori.
+
+Priorità del prossimo giorno di laboratorio (11/12): usare PoC già funzionante e microSD FAT32 sacrificabile, completare preliminari PC e poi acquisizione Hach non produttiva. Non subordinare questa prova alla UI completa; non sostituire i test hardware con sviluppo. Nessun nuovo firmware integrato è dichiarato pronto per il campo in assenza di build/test.
+
+## Evidenze fisiche — 2026-12-10 (riferite dall'operatore)
+
+- Scheda etichettata T-Dongle-S3 standard, FCC ID 2ASYE-T-DONGLE-S3; revisione PCB e PSRAM non verificate. Prima accensione con alimentatore 5 V/1 A, display di fabbrica visibile.
+- ROM bootloader accessibile su COM3, USB Serial/JTAG. esptool 5.7.0: ESP32-S3 QFN56 rev v0.2, flash 16 MiB quad, 3,3 V. Backup integrale di fabbrica 16777216 B, SHA-256 `f6b2e3a5731fb4fd2234a4974eb80f6ad4d0336b2d62e003b572bcfee16bf898`, verifica diretta digest matched; conservato sul PC, non in Git.
+- ZIP CI 47544129199, sorgente 76d8cc53fdab687f6b3a29c72f49b29b0be1e70c: SHA-256 ZIP e 14 file del manifesto corrispondenti. Flash standard autorizzato: bootloader 20832 B a 0x0, partizioni 3072 B a 0x8000, app 319552 B a 0x10000; hash verificati da esptool. Nessun erase-flash integrale.
+- Windows riconosce USB MSC e mostra il contenuto di una microSD exFAT. Solo osservazione di lettura/visibilità, non prova di scrittura o persistenza, né di mount locale exFAT/FAT32. Scheda con dati importanti esclusa dalle ulteriori prove.
+- Clone Windows del branch a HEAD 7b8317d99274562d228670b762f7d95baff44fc9; ESP-IDF 5.5.4 attivo, build standard 319552 B PASS, build locale AP + handoff 911136 B PASS, 41% circa della partizione app disponibile. Hash BIN locale e lock effettivo non ancora registrati; nessuna affermazione di identità binaria con CI.
+- Avvio PoC Wi-Fi senza SD confermato da browser a 192.168.4.1 e API status. Risposta: owner NONE, busy false, error true, heap_free 248408 B, heap_min 236188 B, largest_internal 200704 B, http_stack_hwm 5680 B, reset_reason 1, experimental_handoff true. Errore storage compatibile con SD assente. Log flash PoC non acquisito; esecuzione osservata tramite HTTP. Credenziale AP temporanea non pubblicata.
+- Gate 1 PARTIAL; gate 2 PARTIAL (enumerazione/lettura PC exFAT); gate 3 PARTIAL limitatamente al prerequisito Wi-Fi/HTTP, handoff non eseguito; gate 4 BLOCKED, gate 5 NOT-RUN. Nessun gate fisico complessivo PASS. Mancano FAT32 sacrificabile, verifica recupero/risorse sotto carico, persistenza, Hach e rilascio host, SMB.
+
+Prossima prova: microSD FAT32 dedicata, verifica PC scrittura/append/hash/espulsione/riconnessione, poi handoff PC controllato e ritorno. Solo dopo prerequisiti pertinenti, prova TL2310 in acquisizione con misure non produttive e confronto indipendente; nessun handoff Hach senza evidenza di flush/rilascio. Non usare dati insostituibili.
+
+## Sintesi per il nuovo agente (baseline storica 07/12; prevalgono aggiornamenti 10/12)
 
 | Area | Stato corrente |
 |---|---|
@@ -14,7 +39,7 @@ Aggiornato 2026-12-07 — **sviluppo pre-hardware concluso: firmware PoC fase A 
 | Archivio V9 | Consultazione/ricerca su cartella Backup del PC, test PASS; prova manuale V9 non confermata |
 | Gate 1–5, configurazione persistente, API, archiviazione recuperabile, SMB | Da eseguire/integrare secondo prerequisiti; nessun gate fisico PASS |
 
-**Primo incarico:** gate 1 (identificazione scheda e flash controllato), poi gate 2–3 su PC e TL2310 come descritto sotto. Non rifare il Report Manager né usare V9 come layout generale definitivo: portare le funzionalità collaudate nel mockup approvato, eliminare selettore file/cartella PC e diciture COLLAUDO nell'interfaccia produttiva, conservare integralmente layout stampa V8 e interazioni essenziali. Il core JS resta sul browser. Non confondere download/copia/stampa con chiusura persistente.
+**Primo incarico hardware:** riprendere gate 1–3 dalla microSD di prova FAT32; in parallelo seguire la revisione della sequenza sopra. Non rifare il Report Manager né usare V9 come layout generale definitivo: portare le funzionalità collaudate nel mockup approvato, eliminare selettore file/cartella PC e diciture COLLAUDO nell'interfaccia produttiva, conservare integralmente layout stampa V8 e interazioni essenziali. Il core JS resta sul browser. Non confondere download/copia/stampa con chiusura persistente.
 
 ## Documenti autorevoli
 
@@ -63,7 +88,7 @@ Stack candidato ESP-IDF/C++, TinyUSB/esp_tinyusb, microSD FAT32, NVS, HTTP/HTTPS
 
 ## Ripartenza con un nuovo agente — incarico immediato
 
-**Quando l'utente conferma che il T-Dongle-S3 è arrivato: avviare esclusivamente il collaudo hardware (fase B / gate 1–3 del piano v1.5).** Non ricominciare la fase A o il core browser V9, non ridisegnare il mockup e non iniziare C1–D produttivi prima dei relativi gate. Non effettuare merge su main senza autorizzazione esplicita. In assenza di merge, continuare sul branch esistente; dopo merge autorizzato, usare un branch hardware dedicato da main aggiornato.
+**Baseline storica di ripartenza del 07/12, superata per le attività indipendenti dalla revisione 10/12 in testa al documento.** Non ricominciare la fase A o il core browser V9, non ridisegnare il mockup e non attivare C1–D produttivi prima dei relativi gate. Non effettuare merge su main senza autorizzazione esplicita. In assenza di merge, continuare sul branch esistente; dopo merge autorizzato, usare un branch hardware dedicato da main aggiornato.
 
 1. Leggere integralmente questo handoff, entrambe le SPEC, piano v1.5, report fase A, README firmware e hardware/gates.md. Verificare HEAD di `feature/firmware-foundation`, main, eventuali commit successivi e CI; seguire la scelta branch indicata sopra. Su PC con accesso al repository: checkout del branch; se il clone esiste già, aggiornare solo con fast-forward. Non resettare il lavoro dell'utente.
 2. **Primo passo concreto:** identificare modello standard, revisione PCB e microSD di test FAT32; verificare pinout/flash/PSRAM, materiale per diagnostica UART 3,3 V (non obbligatorio per ogni prova), ambiente Windows/ESP-IDF e disponibilità del PC. Chiedere solo le informazioni fisiche mancanti (ad es. foto revisione o COM rilevata), non decisioni già consolidate. Non iniziare dal torbidimetro né usare dati reali.
