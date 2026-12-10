@@ -1,4 +1,4 @@
-# Hardware gates — NOT-RUN / BLOCKED
+# Hardware gates — PARTIAL / BLOCKED
 
 Checkpoint 2026-12-05: phase A software PASS ([evidence](../docs/phase-a-pre-hardware.md), [CI 47544129199](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/47544129199)); no physical test executed. Resume on `feature/firmware-foundation`, not main. Tested source `76d8cc53fdab687f6b3a29c72f49b29b0be1e70c`. See [handoff](../docs/HANDOFF.md) and [Windows build/flash](../firmware/README.md). Begin with PC-only portions of gates 1–3 before attempting TL2310 handoff; full gate PASS still requires applicable Hach checks. The PC-only preliminary checks do not relax any gate criterion.
 
@@ -6,11 +6,23 @@ Record date, board revision, firmware commit, toolchain/lockfile, binary hash, S
 
 | Gate | Initial status | Prerequisite |
 |---|---|---|
-| 1 board/SD/power | BLOCKED | Physical T-Dongle-S3, built and identified firmware |
-| 2 MSC/CSV | BLOCKED | Gate 1; PC first, then TL2310 |
-| 3 handoff/cache | BLOCKED | Gates 1–2 and explicit controlled test procedure |
+| 1 board/SD/power | PARTIAL | Physical T-Dongle-S3, built and identified firmware |
+| 2 MSC/CSV | PARTIAL | Gate 1; PC first, then TL2310 |
+| 3 handoff/cache | PARTIAL (solo HTTP, handoff NOT-RUN) | Gates 1–2 and explicit controlled test procedure |
 | 4 SMB | BLOCKED | Authorized share and physical/network test environment |
 | 5 integration | NOT-RUN | C1–D and gates 1–4 |
+
+## Evidenze fisiche — 2026-12-10 (riferite dall'operatore)
+
+- Scheda etichettata T-Dongle-S3 standard, FCC ID 2ASYE-T-DONGLE-S3; revisione PCB e PSRAM non verificate. Prima accensione con alimentatore 5 V/1 A, display di fabbrica visibile.
+- ROM bootloader accessibile su COM3, USB Serial/JTAG. esptool 5.7.0: ESP32-S3 QFN56 rev v0.2, flash 16 MiB quad, 3,3 V. Backup integrale di fabbrica 16777216 B, SHA-256 `f6b2e3a5731fb4fd2234a4974eb80f6ad4d0336b2d62e003b572bcfee16bf898`, verifica diretta digest matched; conservato sul PC, non in Git.
+- ZIP CI 47544129199, sorgente 76d8cc53fdab687f6b3a29c72f49b29b0be1e70c: SHA-256 ZIP e 14 file del manifesto corrispondenti. Flash standard autorizzato: bootloader 20832 B a 0x0, partizioni 3072 B a 0x8000, app 319552 B a 0x10000; hash verificati da esptool. Nessun erase-flash integrale.
+- Windows riconosce USB MSC e mostra il contenuto di una microSD exFAT. Solo osservazione di lettura/visibilità, non prova di scrittura o persistenza, né di mount locale exFAT/FAT32. Scheda con dati importanti esclusa dalle ulteriori prove.
+- Clone Windows del branch a HEAD 7b8317d99274562d228670b762f7d95baff44fc9; ESP-IDF 5.5.4 attivo, build standard 319552 B PASS, build locale AP + handoff 911136 B PASS, 41% circa della partizione app disponibile. Hash BIN locale e lock effettivo non ancora registrati; nessuna affermazione di identità binaria con CI.
+- Avvio PoC Wi-Fi senza SD confermato da browser a 192.168.4.1 e API status. Risposta: owner NONE, busy false, error true, heap_free 248408 B, heap_min 236188 B, largest_internal 200704 B, http_stack_hwm 5680 B, reset_reason 1, experimental_handoff true. Errore storage compatibile con SD assente. Log flash PoC non acquisito; esecuzione osservata tramite HTTP. Credenziale AP temporanea non pubblicata.
+- Gate 1 PARTIAL; gate 2 PARTIAL (enumerazione/lettura PC exFAT); gate 3 PARTIAL limitatamente al prerequisito Wi-Fi/HTTP, handoff non eseguito; gate 4 BLOCKED, gate 5 NOT-RUN. Nessun gate fisico complessivo PASS. Mancano FAT32 sacrificabile, verifica recupero/risorse sotto carico, persistenza, Hach e rilascio host, SMB.
+
+Prossima prova: microSD FAT32 dedicata, verifica PC scrittura/append/hash/espulsione/riconnessione, poi handoff PC controllato e ritorno. Solo dopo prerequisiti pertinenti, prova TL2310 in acquisizione con misure non produttive e confronto indipendente; nessun handoff Hach senza evidenza di flush/rilascio. Non usare dati insostituibili.
 
 ## Bring-up — gate 1
 
