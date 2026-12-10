@@ -1,0 +1,198 @@
+#pragma once
+#include "field_paths.hpp"
+#include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <dirent.h>
+#include <fcntl.h>
+#include <string>
+#include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+// Real filesystem implementation for a sacrificial, explicitly marked FieldTest root.
+// Never invoked on the production logger. Work directories retained as test evidence.
+// Fault injection is host-test-only via an optional callback at safe checkpoints.
+namespace smartusb::archive_test {
+using std::string;using std::vector;
+inline constexpr char HEADER[]="Data misura;Ora;ID campione;NTU;Operatore;Data report;Sede;Cespite\r\n";
+inline constexpr size_t MAX_FILE=8*1024*1024,MAX_PAYLOAD=16384,MAX_FILES=16;
+inline bool absent(const string &p){struct stat s{};return stat(p.c_str(),&s)!=0&&errno==ENOENT;}
+inline bool regular(const string &p){struct stat s{};return stat(p.c_str(),&s)==0&&S_ISREG(s.st_mode);}
+inline bool directory(const string &p){struct stat s{};return stat(p.c_str(),&s)==0&&S_ISDIR(s.st_mode);}
+inline bool mkdir_ok(const string &p){return mkdir(p.c_str(),0700)==0||directory(p);}
+inline bool write_all(FILE *f,const void *p,size_t n){return fwrite(p,1,n,f)==n;}
+inline bool close_write(FILE *f,bool good){
+    if(fflush(f)!=0)good=false;
+    if(fsync(fileno(f))!=0)good=false;
+    return fclose(f)==0&&good;
+}
+inline FILE *create(const string &p){
+    int fd=open(p.c_str(),O_WRONLY|O_CREAT|O_EXCL,0600);
+    if(fd<0)return nullptr;
+    FILE *f=fdopen(fd,"wb");if(!f)close(fd);return f;
+}
+inline bool save(const string &p,const string &v){
+    FILE *f=create(p);if(!f)return false;return close_write(f,write_all(f,v.data(),v.size()));
+}
+inline bool small(const string &p,string &out,size_t limit){
+    FILE *f=fopen(p.c_str(),"rb");if(!f)return false;
+    char b[512];out.clear();bool good=true;
+    for(;;){size_t n=fread(b,1,sizeof(b),f);if(out.size()+n>limit){good=false;break;}out.append(b,n);if(n<sizeof(b)){good=!ferror(f);break;}}
+    return fclose(f)==0&&good;
+}
+inline bool append_file(FILE *out,const string &src,size_t skip=0){
+    FILE *f=fopen(src.c_str(),"rb");if(!f)return false;
+    bool good=fseek(f,static_cast<long>(skip),SEEK_SET)==0;
+    char b[1024];size_t total=0;
+    while(good){size_t n=fread(b,1,sizeof(b),f);total+=n;
+        if(total>MAX_FILE||!write_all(out,b,n)){good=false;break;}
+        if(n<sizeof(b)){good=!ferror(f);break;}}
+    return fclose(f)==0&&good;
+}
+inline bool equal(const string &a,const string &b){
+    FILE *x=fopen(a.c_str(),"rb");if(!x)return false;
+    FILE *y=fopen(b.c_str(),"rb");if(!y){fclose(x);return false;}
+    char u[1024],v[1024];bool good=true;size_t total=0;
+    for(;;){size_t n=fread(u,1,sizeof(u),x),m=fread(v,1,sizeof(v),y);total+=n;
+        if(total>MAX_FILE||n!=m||memcmp(u,v,n)||ferror(x)||ferror(y)){good=false;break;}
+        if(n<sizeof(u))break;}
+    if(fclose(x)!=0)good=false;
+    if(fclose(y)!=0)good=false;
+    return good;
+}
+inline bool copy_new(const string &src,const string &dst){
+    FILE *f=create(dst);if(!f)return false;
+    return close_write(f,append_file(f,src))&&equal(src,dst);
+}
+inline bool header_ok(const string &p){
+    FILE *f=fopen(p.c_str(),"rb");if(!f)return false;
+    char b[sizeof(HEADER)-1];bool ok=fread(b,1,sizeof(b),f)==sizeof(b)&&memcmp(b,HEADER,sizeof(b))==0;
+    return fclose(f)==0&&ok;
+}
+inline bool payload_ok(const string &p){
+    if(p.size()<sizeof(HEADER)-1||p.size()>MAX_PAYLOAD||p.compare(0,sizeof(HEADER)-1,HEADER)!=0||p.find('\0')!=string::npos)return false;
+    return p.size()>=2&&p.compare(p.size()-2,2,"\r\n")==0;
+}
+inline bool valid_month(const string &m){return m.size()==7&&m[4]=='-'&&year_name(m.substr(0,4).c_str())&&month_name(m.substr(5).c_str());}
+inline bool valid_job(const string &j){
+    if(j.size()!=8)return false;
+    for(char c:j)if(hex_digit(c)<0)return false;
+    return true;
+}
+inline bool names(const string &dir,vector<string> &out){
+    DIR *d=opendir(dir.c_str());if(!d)return false;
+    bool good=true;out.clear();
+    for(;;){errno=0;dirent *e=readdir(d);if(!e){good=errno==0;break;}
+        string n=e->d_name;
+        if(n=="."||n=="..")continue;
+        // Test folder intentionally contains only CSVs. Do not ignore unexpected data.
+        if(!csv_name(n.c_str())||!regular(dir+"/"+n)||out.size()>=MAX_FILES){good=false;break;}
+        for(const auto &prior:out)if(strcasecmp(prior.c_str(),n.c_str())==0)good=false;
+        if(!good)break;
+        out.push_back(n);}
+    if(closedir(d)!=0)good=false;
+    std::sort(out.begin(),out.end());return good;
+}
+struct Item{string source,destination;};
+inline string collision(const string &dir,const string &name,const vector<Item> &plan){
+    for(unsigned i=0;i<1000;++i){
+        char suffix[16];snprintf(suffix,sizeof(suffix),"_%03u.csv",i);
+        string n=i?name.substr(0,name.size()-4)+suffix:name;
+        if(!csv_name(n.c_str()))continue;
+        bool used=!absent(dir+"/"+n);
+        for(const auto &p:plan)if(strcasecmp(p.destination.c_str(),n.c_str())==0)used=true;
+        if(!used)return n;
+    }
+    return {};
+}
+inline bool load_plan(const string &work,const string &month,vector<Item> &plan,bool &had_old){
+    string data;if(!small(work+"/plan",data,8192))return false;
+    string prefix="V1\t"+month+"\t";
+    if(data.compare(0,prefix.size(),prefix)!=0||data.size()<=prefix.size()+1)return false;
+    char prior=data[prefix.size()];if((prior!='0'&&prior!='1')||data[prefix.size()+1]!='\n')return false;
+    had_old=prior=='1';size_t at=prefix.size()+2;plan.clear();
+    while(at<data.size()){
+        size_t end=data.find('\n',at),tab=data.find('\t',at);
+        if(end==string::npos||tab==string::npos||tab>=end||plan.size()>=MAX_FILES)return false;
+        Item p{data.substr(at,tab-at),data.substr(tab+1,end-tab-1)};
+        if(!csv_name(p.source.c_str())||!csv_name(p.destination.c_str()))return false;
+        for(const auto &old:plan)if(!strcasecmp(p.source.c_str(),old.source.c_str())||!strcasecmp(p.destination.c_str(),old.destination.c_str()))return false;
+        plan.push_back(p);at=end+1;
+    }
+    return !plan.empty();
+}
+// Returns a stable status string, never reports success after partial work.
+inline const char *run(const string &root,const string &job,const string &month,const string &payload,
+                       bool (*stop)(int)=nullptr){
+    string marker;
+    if(!small(root+"/ENABLE-TEST.txt",marker,64)||marker!="SMARTUSB-FIELD-TEST\n")return "TEST_MARKER_REQUIRED";
+    if(!valid_job(job)||!valid_month(month)||!payload_ok(payload))return "INVALID_REQUEST";
+    const string src=root+"/logger",backup=root+"/Backup",year=backup+"/"+month.substr(0,4),
+      dest=year+"/"+month.substr(5),raw=dest+"/Originali",cumulative=dest+"/"+month+".csv",
+      jobs=root+"/work",work=jobs+"/"+job;
+    if(!directory(src)||!mkdir_ok(backup)||!mkdir_ok(year)||!mkdir_ok(dest)||!mkdir_ok(raw)||!mkdir_ok(jobs))return "DIRECTORY_ERROR";
+    vector<Item> plan;bool had_old=false;
+    if(absent(work)){
+        // One unresolved prepared job at a time; stop if another ready but not done.
+        DIR *d=opendir(jobs.c_str());if(!d)return "WORK_ERROR";
+        bool pending=false;
+        for(;;){errno=0;dirent *e=readdir(d);if(!e){if(errno)pending=true;break;}
+            string n=e->d_name;if(n=="."||n=="..")continue;
+            if(valid_job(n)&&!absent(jobs+"/"+n+"/ready")&&absent(jobs+"/"+n+"/done")){pending=true;break;}}
+        if(closedir(d)!=0)pending=true;
+        if(pending)return "OTHER_JOB_PENDING";
+        vector<string> list;if(!names(src,list)||list.empty())return "NO_OR_INVALID_CSV";
+        had_old=!absent(cumulative);
+        if(had_old&&(!regular(cumulative)||!header_ok(cumulative)))return "INVALID_CUMULATIVE";
+        if(!mkdir_ok(work)||!mkdir_ok(work+"/raw"))return "WORK_ERROR";
+        string manifest="V1\t"+month+"\t"+(had_old?"1\n":"0\n");
+        for(const auto &name:list){
+            string target=collision(raw,name,plan);if(target.empty())return "COLLISION";
+            if(!copy_new(src+"/"+name,work+"/raw/"+name))return "STAGE_RAW_ERROR";
+            plan.push_back({name,target});manifest+=name+"\t"+target+"\n";
+        }
+        if(!save(work+"/payload",payload)||!save(work+"/plan",manifest))return "STAGE_PLAN_ERROR";
+        if(had_old&&!copy_new(cumulative,work+"/old"))return "STAGE_OLD_ERROR";
+        FILE *f=create(work+"/new");if(!f)return "STAGE_NEW_ERROR";
+        bool good=(!had_old||append_file(f,work+"/old"))&&append_file(f,work+"/payload",had_old?sizeof(HEADER)-1:0);
+        if(!close_write(f,good)||!header_ok(work+"/new")||!save(work+"/ready","READY\n"))return "STAGE_NEW_ERROR";
+    }
+    string saved,ready;
+    if(!small(work+"/ready",ready,16)||ready!="READY\n"||
+       !small(work+"/payload",saved,MAX_PAYLOAD)||saved!=payload||!load_plan(work,month,plan,had_old))return "INCOMPLETE_OR_CONFLICTING_JOB";
+    if(!absent(work+"/done")){
+        string done;if(!small(work+"/done",done,16)||done!="DONE\n")return "INVALID_DONE";
+        if(!equal(cumulative,work+"/new"))return "DONE_CUMULATIVE_CHANGED";
+        for(const auto &p:plan)if(!equal(raw+"/"+p.destination,work+"/raw/"+p.source))return "DONE_ORIGINAL_CHANGED";
+        return "ALREADY_DONE";
+    }
+    if(stop&&stop(1))return "INJECTED_STOP";
+    for(const auto &p:plan){
+        const string stage=work+"/raw/"+p.source,target=raw+"/"+p.destination,source=src+"/"+p.source;
+        if(!regular(stage)||(!absent(source)&&!equal(source,stage)))return "SOURCE_CHANGED";
+        if(absent(target)){if(!copy_new(stage,target))return "PUBLISH_RAW_ERROR";}
+        else if(!equal(stage,target))return "ORIGINAL_CONFLICT";
+    }
+    if(stop&&stop(2))return "INJECTED_STOP";
+    if(!equal(cumulative,work+"/new")){
+        if(!absent(cumulative)){
+            if(!had_old||!equal(cumulative,work+"/old")||!absent(work+"/previous"))return "CUMULATIVE_CONFLICT";
+            if(rename(cumulative.c_str(),(work+"/previous").c_str())!=0||!equal(work+"/previous",work+"/old"))return "OLD_RENAME_ERROR";
+        }else if(had_old&&!equal(work+"/previous",work+"/old"))return "PREVIOUS_NOT_VERIFIED";
+        if(!copy_new(work+"/new",cumulative))return "PUBLISH_CUMULATIVE_ERROR";
+    }
+    if(stop&&stop(3))return "INJECTED_STOP";
+    if(!equal(cumulative,work+"/new"))return "CUMULATIVE_VERIFY_ERROR";
+    for(const auto &p:plan)if(!equal(raw+"/"+p.destination,work+"/raw/"+p.source))return "ORIGINAL_VERIFY_ERROR";
+    for(const auto &p:plan){
+        const string source=src+"/"+p.source;
+        if(!absent(source)&&(!equal(source,work+"/raw/"+p.source)||unlink(source.c_str())!=0))return "SOURCE_REMOVE_ERROR";
+        if(stop&&stop(4))return "INJECTED_STOP";
+    }
+    if(!save(work+"/done","DONE\n"))return "DONE_MARKER_ERROR";
+    return "DONE";
+}
+}

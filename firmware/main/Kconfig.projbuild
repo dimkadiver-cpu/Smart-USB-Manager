@@ -34,4 +34,11 @@ menu "Smart USB Manager - laboratory PoC"
     config SMART_USB_POC_HOSTNAME
         string "Test DHCP hostname"
         default "smartusb-poc"
+    config SMART_USB_POC_ARCHIVE_TEST
+        bool "Enable isolated persistent archive test (FieldTest directory only)"
+        default n
+        help
+            Sacrificial FAT32 media on PC only, explicit marker required.
+            Moves/deletes only synthetic CSVs in FieldTest/logger.
+            Never writes the actual Hach logger.
 endmenu

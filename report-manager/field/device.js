@@ -15,6 +15,23 @@ document.querySelector(".nav-caption").textContent="Impostazioni report · bozza
 document.querySelector(".lab-notice strong").textContent="Collaudo — lettura SD protetta e file di prova locali";
 document.querySelector(".lab-notice p").textContent="I CSV del dongle sono accessibili solo in consultazione PoC da PC. Modifiche, stampa e cumulativo rimangono nel browser; nessuna archiviazione sul dispositivo.";
 const fieldMsg=t=>$("#field-message").textContent=t;
+const archiveTestPanel=document.createElement("details");archiveTestPanel.className="card lab-config";
+archiveTestPanel.innerHTML='<summary><strong>Chiusura persistente — test isolato</strong></summary><div style="padding:14px;display:grid;gap:8px"><p class="small muted">Solo PC, FAT32 sacrificabile, firmware test abilitato. Preparare FieldTest/ENABLE-TEST.txt con SMARTUSB-FIELD-TEST e LF, FieldTest/logger con copie sintetiche. Non tocca logger Hach. Non applica correzioni ID ai file SD.</p><div class="lab-fields"><label>Mese test<input id="archive-test-month" type="month"></label><label>Codice lavoro (8 hex)<input id="archive-test-job" maxlength="8"></label></div><button id="archive-test-run" class="btn secondary">Archivia copie sintetiche</button><p id="archive-test-message" role="status"></p></div>';
+fieldPanel.after(archiveTestPanel);
+$("#archive-test-job").value=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,"0")).join("");
+$("#archive-test-run").addEventListener("click",async()=>{
+    const msg=$("#archive-test-message"),btn=$("#archive-test-run");
+    if(!confirm("Confermi esclusivamente copie sintetiche in FieldTest/logger, con SD sacrificabile?"))return;
+    btn.disabled=true;
+    try{
+      if(!state.report||state.edits.size)throw Error("Report richiesto; correzioni non ammesse in questa prova persistente");
+      const data=await fieldList("logger");
+      const payload=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:$("#print-site").value,asset:$("#print-asset").value});
+      const r=await fetch("/api/field/archive-test",{method:"POST",headers:{"X-Field-Read":"yes","X-Field-Write":"archive-test","X-Field-Revision":data.revision,"Content-Type":"application/json"},body:JSON.stringify({job:$("#archive-test-job").value,month:$("#archive-test-month").value,payload})});
+      msg.textContent=r.status+" "+await r.text()+" · Conservare stesso codice, mese e payload per retry.";
+    }catch(e){msg.textContent="Esito non confermato: "+e.message;}
+    finally{btn.disabled=false;void fieldRefresh();}
+});
 const nav=document.querySelector(".tabs");
 const gear=document.createElement("button");gear.type="button";gear.className="tab";gear.textContent="Impostazioni";gear.setAttribute("aria-label","Impostazioni report");
 nav.append(gear);

@@ -41,7 +41,7 @@ jobs:
             idf.py -B build-poc -D SDKCONFIG=sdkconfig.ci-poc size
             # Compile the live AP/HTTP code path with a public, throwaway test value.
             # Do not publish this configuration or its binary.
-            printf '%s\n' 'CONFIG_SMART_USB_POC_AP_PASSWORD="CI-compile-only"' 'CONFIG_SMART_USB_POC_LED=y' 'CONFIG_SMART_USB_POC_LCD=y' > sdkconfig.ci-ap.defaults
+            printf '%s\n' 'CONFIG_SMART_USB_POC_AP_PASSWORD="CI-compile-only"' 'CONFIG_SMART_USB_POC_LED=y' 'CONFIG_SMART_USB_POC_LCD=y' 'CONFIG_SMART_USB_POC_ARCHIVE_TEST=y' > sdkconfig.ci-ap.defaults
             idf.py -B build-ap-check -D SDKCONFIG=sdkconfig.ci-ap -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.poc.defaults;sdkconfig.ci-ap.defaults' build
             idf.py -B build-ap-check -D SDKCONFIG=sdkconfig.ci-ap size
             grep -Fx 'CONFIG_SMART_USB_POC_AP_PASSWORD="CI-compile-only"' sdkconfig.ci-ap
