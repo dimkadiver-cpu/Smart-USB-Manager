@@ -113,6 +113,7 @@ static const char *run(const string &month){
     using namespace smartusb::archive_test;
     if(!valid_month(month))return "INVALID_MONTH";
     string marker;if(!small("/sd/FieldTest/ENABLE-TEST.txt",marker,64)||marker!="SMARTUSB-FIELD-TEST\n")return "TEST_MARKER_REQUIRED";
+    if(pending_work("/sd/FieldTest/work"))return "ARCHIVE_JOB_PENDING";
     init_credentials();
     if(!ipv4(credentials.server)||!safe_share(credentials.share)||!strlen(credentials.user))return "TEST_SHARE_NOT_CONFIGURED";
     esp_netif_ip_info_t info{};

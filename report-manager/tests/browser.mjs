@@ -128,6 +128,7 @@ const test=async function(csv,fieldMode){
     };
     async function until(fn){for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error("field action timeout");}
     try{
+      gear.click();assert(settingsDialog.open,"single settings dialog opens");$("#field-settings-close").click();assert(!settingsDialog.open,"settings dialog closes");
       await fieldRefresh();assert($("#field-load").disabled,"USB owner denies read control");
       remoteOwner="FIRMWARE";await fieldRefresh();assert(!$("#field-load").disabled,"consultation enables read");
       $("#field-load").click();await until(()=>!field.loading);assert(state.files.length===1&&state.files[0].fileKey==="test.csv"&&state.report.counts.raw===5,"device CSV import");
@@ -154,7 +155,7 @@ const browser=process.env.BROWSER||"google-chrome";
 // Real-time CDP polling: virtual-time dump-dom can finish before FileReader/image
 // decoding and canvas callbacks have completed.
 const profile=join(dir,"chrome-profile");
-const chrome=spawn(browser,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--remote-debugging-port=0","--user-data-dir="+profile,"file://"+page],{stdio:"ignore"});
+const chrome=spawn(browser,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--remote-debugging-port=0","--user-data-dir="+profile,"file://"+page],{stdio:"ignore",detached:process.platform!=="win32"});
 let ws;
 try{
   const until=Date.now()+30000;
@@ -182,8 +183,11 @@ try{
   const status=await poll(()=>evaluate('document.querySelector("#browser-test-result")?.textContent || ""'));
   if(status!=="BROWSER_TEST_PASS")throw Error("Browser test failed: "+status);
 }finally{
-  ws?.close();chrome.kill();
+  ws?.close();
+  function signal(sig){try{if(process.platform==="win32")chrome.kill(sig);else if(chrome.pid)process.kill(-chrome.pid,sig);}catch(e){if(e.code!=="ESRCH")throw e;}}
+  signal("SIGTERM");
   if(chrome.exitCode===null&&chrome.signalCode===null)await new Promise(ok=>{chrome.once("exit",ok);setTimeout(ok,2000).unref();});
+  signal("SIGKILL");await delay(400);
 }
 console.log("PASS Chromium: import, rendered rows, QC, LOQ, duplicate selection, exclusion, range, edit, print content, PNG/JPEG/WebP upload and rejection, raw, invalid import, scope block, clear");
-}finally{rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200});}
+}finally{for(let attempt=0;;attempt++){try{rmSync(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});break;}catch(e){if(attempt>=5||!["ENOTEMPTY","EBUSY","EPERM"].includes(e.code))throw e;await delay(400);}}}

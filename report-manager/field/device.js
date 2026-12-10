@@ -2,7 +2,7 @@
 const field = {revision:null,archiveRevision:null,archiveRequest:0,loading:false,owner:null,originals:new Map()};
 const fieldPanel=document.createElement("section");
 fieldPanel.className="card lab-card";
-fieldPanel.innerHTML='<div class="card-head"><div><h3>Dispositivo — collaudo integrato</h3><p class="small muted">Solo microSD sacrificabile e PC. Non usare dati produttivi. Nessun comando di chiusura o backup.</p></div><a class="btn secondary" href="/diagnostics">Diagnostica PoC</a></div><p id="field-status" role="status">Connessione…</p><div class="lab-files"><button id="field-load" class="btn primary" disabled>Leggi CSV dal dongle</button><button id="field-export" class="btn secondary">Esporta cumulativo di prova</button><button id="field-originals" class="btn secondary">Prepara originali corretti</button></div><div id="field-raw-exports" class="lab-files"></div><p id="field-message" class="small muted" role="status"></p>';
+fieldPanel.innerHTML='<div class="card-head"><div><h3>Dispositivo — collaudo integrato</h3><p class="small muted">Solo microSD sacrificabile e PC. Non usare dati produttivi. Chiusura e backup solo in area test isolata.</p></div><a class="btn secondary" href="/diagnostics">Diagnostica PoC</a></div><p id="field-status" role="status">Connessione…</p><div class="lab-files"><button id="field-load" class="btn primary" disabled>Leggi CSV dal dongle</button><button id="field-export" class="btn secondary">Esporta cumulativo di prova</button><button id="field-originals" class="btn secondary">Prepara originali corretti</button></div><div id="field-raw-exports" class="lab-files"></div><p id="field-message" class="small muted" role="status"></p>';
 document.querySelector("#measurements-view").prepend(fieldPanel);
 const fieldArchive=document.createElement("div");
 fieldArchive.className="lab-files";
@@ -10,10 +10,19 @@ fieldArchive.innerHTML='<button id="field-archive" class="btn primary" disabled>
 $("#archive-view").prepend(fieldArchive);
 document.querySelector(".brand-sub").textContent="Report Manager · collaudo integrato";
 document.querySelector(".mode strong").textContent="Connessione…";
-document.querySelector(".status-group strong").textContent="SMB non attivo";
+const group=document.querySelector(".status-group");
+group.replaceChildren();
+for(const [id,label] of [["usb","USB"],["wifi","Wi-Fi"],["sd","microSD"],["backup","Backup"]]){
+  const el=document.createElement("span");el.className="status neutral";el.id="field-pill-"+id;
+  el.innerHTML='<i class="mode-dot"></i><span><small>'+label+'</small><strong>—</strong></span>';
+  group.append(el);
+}
+function fieldPill(id,value,color){
+  const el=$("#field-pill-"+id);el.className="status "+color;el.querySelector("strong").textContent=value;
+}
 document.querySelector(".nav-caption").textContent="Impostazioni report · bozza dispositivo";
 document.querySelector(".lab-notice strong").textContent="Collaudo — lettura SD protetta e file di prova locali";
-document.querySelector(".lab-notice p").textContent="I CSV del dongle sono accessibili solo in consultazione PoC da PC. Modifiche, stampa e cumulativo rimangono nel browser; nessuna archiviazione sul dispositivo.";
+document.querySelector(".lab-notice p").textContent="I CSV del dongle sono accessibili solo in consultazione PoC da PC. Modifiche, stampa e cumulativo rimangono nel browser; archiviazione sul dispositivo solo nell’area test separata.";
 const fieldMsg=t=>$("#field-message").textContent=t;
 function testAdminHeaders(){
   const password=$("#field-admin-key").value;
@@ -65,22 +74,20 @@ $("#archive-test-run").addEventListener("click",async()=>{
     }catch(e){msg.textContent="Esito non confermato: "+e.message;}
     finally{btn.disabled=false;void fieldRefresh();}
 });
-const nav=document.querySelector(".tabs");
-const gear=document.createElement("button");gear.type="button";gear.className="tab";gear.textContent="Impostazioni";gear.setAttribute("aria-label","Impostazioni report");
-nav.append(gear);
-gear.addEventListener("click",()=>{archiveTab(false);networkPanel.open=true;networkPanel.scrollIntoView({block:"start"});$("#field-admin-key").focus();});
+const gear=document.createElement("button");gear.type="button";gear.className="icon-btn";gear.title="Impostazioni";gear.textContent="⚙";gear.style.fontSize="23px";gear.setAttribute("aria-label","Impostazioni");
+const actions=document.createElement("div");actions.className="header-actions";actions.append(gear);document.querySelector(".brandline").append(actions);
 const commands=document.createElement("div");commands.className="lab-files";
 commands.innerHTML='<button id="field-consult" class="btn primary" disabled>Consulta misure (solo PC)</button><button id="field-return" class="btn secondary" disabled>Torna in acquisizione</button>';
-fieldPanel.append(commands);
+const modeAction=document.createElement("div");modeAction.className="mode-action";modeAction.append(commands.querySelector("#field-return"));document.querySelector(".statusline").append(modeAction);fieldPanel.append(commands);
 async function fieldCommand(url,headers){
   try{const r=await fetch(url,{method:"POST",headers,cache:"no-store"});fieldMsg(r.status+" "+await r.text());}
   catch(e){fieldMsg("Esito non confermato: "+e.message);}
   finally{void fieldRefresh();}
 }
 $("#field-consult").addEventListener("click",()=>{
-  if(confirm("Solo PC e SD di prova: espulsione sicura Windows già completata? Non usare sul TL2310."))void fieldCommand("/api/consult",{"X-PoC-Host-Ejected":"yes"});
+  try{if(confirm("Solo PC e SD di prova: espulsione sicura Windows già completata? Non usare sul TL2310."))void fieldCommand("/api/consult",{"X-PoC-Host-Ejected":"yes",...testAdminHeaders()});}catch(e){fieldMsg(e.message);}
 });
-$("#field-return").addEventListener("click",()=>{if(confirm("Tornare in acquisizione senza archiviare?"))void fieldCommand("/api/return",{"X-PoC-Command":"return"});});
+$("#field-return").addEventListener("click",()=>{try{if(confirm("Tornare in acquisizione senza archiviare?"))void fieldCommand("/api/return",{"X-PoC-Command":"return",...testAdminHeaders()});}catch(e){fieldMsg(e.message);}});
 // Preserve original File handles only after a successful import. No file writes.
 const localLoadFiles=loadFiles;
 loadFiles=async function(fileList){
@@ -189,12 +196,19 @@ async function fieldRefresh(){
     field.owner=status.error?"ERROR":status.owner;
     const mode={USB_HOST:"Acquisizione USB",FIRMWARE:"Consultazione PoC",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
     document.querySelector(".mode strong").textContent=mode;
+    document.querySelector(".mode").className="mode "+({USB_HOST:"green",FIRMWARE:"blue",ERROR:"red",NONE:"amber"}[field.owner]||"neutral");
+    fieldPill("usb",field.owner==="USB_HOST"?"Disponibile":field.owner==="FIRMWARE"?"In pausa":"Non disponibile",field.owner==="USB_HOST"?"green":field.owner==="ERROR"?"red":"amber");
+    fieldPill("wifi",status.sta_connected?"STA connessa":"AP di prova","green");
+    fieldPill("sd",status.error?"Errore":field.owner==="FIRMWARE"?"Montata":field.owner==="USB_HOST"?"Host USB":"Non assegnata",status.error?"red":field.owner==="FIRMWARE"?"green":"neutral");
+    fieldPill("backup",status.smb_test?"Test disponibile":"Non attivo","neutral");
     $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+" · STA "+(status.sta_connected?"connessa":"non connessa")+" · heap libero "+status.heap_free+" B";
     const ready=field.owner==="FIRMWARE"&&!status.busy;
+    $("#archive-test-run").disabled=!ready||!status.archive_test;
+    $("#smb-test-run").disabled=!ready||!status.smb_test||!status.sta_connected;
     $("#field-consult").disabled=field.owner!=="USB_HOST"||status.busy||!status.experimental_handoff||field.loading;
     $("#field-return").disabled=!ready||field.loading||!status.experimental_handoff;
     $("#field-load").disabled=!ready||field.loading;$("#field-archive").disabled=!ready||field.loading;
-  }catch(e){field.owner=null;$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;}
+  }catch(e){field.owner=null;$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");}
 }
 $("#field-load").addEventListener("click",async()=>{
   if(field.loading)return;
@@ -251,4 +265,29 @@ $("#field-export").addEventListener("click",()=>{
     fieldMsg("Cumulativo di prova scaricato sul PC. Nessuna scrittura SD.");
   }catch(e){fieldMsg("Esportazione non riuscita: "+e.message);}
 });
+// One settings panel based on approved mockup CSS; keep existing V9 controls and listeners.
+const settingsDialog=document.createElement("dialog");settingsDialog.id="field-settings-dialog";
+settingsDialog.className="dialog settings-dialog";
+settingsDialog.setAttribute("aria-label","Impostazioni Smart USB Manager");
+settingsDialog.style.cssText="margin:auto;color:var(--text);padding:0;max-width:calc(100vw - 24px)";
+settingsDialog.innerHTML='<div class="dialog-head"><h2>Impostazioni</h2><button class="btn secondary" id="field-settings-close" type="button">Chiudi</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot"><span class="small muted">Collaudo: bozze report salvabili, rete e SMB in RAM, nessun segreto aziendale.</span></div>';
+document.body.append(settingsDialog);
+const style=document.createElement("style");style.textContent="#field-settings-dialog:not([open]){display:none!important}#field-settings-dialog::backdrop{background:#192c40aa}#field-settings-dialog [hidden]{display:none!important}@media(max-width:700px){#field-settings-dialog .settings-grid{display:block}#field-settings-dialog .settings-nav{flex-direction:row;flex-wrap:wrap;border-right:0}}";
+document.head.append(style);
+const analytic=$("#lab-settings").closest("details"),print=$("#print-company").closest("details");
+const categoryNodes=[["Rete e amministrazione",[networkPanel]],["Report e QC",[analytic,draftPanel]],["Stampa e logo",[print]]];
+const categoryButtons=[];
+function category(index){
+  categoryNodes.forEach(([,nodes],i)=>{for(const n of nodes)n.hidden=i!==index;categoryButtons[i].classList.toggle("active",i===index);});
+}
+for(const [index,[label,nodes]] of categoryNodes.entries()){
+  const b=document.createElement("button");b.type="button";b.textContent=label;
+  b.addEventListener("click",()=>category(index));settingsDialog.querySelector(".settings-nav").append(b);categoryButtons.push(b);
+  for(const n of nodes){settingsDialog.querySelector(".settings-form").append(n);if(n.tagName==="DETAILS")n.open=true;}
+}
+category(0);
+gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();$("#field-admin-key").focus();});
+$("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
+settingsDialog.addEventListener("close",()=>{gear.focus();});
+document.querySelector(".nav-caption").textContent="Collaudo integrato · non produttivo";
 void fieldRefresh();setInterval(fieldRefresh,3000);

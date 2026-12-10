@@ -36,5 +36,17 @@ int main(){
     assert(!strcmp(run(root,"00000007","2026-12",payload),"OTHER_JOB_PENDING"));
     assert(!strcmp(run(root,"00000006","2026-12",string(HEADER)),"INCOMPLETE_OR_CONFLICTING_JOB"));
     assert(!strcmp(run(root,"00000006","2026-12",payload),"DONE"));
+    assert(save(root+"/logger/POC.CSV","new raw after 6"));
+    cut=1;assert(!strcmp(run(root,"00000008","2026-12",payload,interrupt),"INJECTED_STOP"));
+    assert(save(root+"/logger/extra.csv","unexpected"));
+    assert(!strcmp(run(root,"00000008","2026-12",payload),"UNEXPECTED_SOURCE"));
+    assert(unlink((root+"/logger/extra.csv").c_str())==0);
+    assert(!strcmp(run(root,"00000008","2026-12",payload),"DONE"));
+    assert(save(root+"/logger/POC.CSV","tamper source"));
+    assert(!strcmp(run(root,"00000009","2026-12",payload,interrupt),"INJECTED_STOP"));
+    assert(unlink((root+"/work/00000009/new").c_str())==0);
+    assert(save(root+"/work/00000009/new","bad"));
+    assert(!strcmp(run(root,"00000009","2026-12",payload),"STAGED_CUMULATIVE_CHANGED"));
+    assert(regular(root+"/logger/POC.CSV"));
     std::filesystem::remove_all(root);std::cout<<"PASS real filesystem test archive, retries, collisions, zero results and interrupted stages\n";
 }

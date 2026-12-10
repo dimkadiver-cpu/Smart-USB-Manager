@@ -97,12 +97,53 @@ inline bool names(const string &dir,vector<string> &out){
     std::sort(out.begin(),out.end());return good;
 }
 struct Item{string source,destination;};
+inline bool pending_work(const string &jobs,const string &except={}){
+    DIR *d=opendir(jobs.c_str());
+    if(!d)return errno!=ENOENT;
+    bool pending=false;
+    for(;;){errno=0;dirent *e=readdir(d);if(!e){if(errno)pending=true;break;}
+        string n=e->d_name;
+        if(n!=except&&valid_job(n)&&!absent(jobs+"/"+n+"/ready")&&absent(jobs+"/"+n+"/done")){pending=true;break;}}
+    if(closedir(d)!=0)pending=true;
+    return pending;
+}
+inline bool name_taken(const string &dir,const string &name){
+    DIR *d=opendir(dir.c_str());if(!d)return true;
+    bool taken=false;
+    for(;;){errno=0;dirent *e=readdir(d);if(!e){if(errno)taken=true;break;}
+        if(!strcasecmp(name.c_str(),e->d_name)){taken=true;break;}}
+    if(closedir(d)!=0)taken=true;
+    return taken;
+}
+inline bool staged_cumulative_matches(const string &work,const string &payload,bool had_old){
+    FILE *f=fopen((work+"/new").c_str(),"rb");if(!f)return false;
+    bool good=true;size_t total=0;
+    if(had_old){
+        FILE *old=fopen((work+"/old").c_str(),"rb");
+        if(!old)good=false;
+        else{
+            char a[1024],b[1024];
+            for(;;){
+                size_t n=fread(a,1,sizeof(a),old);total+=n;
+                if(total>MAX_FILE||fread(b,1,n,f)!=n||memcmp(a,b,n)||ferror(old)||ferror(f)){good=false;break;}
+                if(n<sizeof(a))break;
+            }
+            if(fclose(old)!=0)good=false;
+        }
+    }
+    const size_t start=had_old?sizeof(HEADER)-1:0;
+    for(size_t i=start;good&&i<payload.size();++i){
+        if(++total>MAX_FILE||fgetc(f)!=static_cast<unsigned char>(payload[i]))good=false;
+    }
+    if(good&&(fgetc(f)!=EOF||ferror(f)))good=false;
+    return fclose(f)==0&&good;
+}
 inline string collision(const string &dir,const string &name,const vector<Item> &plan){
     for(unsigned i=0;i<1000;++i){
         char suffix[16];snprintf(suffix,sizeof(suffix),"_%03u.csv",i);
         string n=i?name.substr(0,name.size()-4)+suffix:name;
         if(!csv_name(n.c_str()))continue;
-        bool used=!absent(dir+"/"+n);
+        bool used=name_taken(dir,n);
         for(const auto &p:plan)if(strcasecmp(p.destination.c_str(),n.c_str())==0)used=true;
         if(!used)return n;
     }
@@ -137,13 +178,7 @@ inline const char *run(const string &root,const string &job,const string &month,
     vector<Item> plan;bool had_old=false;
     if(absent(work)){
         // One unresolved prepared job at a time; stop if another ready but not done.
-        DIR *d=opendir(jobs.c_str());if(!d)return "WORK_ERROR";
-        bool pending=false;
-        for(;;){errno=0;dirent *e=readdir(d);if(!e){if(errno)pending=true;break;}
-            string n=e->d_name;if(n=="."||n=="..")continue;
-            if(valid_job(n)&&!absent(jobs+"/"+n+"/ready")&&absent(jobs+"/"+n+"/done")){pending=true;break;}}
-        if(closedir(d)!=0)pending=true;
-        if(pending)return "OTHER_JOB_PENDING";
+        if(pending_work(jobs))return "OTHER_JOB_PENDING";
         vector<string> list;if(!names(src,list)||list.empty())return "NO_OR_INVALID_CSV";
         had_old=!absent(cumulative);
         if(had_old&&(!regular(cumulative)||!header_ok(cumulative)))return "INVALID_CUMULATIVE";
@@ -163,11 +198,18 @@ inline const char *run(const string &root,const string &job,const string &month,
     string saved,ready;
     if(!small(work+"/ready",ready,16)||ready!="READY\n"||
        !small(work+"/payload",saved,MAX_PAYLOAD)||saved!=payload||!load_plan(work,month,plan,had_old))return "INCOMPLETE_OR_CONFLICTING_JOB";
+    if(!staged_cumulative_matches(work,payload,had_old))return "STAGED_CUMULATIVE_CHANGED";
     if(!absent(work+"/done")){
         string done;if(!small(work+"/done",done,16)||done!="DONE\n")return "INVALID_DONE";
         if(!equal(cumulative,work+"/new"))return "DONE_CUMULATIVE_CHANGED";
         for(const auto &p:plan)if(!equal(raw+"/"+p.destination,work+"/raw/"+p.source))return "DONE_ORIGINAL_CHANGED";
         return "ALREADY_DONE";
+    }
+    vector<string> current_names;
+    if(!names(src,current_names))return "SOURCE_LIST_ERROR";
+    for(const auto &n:current_names){
+        bool planned=false;for(const auto &p:plan)if(p.source==n)planned=true;
+        if(!planned)return "UNEXPECTED_SOURCE";
     }
     if(stop&&stop(1))return "INJECTED_STOP";
     for(const auto &p:plan){

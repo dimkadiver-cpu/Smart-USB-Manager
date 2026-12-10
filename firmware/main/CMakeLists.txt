@@ -4,7 +4,7 @@ if(SMARTUSB_SMB_TEST)
 endif()
 idf_component_register(SRCS "main.cpp"
     INCLUDE_DIRS "."
-    REQUIRES esp_driver_sdmmc sdmmc fatfs esp_wifi esp_netif esp_event esp_http_server nvs_flash esp_timer esp_system heap freertos esp_hw_support esp_driver_gpio json ${smb_requires})
+    REQUIRES esp_driver_sdmmc sdmmc fatfs esp_wifi esp_netif esp_event esp_http_server nvs_flash esp_timer esp_system heap freertos esp_hw_support esp_driver_gpio lwip json ${smb_requires})
 if(SMARTUSB_SMB_TEST)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE SMARTUSB_SMB_TEST=1)
 endif()

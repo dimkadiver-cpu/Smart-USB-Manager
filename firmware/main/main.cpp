@@ -149,17 +149,32 @@ static esp_err_t reply(httpd_req_t *req, const char *status, const char *body) {
         strcmp(actual, value) == 0;
 }
 static esp_err_t status_handler(httpd_req_t *req) {
+#ifdef CONFIG_SMART_USB_POC_ARCHIVE_TEST
+    constexpr const char *archive_test="true";
+#else
+    constexpr const char *archive_test="false";
+#endif
+#ifdef SMARTUSB_SMB_TEST
+    constexpr const char *smb_test="true";
+#else
+    constexpr const char *smb_test="false";
+#endif
+#ifdef CONFIG_SMART_USB_POC_LCD
+    constexpr const char *lcd_test="true";
+#else
+    constexpr const char *lcd_test="false";
+#endif
     refresh_field_led();
     char ip[16];field_ip(ip);
-    char json[384];
+    char json[512];
     snprintf(json, sizeof(json),
         "{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"heap_free\":%u,\"heap_min\":%u,"
-        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"ip\":\"%s\",\"sta_connected\":%s,\"experimental_handoff\":%s}",
+        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"ip\":\"%s\",\"sta_connected\":%s,\"archive_test\":%s,\"smb_test\":%s,\"lcd_test\":%s,\"experimental_handoff\":%s}",
         owner_name(), ownership.busy() ? "true" : "false", ownership.failed() ? "true" : "false",
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()), ip, field_sta_connected()?"true":"false",
+        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()), ip, field_sta_connected()?"true":"false",archive_test,smb_test,lcd_test,
 #ifdef CONFIG_SMART_USB_POC_HANDOFF
         "true"
 #else
@@ -170,10 +185,12 @@ static esp_err_t status_handler(httpd_req_t *req) {
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);
 }
+static bool field_admin(httpd_req_t *req);
 static esp_err_t consult_handler(httpd_req_t *req) {
 #ifndef CONFIG_SMART_USB_POC_HANDOFF
     return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
 #else
+    if (!field_admin(req)) return reply(req,"403 Forbidden","Direct test AP and its password required");
     if (req->content_len || !header_is(req, "X-PoC-Host-Ejected", "yes"))
         return reply(req, "400 Bad Request", "First safely eject disposable PC media; explicit confirmation required");
     auto token = ownership.begin(Owner::FIRMWARE, true);
@@ -191,6 +208,7 @@ static esp_err_t return_handler(httpd_req_t *req) {
 #ifndef CONFIG_SMART_USB_POC_HANDOFF
     return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
 #else
+    if (!field_admin(req)) return reply(req,"403 Forbidden","Direct test AP and its password required");
     if (req->content_len || !header_is(req, "X-PoC-Command", "return"))
         return reply(req, "400 Bad Request", "Explicit return command required");
     if (ownership.owner() != Owner::FIRMWARE)
@@ -249,7 +267,7 @@ static esp_err_t page_handler(httpd_req_t *req) {
 <pre id="result"></pre><script>
 const status=document.getElementById('status'), result=document.getElementById('result');
 async function refresh(){try{const r=await fetch('/api/status',{cache:'no-store'});status.textContent=await r.text()}catch(e){status.textContent='Offline'}}
-async function command(path,headers){try{const r=await fetch(path,{method:'POST',headers});result.textContent=r.status+' '+await r.text()}catch(e){result.textContent='Esito ignoto: controllare status'}await refresh()}
+async function command(path,headers){try{const key=prompt("Password AP di prova");if(!key)return;const r=await fetch(path,{method:'POST',headers:{...headers,"X-Test-Admin":key}});result.textContent=r.status+' '+await r.text()}catch(e){result.textContent='Esito ignoto: controllare status'}await refresh()}
 document.getElementById('consult').onclick=()=>{if(confirm('Espulsione sicura PC completata su SD di prova?'))command('/api/consult',{'X-PoC-Host-Ejected':'yes'})};
 document.getElementById('return').onclick=()=>command('/api/return',{'X-PoC-Command':'return'});
 refresh();setInterval(refresh,2000);

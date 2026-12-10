@@ -5,3 +5,7 @@
 /sdkconfig.local
 /sdkconfig.ci-*
 /sdkconfig.smb-probe
+
+/build-field/
+/build-smb-probe/
+/sdkconfig.local.old
