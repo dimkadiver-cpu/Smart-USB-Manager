@@ -1,6 +1,13 @@
+set(smb_requires "")
+if(SMARTUSB_SMB_TEST)
+    set(smb_requires libsmb2)
+endif()
 idf_component_register(SRCS "main.cpp"
     INCLUDE_DIRS "."
-    REQUIRES esp_driver_sdmmc sdmmc fatfs esp_wifi esp_netif esp_event esp_http_server nvs_flash esp_timer esp_system heap freertos esp_hw_support esp_driver_gpio json)
+    REQUIRES esp_driver_sdmmc sdmmc fatfs esp_wifi esp_netif esp_event esp_http_server nvs_flash esp_timer esp_system heap freertos esp_hw_support esp_driver_gpio json ${smb_requires})
+if(SMARTUSB_SMB_TEST)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE SMARTUSB_SMB_TEST=1)
+endif()
 
 idf_build_get_property(python PYTHON)
 set(root "${CMAKE_CURRENT_LIST_DIR}/../..")

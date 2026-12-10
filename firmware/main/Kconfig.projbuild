@@ -41,4 +41,19 @@ menu "Smart USB Manager - laboratory PoC"
             Sacrificial FAT32 media on PC only, explicit marker required.
             Moves/deletes only synthetic CSVs in FieldTest/logger.
             Never writes the actual Hach logger.
+    config SMART_USB_POC_SMB_SERVER
+        string "Authorized isolated SMB test server IPv4"
+        default ""
+    config SMART_USB_POC_SMB_SHARE
+        string "Dedicated SMB test share"
+        default ""
+    config SMART_USB_POC_SMB_USER
+        string "Disposable restricted SMB test user"
+        default ""
+    config SMART_USB_POC_SMB_PASSWORD
+        string "Disposable SMB test password (local binary; no real credentials)"
+        default ""
+    config SMART_USB_POC_SMB_DOMAIN
+        string "SMB test domain (optional)"
+        default ""
 endmenu
