@@ -8,7 +8,7 @@
 #include "freertos/task.h"
 
 // Candidate standard T-Dongle-S3 LCD pinout: CS4, MOSI3, CLK5, DC2,
-// RST1, BL38. Panel offsets/orientation and BL polarity need physical test.
+// RST1, BL38 (active low). Panel offsets/orientation need physical test.
 // No framebuffer or storage access.
 namespace smartusb {
 class FieldLcd {
@@ -20,14 +20,14 @@ public:
         c.mode=GPIO_MODE_OUTPUT;
         if(gpio_config(&c)!=ESP_OK)return false;
         gpio_set_level(GPIO_NUM_4,1);gpio_set_level(GPIO_NUM_5,0);
-        gpio_set_level(GPIO_NUM_38,0);gpio_set_level(GPIO_NUM_1,0);pause(20);
+        gpio_set_level(GPIO_NUM_38,1);gpio_set_level(GPIO_NUM_1,0);pause(20);
         gpio_set_level(GPIO_NUM_1,1);pause(120);
         cmd(0x01);pause(150);cmd(0x11);pause(120);
         const uint8_t format=0x05,orientation=0x68;
         cmd(0x3a,&format,1);cmd(0x36,&orientation,1);cmd(0x21);cmd(0x13);cmd(0x29);pause(20);
         ready_=true;
         fill(0,0,160,80,0);
-        gpio_set_level(GPIO_NUM_38,1);
+        gpio_set_level(GPIO_NUM_38,0); // Active-low backlight: keep illuminated after init.
 #endif
         return ready_;
     }
