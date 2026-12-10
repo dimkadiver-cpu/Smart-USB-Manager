@@ -1,7 +1,7 @@
 # Piano di implementazione — Smart USB Manager
 
 - Data aggiornamento: 2026-12-11
-- Versione: 1.8-plan
+- Versione: 1.9-plan
 - Baseline documentale precedente: 573c8265f05ee291cab0d650832d92faaec93cb3
 - Requisiti: [SPEC 01 v1.7](../specs/01-smart-usb-manager.md) e [SPEC 02 v0.5](../specs/02-report-manager.md)
 - [Handoff](../HANDOFF.md) · [Mockup interattivo aggiornato](../mockups/smart-usb-manager.html)
@@ -49,6 +49,18 @@ Dopo il primo collaudo TL2310 (non prima), coordinare le correzioni emerse, il c
 - [ ] Rete e accesso admin: persistenza STA protetta, riconnessione, recupero AP protetto e accessibilità dopo reboot/rollback; realizzare insieme ai prerequisiti C5, non duplicare sistemi di impostazioni. Nessuna credenziale aziendale o LAN non autorizzata.
 - [ ] Collaudo con microSD FAT32 sacrificabile: otto stati in condizioni realmente raggiungibili, luminosità/attenuazione/risveglio, LED e pulsante, riavvio e persistenza, regressione MSC/HTTP/report e risorse sotto carico. Stati non raggiungibili in sicurezza sul TL2310 vanno provati su fixture/PC o marcati BLOCKED, non forzati.
 - [ ] Integrare C5 e questi incrementi C4 nel candidato di migrazione. Conservare build funzionante precedente, completare CI e test locali, effettuare un unico flash USB programmato se possibile; poi prove fisiche OTA, rollback e regressioni. Ulteriori rifiniture applicative via OTA soltanto dopo esito positivo. La procedura USB resta necessaria per recupero o modifiche future a bootloader/partizioni.
+
+### C4 — Riduzione consumi e riscaldamento
+
+Da integrare nell'incremento C4 + C5 successivo al primo collaudo TL2310, riutilizzando le impostazioni già previste e senza aggiungere infrastruttura:
+
+- [ ] Attenuare la retroilluminazione LCD dopo un periodo configurabile di inattività, applicando la luminosità ridotta prevista dal mockup; ripristinarla con il comando di risveglio. Non interrompere USB, rete o acquisizione.
+- [ ] Ridurre la luminosità del LED di stato, usando l'impostazione già prevista e mantenendo riconoscibili i colori; rispettare l'opzione LED disattivato.
+- [ ] Disattivare l'Access Point dopo connessione STA stabile e configurazione persistente verificata, secondo SPEC 01. Conservare il recupero AP protetto tramite pulsante fisico; verificare raggiungibilità del PC remoto e OTA dopo riavvio. Non disattivare AP durante il provisioning o perdere l'unico accesso di manutenzione.
+- [ ] Valutare la gestione dinamica della frequenza CPU con il power management ESP-IDF. Confrontare consumi/temperatura e prestazioni con la configurazione precedente; adottarla solo se il beneficio è misurabile e i test MSC/SD, Wi-Fi, SMB e OTA non evidenziano regressioni. Nessuna sospensione automatica che interrompa i servizi.
+- [ ] Ottimizzare gli aggiornamenti grafici LCD: aggiornare solo elementi modificati o al cambio di stato, evitare ridisegni completi inutili e polling che imponga refresh; mantenere indicazioni tempestive anche senza browser collegato.
+
+Verificare il beneficio rispetto alla baseline nelle stesse condizioni di alimentazione, ambiente e carico; mantenere i cinque interventi circoscritti e compatibili con i gate esistenti. Le ottimizzazioni opzionali non devono ritardare OTA sicuro.
 
 ### C5 — Manutenzione firmware OTA (prima del gate 5)
 
