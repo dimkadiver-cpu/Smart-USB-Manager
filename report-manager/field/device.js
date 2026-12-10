@@ -1,0 +1,102 @@
+// Field-test transport: existing V9 browser core, no SD writes.
+const field = {revision:null,archiveRevision:null,archiveRequest:0,loading:false,owner:null};
+const fieldPanel=document.createElement("section");
+fieldPanel.className="card lab-card";
+fieldPanel.innerHTML='<div class="card-head"><div><h3>Dispositivo — collaudo integrato</h3><p class="small muted">Solo microSD sacrificabile e PC. Non usare dati produttivi. Nessun comando di chiusura o backup.</p></div><a class="btn secondary" href="/">Diagnostica PoC</a></div><p id="field-status" role="status">Connessione…</p><div class="lab-files"><button id="field-load" class="btn primary" disabled>Leggi CSV dal dongle</button><button id="field-export" class="btn secondary">Esporta cumulativo di prova</button></div><p id="field-message" class="small muted" role="status"></p>';
+document.querySelector("#measurements-view").prepend(fieldPanel);
+const fieldArchive=document.createElement("div");
+fieldArchive.className="lab-files";
+fieldArchive.innerHTML='<button id="field-archive" class="btn primary" disabled>Leggi archivio dal dongle</button><a class="btn secondary" href="/">Diagnostica PoC</a>';
+$("#archive-view").prepend(fieldArchive);
+document.querySelector(".brand-sub").textContent="Report Manager · collaudo integrato";
+document.querySelector(".mode strong").textContent="Connessione…";
+document.querySelector(".status-group strong").textContent="SMB non attivo";
+document.querySelector(".nav-caption").textContent="Configurazione temporanea · salvataggio non disponibile";
+document.querySelector(".lab-notice strong").textContent="Collaudo — lettura SD protetta e file di prova locali";
+document.querySelector(".lab-notice p").textContent="I CSV del dongle sono accessibili solo in consultazione PoC da PC. Modifiche, stampa e cumulativo rimangono nel browser; nessuna archiviazione sul dispositivo.";
+const fieldMsg=t=>$("#field-message").textContent=t;
+async function fieldFetch(url,headers={}){
+  const res=await fetch(url,{headers:{"X-Field-Read":"yes",...headers},cache:"no-store"});
+  if(!res.ok)throw Error(res.status+" "+await res.text());
+  return res;
+}
+function fieldHex(path){return [...new TextEncoder().encode(path)].map(v=>v.toString(16).padStart(2,"0")).join("");}
+async function fieldList(scope){
+  const data=await (await fieldFetch("/api/field/list?scope="+scope)).json();
+  if(!Array.isArray(data.entries)||typeof data.revision!=="string")throw Error("Elenco non valido");
+  return data;
+}
+async function fieldBytes(entry,revision){
+  if(!revision||entry.size>1024*1024)throw Error("File oltre limite PoC 1 MiB o revisione assente");
+  const res=await fieldFetch("/api/field/file?id="+fieldHex(entry.path),{"X-Field-Revision":revision});
+  const data=new Uint8Array(await res.arrayBuffer());
+  if(data.length!==entry.size)throw Error("Dimensione file differente dall'elenco");
+  return data;
+}
+async function fieldRefresh(){
+  try{
+    const status=await (await fetch("/api/status",{cache:"no-store"})).json();
+    field.owner=status.error?"ERROR":status.owner;
+    const mode={USB_HOST:"Acquisizione USB",FIRMWARE:"Consultazione PoC",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
+    document.querySelector(".mode strong").textContent=mode;
+    $("#field-status").textContent=mode+" · heap libero "+status.heap_free+" B";
+    const ready=field.owner==="FIRMWARE"&&!status.busy;
+    $("#field-load").disabled=!ready||field.loading;$("#field-archive").disabled=!ready||field.loading;
+  }catch(e){field.owner=null;$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;}
+}
+$("#field-load").addEventListener("click",async()=>{
+  if(field.loading)return;
+  field.loading=true;$("#field-load").disabled=true;$("#field-archive").disabled=true;
+  const epoch=state.epoch;
+  try{
+    const data=await fieldList("logger");
+    if(data.entries.reduce((n,e)=>n+e.size,0)>8*1024*1024)throw Error("Totale CSV oltre limite collaudo 8 MiB");
+    const incoming=[];
+    for(const entry of data.entries){
+      const bytes=await fieldBytes(entry,data.revision);
+      incoming.push(new File([bytes],entry.path.split("/").pop(),{type:"text/csv"}));
+    }
+    if(epoch!==state.epoch)throw Error("Importazione annullata: dati modificati nel frattempo");
+    if(!incoming.length){fieldMsg("Nessun CSV in logger; dati precedenti conservati.");return;}
+    await loadFiles(incoming);field.revision=data.revision;
+    fieldMsg("Lettura dal dongle completata. Controllare l'esito di importazione nel riquadro CSV.");
+  }catch(e){fieldMsg("Lettura interrotta: "+e.message);}
+  finally{field.loading=false;void fieldRefresh();}
+});
+$("#field-archive").addEventListener("click",async()=>{
+  if(field.loading)return;field.loading=true;$("#field-load").disabled=true;$("#field-archive").disabled=true;
+  const epoch=archiveState.epoch;
+  try{
+    const data=await fieldList("archive");
+    const entries=data.entries.map(entry=>({...archiveEntry(entry.path),size:entry.size}));
+    if(epoch!==archiveState.epoch)throw Error("Archivio cambiato nel frattempo");
+    // Lazy adapters: existing V9 preview and search read only requested bytes.
+    const adapters=entries.map(entry=>({
+      name:entry.name,webkitRelativePath:entry.path,size:entry.size,
+      async arrayBuffer(){return (await fieldBytes(entry,data.revision)).buffer;}
+    }));
+    selectArchiveFiles(adapters);
+    archiveStatus(entries.length+" CSV sul dongle · lettura su richiesta, sola consultazione PoC");
+  }catch(e){archiveStatus("Lettura interrotta: "+e.message);}
+  finally{field.loading=false;void fieldRefresh();}
+});
+// The V9 local download function expects a File. Handle lazy remote entries separately.
+const localArchiveDownload=downloadArchive;
+downloadArchive=function(path){
+  const f=archiveState.files.get(path);
+  if(!f||f instanceof Blob)return localArchiveDownload(path);
+  void (async()=>{try{
+    const data=await f.arrayBuffer(),url=URL.createObjectURL(new Blob([data],{type:"text/csv"}));
+    const a=document.createElement("a");a.href=url;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(e){archiveStatus("Download non riuscito: "+e.message);}})();
+};
+$("#field-export").addEventListener("click",()=>{
+  try{
+    if(!state.report)throw Error("Nessun report elaborato");
+    const data=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:$("#print-site").value,asset:$("#print-asset").value});
+    const url=URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"}));
+    const a=document.createElement("a");a.href=url;a.download="cumulativo-COLLAUDO.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    fieldMsg("Cumulativo di prova scaricato sul PC. Nessuna scrittura SD.");
+  }catch(e){fieldMsg("Esportazione non riuscita: "+e.message);}
+});
+void fieldRefresh();setInterval(fieldRefresh,3000);

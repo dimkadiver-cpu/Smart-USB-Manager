@@ -1,6 +1,8 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
+#include <cstdlib>
+#include "esp_random.h"
 #include "sdkconfig.h"
 #include "ownership.hpp"
 #include "driver/sdmmc_host.h"
@@ -27,6 +29,7 @@ using smartusb::Ownership;
 static const char *TAG = "smart_usb_poc";
 static const char *MOUNT = "/sd";
 static const char *FIXTURE = "/sd/logger/POC.CSV";
+static uint32_t field_revision=0;
 static Ownership ownership; // app_main before server start, then single HTTP server task
 static sdmmc_card_t usb_card{};
 static sdmmc_card_t *fat_card = nullptr;
@@ -146,6 +149,7 @@ static esp_err_t consult_handler(httpd_req_t *req) {
     const bool success = stop_usb_and_mount_fat();
     if (!ownership.complete(token, success ? Owner::FIRMWARE : Owner::NONE, success))
         return reply(req, "500 Internal Server Error", "Handoff failed; no automatic recovery; inspect UART");
+    field_revision=esp_random();
     return reply(req, "200 OK", "FAT mounted; experimental only, host cache not certified");
 #endif
 }
@@ -162,6 +166,7 @@ static esp_err_t return_handler(httpd_req_t *req) {
     const bool success = return_to_usb();
     if (!ownership.complete(token, success ? Owner::USB_HOST : Owner::NONE, success))
         return reply(req, "500 Internal Server Error", "Return failed; inspect UART");
+    field_revision=esp_random();
     return reply(req, "200 OK", "MSC available; verify enumeration on host");
 #endif
 }
@@ -193,11 +198,13 @@ static esp_err_t download_handler(httpd_req_t *req) {
     if (result == ESP_OK) result = httpd_resp_send_chunk(req, nullptr, 0);
     return result;
 }
+#include "field_api.inc"
+
 static esp_err_t page_handler(httpd_req_t *req) {
     static const char page[] = R"HTML(<!doctype html><html lang="it"><meta charset="utf-8">
 <title>Smart USB Manager - PoC</title><h1>PoC di laboratorio</h1>
 <p>Solo SD di prova e PC. Non usare sul TL2310 in produzione. Nessuna prova di cache host.</p>
-<pre id="status">...</pre><button id="consult">Consulta dopo espulsione sicura PC</button>
+<p><a href="/report">Apri Report Manager — collaudo integrato</a></p><pre id="status">...</pre><button id="consult">Consulta dopo espulsione sicura PC</button>
 <button id="return">Torna in acquisizione</button> <a href="/api/files/download">Scarica POC.CSV</a>
 <pre id="result"></pre><script>
 const status=document.getElementById('status'), result=document.getElementById('result');
@@ -235,7 +242,8 @@ static bool start_web() {
     if (!ok(esp_wifi_set_config(WIFI_IF_AP, &wifi), "Wi-Fi config") ||
         !ok(esp_wifi_start(), "Wi-Fi start")) return false;
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.stack_size = 8192;
+    config.stack_size = 12288;
+    config.max_uri_handlers = 12;
     config.recv_wait_timeout = 5;
     config.send_wait_timeout = 5;
     httpd_handle_t server = nullptr;
@@ -243,7 +251,8 @@ static bool start_web() {
     const struct { const char *path; httpd_method_t method; esp_err_t (*handler)(httpd_req_t *); } routes[] = {
         {"/", HTTP_GET, page_handler}, {"/api/status", HTTP_GET, status_handler},
         {"/api/consult", HTTP_POST, consult_handler}, {"/api/return", HTTP_POST, return_handler},
-        {"/api/files/download", HTTP_GET, download_handler}
+        {"/api/files/download", HTTP_GET, download_handler},
+        {"/report", HTTP_GET, field_page_handler}, {"/api/field/list", HTTP_GET, field_list_handler}, {"/api/field/file", HTTP_GET, field_file_handler}
     };
     for (const auto &route : routes) {
         httpd_uri_t uri{};
@@ -255,6 +264,7 @@ static bool start_web() {
 }
 extern "C" void app_main() {
     ESP_LOGW(TAG, "PRE-HARDWARE: no production data; reset reason=%d", static_cast<int>(esp_reset_reason()));
+    field_revision=esp_random();
     const auto token = ownership.begin(Owner::USB_HOST);
     const bool success = start_usb();
     ownership.complete(token, success ? Owner::USB_HOST : Owner::NONE, success);

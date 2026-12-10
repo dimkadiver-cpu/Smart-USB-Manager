@@ -2,7 +2,7 @@ name: Firmware foundation
 on:
   push:
     branches: [feature/firmware-foundation]
-    paths: ['firmware/**', '.github/workflows/firmware-foundation.yml']
+    paths: ['firmware/**', 'report-manager/**', 'docs/mockups/smart-usb-manager.html', '.github/workflows/firmware-foundation.yml']
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,0 +1,15 @@
+# Integrazione di collaudo — primo incremento (10/12/2026)
+
+Build candidate, non approvata per produzione. Mantiene il PoC e aggiunge /report, con CSS approvato e V9 esistente (nessuna riscrittura del motore/stampa). Il bundle gzip è generato da Python ESP-IDF, senza Node richiesto per compilare. Il selettore locale resta come fallback esplicito di collaudo.
+
+- Diagnostica reale e collegamento al PoC; lettura logger/archivio via API esclusivamente in FIRMWARE. Conferma espulsione Windows e procedura PC-only rimangono obbligatorie. Non usare consultazione sul TL2310 prima di gate 3.
+- Limiti sperimentali: 128 CSV per elenco, 1024 voci scandite, 1 MiB/file, 8 MiB complessivi import, nomi ASCII ammessi (errore esplicito per CSV non supportati), 5 s scansione / 15 s download, non hard timeout su blocchi SD. Revisione random per ownership, rifiuto token obsoleti; richieste di lettura con header esplicito, AP isolato non autenticazione produttiva.
+- Cumulativo V9 esportabile sul PC, archivio in sola lettura (lazy per preview/ricerca/download); nessuna scrittura SD, archiviazione automatica, SMB o modifica dei raw.
+- Configurazione ancora temporanea, UI V9 di collaudo non mockup produttivo completo; NVS admin protetta, display/LED, chiusura recuperabile e SMB ancora da implementare. Nessuna approvazione gate implicita.
+- Prima del flash verificare CI e build locale. Conservare firmware precedente funzionante; non includere password nel Git. Per il campo usare solo dati non produttivi e FAT32 sacrificabile, preferire PoC precedente per baseline se nuova build non validata.
+
+## Test proposti
+1. Build default e AP locale, test nativi e regressione V9.
+2. Senza SD: /report visibile, status errore, letture negabili, import locale/analisi/stampa/cumulativo PC.
+3. PC FAT32: file logger e Backup sintetici, safe eject, handoff PC, lista/lettura/hash, ricerca archivio; ritorno e richieste stale respinte.
+4. Hach: prima acquisizione e confronto indipendente con chiavetta standard. Non tentare handoff senza prova rilascio host.
