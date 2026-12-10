@@ -1,8 +1,8 @@
 // Field-test transport: existing V9 browser core, no SD writes.
-const field = {revision:null,archiveRevision:null,archiveRequest:0,loading:false,owner:null};
+const field = {revision:null,archiveRevision:null,archiveRequest:0,loading:false,owner:null,originals:new Map()};
 const fieldPanel=document.createElement("section");
 fieldPanel.className="card lab-card";
-fieldPanel.innerHTML='<div class="card-head"><div><h3>Dispositivo — collaudo integrato</h3><p class="small muted">Solo microSD sacrificabile e PC. Non usare dati produttivi. Nessun comando di chiusura o backup.</p></div><a class="btn secondary" href="/">Diagnostica PoC</a></div><p id="field-status" role="status">Connessione…</p><div class="lab-files"><button id="field-load" class="btn primary" disabled>Leggi CSV dal dongle</button><button id="field-export" class="btn secondary">Esporta cumulativo di prova</button></div><p id="field-message" class="small muted" role="status"></p>';
+fieldPanel.innerHTML='<div class="card-head"><div><h3>Dispositivo — collaudo integrato</h3><p class="small muted">Solo microSD sacrificabile e PC. Non usare dati produttivi. Nessun comando di chiusura o backup.</p></div><a class="btn secondary" href="/">Diagnostica PoC</a></div><p id="field-status" role="status">Connessione…</p><div class="lab-files"><button id="field-load" class="btn primary" disabled>Leggi CSV dal dongle</button><button id="field-export" class="btn secondary">Esporta cumulativo di prova</button><button id="field-originals" class="btn secondary">Prepara originali corretti</button></div><div id="field-raw-exports" class="lab-files"></div><p id="field-message" class="small muted" role="status"></p>';
 document.querySelector("#measurements-view").prepend(fieldPanel);
 const fieldArchive=document.createElement("div");
 fieldArchive.className="lab-files";
@@ -15,6 +15,50 @@ document.querySelector(".nav-caption").textContent="Impostazioni report · bozza
 document.querySelector(".lab-notice strong").textContent="Collaudo — lettura SD protetta e file di prova locali";
 document.querySelector(".lab-notice p").textContent="I CSV del dongle sono accessibili solo in consultazione PoC da PC. Modifiche, stampa e cumulativo rimangono nel browser; nessuna archiviazione sul dispositivo.";
 const fieldMsg=t=>$("#field-message").textContent=t;
+// Preserve original File handles only after a successful import. No file writes.
+const localLoadFiles=loadFiles;
+loadFiles=async function(fileList){
+  const previous=state.files,expected=state.epoch+1;
+  await localLoadFiles(fileList);
+  if(state.epoch===expected&&state.files!==previous){
+    field.originals=new Map(fileList.map(f=>[f.name,f]));
+    $("#field-raw-exports").replaceChildren();
+  }
+};
+$("#clear").addEventListener("click",()=>{field.originals.clear();$("#field-raw-exports").replaceChildren();});
+async function fieldPrepareOriginals(){
+  if(!state.files.length||state.importing)throw Error("Importare prima i CSV");
+  const source=state.files,epoch=state.epoch;
+  // All originals, including excluded measurements; only ID corrections are applied.
+  const snapshot=JSON.stringify([...state.edits.values()]);
+  const report=buildReport(source,settings(),{edits:JSON.parse(snapshot)});
+  const prepared=[];
+  for(const file of source){
+    const original=field.originals.get(file.fileKey);
+    if(!original)throw Error("Originale non disponibile: "+file.fileKey);
+    const bytes=new Uint8Array(await original.arrayBuffer());
+    const corrections=report.corrections.filter(c=>c.fileKey===file.fileKey);
+    prepared.push({name:file.fileKey,count:corrections.length,
+      bytes:correctRawIds({fileKey:file.fileKey,originalBytes:bytes,currentBytes:bytes,corrections})});
+  }
+  if(epoch!==state.epoch||source!==state.files||snapshot!==JSON.stringify([...state.edits.values()]))throw Error("Dati modificati: ripetere la preparazione");
+  return prepared;
+}
+$("#field-originals").addEventListener("click",async()=>{
+  const area=$("#field-raw-exports");area.replaceChildren();$("#field-originals").disabled=true;
+  try{
+    const prepared=await fieldPrepareOriginals();
+    for(const entry of prepared){
+      const b=document.createElement("button");b.className="btn quiet";b.textContent=entry.name+" · "+entry.count+" ID corretti";
+      b.addEventListener("click",()=>{
+        const url=URL.createObjectURL(new Blob([entry.bytes],{type:"text/csv"}));
+        const a=document.createElement("a");a.href=url;a.download="COLLAUDO-"+entry.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      });area.append(b);
+    }
+    fieldMsg("Copie di prova preparate per il PC (istantanea: rigenerare dopo ogni modifica). Solo Commento/ID modificato; nessun originale SD sovrascritto.");
+  }catch(e){fieldMsg("Preparazione non riuscita: "+e.message);}
+  finally{$("#field-originals").disabled=false;}
+});
 const draftIds=["qc10","target","q10min","q10max","qc02","q02min","q02max","decimals","loq","high",
   "report-order","print-company","print-site","print-instrument","print-asset","print-logo-layout","loq-on","high-on","print-signature"];
 const draftPanel=document.createElement("section");draftPanel.className="card lab-card";

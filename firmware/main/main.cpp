@@ -6,6 +6,7 @@
 #include "esp_random.h"
 #include "sdkconfig.h"
 #include "ownership.hpp"
+#include "field_led.hpp"
 #include "driver/sdmmc_host.h"
 #include "sdmmc_cmd.h"
 #include "esp_vfs_fat.h"
@@ -31,6 +32,7 @@ static const char *TAG = "smart_usb_poc";
 static const char *MOUNT = "/sd";
 static const char *FIXTURE = "/sd/logger/POC.CSV";
 static uint32_t field_revision=0;
+static smartusb::FieldLed field_led;
 static Ownership ownership; // app_main before server start, then single HTTP server task
 static sdmmc_card_t usb_card{};
 static sdmmc_card_t *fat_card = nullptr;
@@ -41,6 +43,12 @@ static const char *owner_name() {
         case Owner::FIRMWARE: return "FIRMWARE";
         default: return "NONE";
     }
+}
+static void refresh_field_led() {
+    if(ownership.failed()){field_led.color(255,0,0);return;}
+    if(ownership.owner()==Owner::USB_HOST){field_led.color(0,255,0);return;}
+    if(ownership.owner()==Owner::FIRMWARE){field_led.color(0,0,255);return;}
+    field_led.color(255,110,0);
 }
 static bool ok(esp_err_t result, const char *step) {
     if (result != ESP_OK) {
@@ -120,6 +128,7 @@ static esp_err_t reply(httpd_req_t *req, const char *status, const char *body) {
         strcmp(actual, value) == 0;
 }
 static esp_err_t status_handler(httpd_req_t *req) {
+    refresh_field_led();
     char json[384];
     snprintf(json, sizeof(json),
         "{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"heap_free\":%u,\"heap_min\":%u,"
@@ -147,9 +156,11 @@ static esp_err_t consult_handler(httpd_req_t *req) {
         return reply(req, "400 Bad Request", "First safely eject disposable PC media; explicit confirmation required");
     auto token = ownership.begin(Owner::FIRMWARE, true);
     if (!token) return reply(req, "409 Conflict", "Storage state does not permit consult");
+    refresh_field_led();
     const bool success = stop_usb_and_mount_fat();
-    if (!ownership.complete(token, success ? Owner::FIRMWARE : Owner::NONE, success))
-        return reply(req, "500 Internal Server Error", "Handoff failed; no automatic recovery; inspect UART");
+    const bool completed=ownership.complete(token, success ? Owner::FIRMWARE : Owner::NONE, success);
+    refresh_field_led();
+    if (!completed) return reply(req, "500 Internal Server Error", "Handoff failed; no automatic recovery; inspect UART");
     field_revision=esp_random();
     return reply(req, "200 OK", "FAT mounted; experimental only, host cache not certified");
 #endif
@@ -164,9 +175,11 @@ static esp_err_t return_handler(httpd_req_t *req) {
         return reply(req, "409 Conflict", "Not in consultation");
     auto token = ownership.begin(Owner::USB_HOST);
     if (!token) return reply(req, "409 Conflict", "Storage busy");
+    refresh_field_led();
     const bool success = return_to_usb();
-    if (!ownership.complete(token, success ? Owner::USB_HOST : Owner::NONE, success))
-        return reply(req, "500 Internal Server Error", "Return failed; inspect UART");
+    const bool completed=ownership.complete(token, success ? Owner::USB_HOST : Owner::NONE, success);
+    refresh_field_led();
+    if (!completed) return reply(req, "500 Internal Server Error", "Return failed; inspect UART");
     field_revision=esp_random();
     return reply(req, "200 OK", "MSC available; verify enumeration on host");
 #endif
@@ -268,9 +281,11 @@ static bool start_web() {
 extern "C" void app_main() {
     ESP_LOGW(TAG, "PRE-HARDWARE: no production data; reset reason=%d", static_cast<int>(esp_reset_reason()));
     field_revision=esp_random();
+    field_led.init();refresh_field_led();
     const auto token = ownership.begin(Owner::USB_HOST);
     const bool success = start_usb();
     ownership.complete(token, success ? Owner::USB_HOST : Owner::NONE, success);
+    refresh_field_led();
     ESP_LOGI(TAG, "Initial storage owner: %s", owner_name());
     // Wi-Fi failure never forces FAT access or interrupts healthy acquisition.
     start_web();

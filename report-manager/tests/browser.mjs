@@ -131,6 +131,10 @@ const test=async function(csv,fieldMode){
       await fieldRefresh();assert($("#field-load").disabled,"USB owner denies read control");
       remoteOwner="FIRMWARE";await fieldRefresh();assert(!$("#field-load").disabled,"consultation enables read");
       $("#field-load").click();await until(()=>!field.loading);assert(state.files.length===1&&state.files[0].fileKey==="test.csv"&&state.report.counts.raw===5,"device CSV import");
+      const record=state.files[0].records[2];state.edits.set(record.key,{recordKey:record.key,id:"FIXED",ntu:"3.0"});render();
+      const copies=await fieldPrepareOriginals();assert(copies.length===1&&copies[0].count===1,"all original copies prepared");
+      const corrected=parseTl2310(new TextDecoder().decode(copies[0].bytes),"test.csv");assert(corrected.records[2].sampleId==="FIXED"&&corrected.records[2].resultRaw===record.resultRaw,"raw ID correction does not change NTU");
+      resetEdits();render();
       $("#tab-archive").click();const before=reads;$("#field-archive").click();await until(()=>!field.loading);assert(reads===before&&archiveState.entries.length===1,"lazy archive listing");
       $("#archive-id").value="0001";await runArchiveSearch();assert($("#archive-results").rows.length===2&&reads===before+1,"lazy archive search");
       remoteRev="changed";await openArchivePreview(archivePath);assert($("#archive-preview-meta").textContent.includes("409"),"stale revision shown");

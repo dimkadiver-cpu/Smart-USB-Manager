@@ -11,4 +11,11 @@ menu "Smart USB Manager - laboratory PoC"
         help
             Set only in local sdkconfig, not a real network credential.
             This test password is embedded in the binary; do not distribute it.
+    config SMART_USB_POC_LED
+        bool "Enable experimental APA102 status LED (standard T-Dongle-S3 only)"
+        default n
+        help
+            GPIO40 data and GPIO39 clock, as documented by LILYGO.
+            Enable only after confirming standard board and pinout.
+            Low brightness; no storage or ownership changes.
 endmenu

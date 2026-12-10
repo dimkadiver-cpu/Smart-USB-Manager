@@ -1,6 +1,6 @@
 idf_component_register(SRCS "main.cpp"
     INCLUDE_DIRS "."
-    REQUIRES esp_driver_sdmmc sdmmc fatfs esp_wifi esp_netif esp_event esp_http_server nvs_flash esp_timer esp_system heap freertos esp_hw_support json)
+    REQUIRES esp_driver_sdmmc sdmmc fatfs esp_wifi esp_netif esp_event esp_http_server nvs_flash esp_timer esp_system heap freertos esp_hw_support esp_driver_gpio json)
 
 idf_build_get_property(python PYTHON)
 set(root "${CMAKE_CURRENT_LIST_DIR}/../..")

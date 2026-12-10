@@ -15,6 +15,7 @@ def render():
     paths = [
         "report-manager/src/tl2310.mjs", "report-manager/src/report.mjs",
         "report-manager/src/cumulative.mjs", "report-manager/src/archive.mjs",
+        "report-manager/src/raw-corrections.mjs",
         "report-manager/collab/app.js", "report-manager/collab/archive-ui.js",
         "report-manager/field/device.js",
     ]
