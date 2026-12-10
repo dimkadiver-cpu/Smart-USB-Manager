@@ -2,6 +2,7 @@
 #include <cstring>
 #include <cstdint>
 #include <cstdlib>
+#include <new>
 #include "esp_random.h"
 #include "sdkconfig.h"
 #include "ownership.hpp"
@@ -199,6 +200,7 @@ static esp_err_t download_handler(httpd_req_t *req) {
     return result;
 }
 #include "field_api.inc"
+#include "field_settings.inc"
 
 static esp_err_t page_handler(httpd_req_t *req) {
     static const char page[] = R"HTML(<!doctype html><html lang="it"><meta charset="utf-8">
@@ -252,7 +254,8 @@ static bool start_web() {
         {"/", HTTP_GET, page_handler}, {"/api/status", HTTP_GET, status_handler},
         {"/api/consult", HTTP_POST, consult_handler}, {"/api/return", HTTP_POST, return_handler},
         {"/api/files/download", HTTP_GET, download_handler},
-        {"/report", HTTP_GET, field_page_handler}, {"/api/field/list", HTTP_GET, field_list_handler}, {"/api/field/file", HTTP_GET, field_file_handler}
+        {"/report", HTTP_GET, field_page_handler}, {"/api/field/list", HTTP_GET, field_list_handler}, {"/api/field/file", HTTP_GET, field_file_handler},
+        {"/api/field/settings", HTTP_GET, field_settings_get}, {"/api/field/settings", HTTP_POST, field_settings_post}
     };
     for (const auto &route : routes) {
         httpd_uri_t uri{};

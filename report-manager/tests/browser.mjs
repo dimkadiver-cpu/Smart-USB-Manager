@@ -7,12 +7,13 @@ import {HEADER} from "../src/tl2310.mjs";
 const dir=mkdtempSync(join(tmpdir(),"report-browser-"));
 try{
 const page=join(dir,"test.html");
-const built=spawnSync(process.execPath,["report-manager/collab/build.mjs",page],{stdio:"inherit"});
+const fieldMode=process.env.FIELD_TEST==="1";
+const built=fieldMode?spawnSync("python3",["firmware/tools/build_field_report.py",page],{stdio:"inherit"}):spawnSync(process.execPath,["report-manager/collab/build.mjs",page],{stdio:"inherit"});
 if(built.status!==0)throw Error("Build failed");
 const field=s=>/[",\r\n]/.test(s)?'"'+s.replaceAll('"','""')+'"':s;
 const row=(id,val,unit="NTU")=>{const r=Array(34).fill("");Object.assign(r,{0:"2026/01/01 08:00:00",1:"Reading Log",2:val,3:unit,22:id});return r;};
 const csv=[["TL2310"],["Numero di serie","SYNTHETIC"],["Location:","TEST"],["Versione strumento:","TEST"],HEADER,row("QC_10","9.5"),row("QC_10","9.9"),row("001","0.05"),row("","0.4"),row("BAD","1","FNU")].map(r=>r.map(field).join(",")).join("\r\n")+"\r\n";
-const test=async function(csv){
+const test=async function(csv,fieldMode){
  const assert=(cond,msg)=>{if(!cond)throw Error(msg);};
  const done=document.createElement("pre");done.id="browser-test-result";document.body.append(done);
  try{
@@ -96,10 +97,54 @@ const test=async function(csv){
   $("#archive-close").click();assert($("#archive-preview").hidden,"preview closed");
   $("#archive-clear").click();assert(!archiveState.entries.length&&!$("#archive-results").rows.length,"archive cleared");
   $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
+  if(fieldMode){
+    let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0;
+    const archivePath="Backup/2026/01/2026-01.csv",loggerPath="logger/test.csv";
+    const entries={logger:[{path:loggerPath,size:new TextEncoder().encode(csv).length}],archive:[{path:archivePath,size:new TextEncoder().encode(archiveCsv).length}]};
+    const json=(v,headers={})=>new Response(JSON.stringify(v),{headers:{"Content-Type":"application/json",...headers}});
+    const originalFetch=globalThis.fetch,originalConfirm=globalThis.confirm;
+    globalThis.confirm=()=>true;
+    globalThis.fetch=async (url,options={})=>{
+      const headers=new Headers(options.headers);
+      if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000});
+      assert(headers.get("X-Field-Read")==="yes","explicit read header");
+      if(url==="/api/field/settings"){
+        if(options.method==="POST"){
+          assert(headers.get("X-Field-Write")==="report-draft","explicit draft save");
+          if(headers.get("X-Config-Revision")!==settingsRev)return new Response("stale",{status:409});
+          settingsValue=JSON.parse(options.body);settingsRev="saved";return json(settingsValue,{"X-Config-Revision":settingsRev});
+        }
+        return json(settingsValue,{"X-Config-Revision":settingsRev});
+      }
+      if(remoteOwner!=="FIRMWARE")return new Response("ownership",{status:409});
+      if(url.startsWith("/api/field/list?scope="))return json({revision:remoteRev,entries:entries[url.split("=")[1]]});
+      if(url.startsWith("/api/field/file?id=")){
+        if(headers.get("X-Field-Revision")!==remoteRev)return new Response("stale",{status:409});
+        reads++;
+        const id=url.split("=")[1];
+        return new Response(id===fieldHex(loggerPath)?csv:archiveCsv);
+      }
+      throw Error("Unexpected request "+url);
+    };
+    async function until(fn){for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error("field action timeout");}
+    try{
+      await fieldRefresh();assert($("#field-load").disabled,"USB owner denies read control");
+      remoteOwner="FIRMWARE";await fieldRefresh();assert(!$("#field-load").disabled,"consultation enables read");
+      $("#field-load").click();await until(()=>!field.loading);assert(state.files.length===1&&state.files[0].fileKey==="test.csv"&&state.report.counts.raw===5,"device CSV import");
+      $("#tab-archive").click();const before=reads;$("#field-archive").click();await until(()=>!field.loading);assert(reads===before&&archiveState.entries.length===1,"lazy archive listing");
+      $("#archive-id").value="0001";await runArchiveSearch();assert($("#archive-results").rows.length===2&&reads===before+1,"lazy archive search");
+      remoteRev="changed";await openArchivePreview(archivePath);assert($("#archive-preview-meta").textContent.includes("409"),"stale revision shown");
+      $("#tab-measurements").click();$("#draft-load").click();await until(()=>!draftBusy);assert(!$("#draft-save").disabled,"draft loaded");
+      $("#test-settings").click();$("#print-company").value="TEST DEVICE";
+      $("#draft-save").click();await until(()=>!draftBusy);assert(settingsValue?.["print-company"]==="TEST DEVICE","draft persisted through API");
+      $("#print-company").value="CHANGED";$("#draft-load").click();await until(()=>!draftBusy);assert($("#print-company").value==="TEST DEVICE","draft reload");
+      settingsRev="other";$("#draft-save").click();await until(()=>!draftBusy);assert($("#draft-save").disabled&&$("#draft-status").textContent.includes("409"),"stale config rejected");
+    }finally{globalThis.fetch=originalFetch;globalThis.confirm=originalConfirm;}
+  }
   done.textContent="BROWSER_TEST_PASS";
  }catch(e){done.textContent="BROWSER_TEST_FAIL "+e.message;}
 };
-const html=readFileSync(page,"utf8").replace("</script>",()=>"\nawait ("+test.toString()+")("+JSON.stringify(csv)+");\n</script>");
+const html=readFileSync(page,"utf8").replace("</script>",()=>"\nawait ("+test.toString()+")("+JSON.stringify(csv)+","+JSON.stringify(fieldMode)+");\n</script>");
 writeFileSync(page,html);
 const browser=process.env.BROWSER||"google-chrome";
 // Real-time CDP polling: virtual-time dump-dom can finish before FileReader/image

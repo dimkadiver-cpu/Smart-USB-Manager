@@ -11,10 +11,50 @@ $("#archive-view").prepend(fieldArchive);
 document.querySelector(".brand-sub").textContent="Report Manager · collaudo integrato";
 document.querySelector(".mode strong").textContent="Connessione…";
 document.querySelector(".status-group strong").textContent="SMB non attivo";
-document.querySelector(".nav-caption").textContent="Configurazione temporanea · salvataggio non disponibile";
+document.querySelector(".nav-caption").textContent="Impostazioni report · bozza dispositivo";
 document.querySelector(".lab-notice strong").textContent="Collaudo — lettura SD protetta e file di prova locali";
 document.querySelector(".lab-notice p").textContent="I CSV del dongle sono accessibili solo in consultazione PoC da PC. Modifiche, stampa e cumulativo rimangono nel browser; nessuna archiviazione sul dispositivo.";
 const fieldMsg=t=>$("#field-message").textContent=t;
+const draftIds=["qc10","target","q10min","q10max","qc02","q02min","q02max","decimals","loq","high",
+  "report-order","print-company","print-site","print-instrument","print-asset","print-logo-layout","loq-on","high-on","print-signature"];
+const draftPanel=document.createElement("section");draftPanel.className="card lab-card";
+draftPanel.innerHTML='<div class="card-head"><div><h3>Impostazioni report — bozza persistente</h3><p class="small muted">Parametri analitici e intestazione non segreti. NVS del dongle, senza microSD. Logo immagine, operatore e data report restano temporanei. Non è il pannello admin definitivo.</p></div></div><div class="lab-files"><button id="draft-load" class="btn secondary">Carica bozza</button><button id="draft-save" class="btn primary" disabled>Salva bozza</button></div><p id="draft-status" class="small muted" role="status">Caricare prima la versione corrente.</p>';
+fieldPanel.after(draftPanel);
+let draftRevision=null,draftBusy=false;
+const draftStatus=t=>$("#draft-status").textContent=t;
+function draftApply(values){
+  if(!values||Object.keys(values).length!==draftIds.length||!draftIds.every(id=>Object.hasOwn(values,id)&&typeof values[id]===($("#"+id).type==="checkbox"?"boolean":"string")))throw Error("Bozza non compatibile");
+  for(const id of draftIds){const el=$("#"+id);if(el.type==="checkbox")el.checked=values[id];else el.value=values[id];}
+  clearSelections();render();
+}
+function draftControls(){ $("#draft-load").disabled=draftBusy;$("#draft-save").disabled=draftBusy||draftRevision===null; }
+$("#draft-load").addEventListener("click",async()=>{
+  if(draftBusy)return;
+  draftBusy=true;draftControls();
+  try{
+    if(!confirm("Caricare la bozza? I parametri attualmente visualizzati saranno sostituiti se esiste una bozza salvata."))return;
+    const res=await fieldFetch("/api/field/settings");
+    const values=await res.json(),rev=res.headers.get("X-Config-Revision");
+    if(!rev)throw Error("Revisione assente");
+    if(values!==null)draftApply(values);
+    draftRevision=rev;draftStatus(values===null?"Nessuna bozza salvata; inserire i parametri.":"Bozza letta dal dispositivo.");
+  }catch(e){draftRevision=null;draftStatus("Caricamento non riuscito: "+e.message);}
+  finally{draftBusy=false;draftControls();}
+});
+$("#draft-save").addEventListener("click",async()=>{
+  if(draftBusy||draftRevision===null)return;
+  draftBusy=true;draftControls();
+  try{
+    config(settings()); // same validation as the analytical engine; no demo defaults added
+    const values=Object.fromEntries(draftIds.map(id=>{const el=$("#"+id);return [id,el.type==="checkbox"?el.checked:el.value];}));
+    const res=await fetch("/api/field/settings",{method:"POST",cache:"no-store",headers:{"X-Field-Read":"yes","X-Field-Write":"report-draft","X-Config-Revision":draftRevision,"Content-Type":"application/json"},body:JSON.stringify(values)});
+    if(!res.ok)throw Error(res.status+" "+await res.text());
+    const rev=res.headers.get("X-Config-Revision");await res.json();
+    if(!rev)throw Error("Conferma di revisione assente");
+    draftRevision=rev;draftStatus("Bozza salvata nella NVS del dispositivo. Verificare dopo riavvio.");
+  }catch(e){draftRevision=null;draftStatus("Salvataggio non confermato: "+e.message+" · Ricaricare prima di riprovare.");}
+  finally{draftBusy=false;draftControls();}
+});
 async function fieldFetch(url,headers={}){
   const res=await fetch(url,{headers:{"X-Field-Read":"yes",...headers},cache:"no-store"});
   if(!res.ok)throw Error(res.status+" "+await res.text());

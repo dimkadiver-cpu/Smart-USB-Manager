@@ -5,7 +5,7 @@ Build candidate, non approvata per produzione. Mantiene il PoC e aggiunge /repor
 - Diagnostica reale e collegamento al PoC; lettura logger/archivio via API esclusivamente in FIRMWARE. Conferma espulsione Windows e procedura PC-only rimangono obbligatorie. Non usare consultazione sul TL2310 prima di gate 3.
 - Limiti sperimentali: 128 CSV per elenco, 1024 voci scandite, 1 MiB/file, 8 MiB complessivi import, nomi ASCII ammessi (errore esplicito per CSV non supportati), 5 s scansione / 15 s download, non hard timeout su blocchi SD. Revisione random per ownership, rifiuto token obsoleti; richieste di lettura con header esplicito, AP isolato non autenticazione produttiva.
 - Cumulativo V9 esportabile sul PC, archivio in sola lettura (lazy per preview/ricerca/download); nessuna scrittura SD, archiviazione automatica, SMB o modifica dei raw.
-- Configurazione ancora temporanea, UI V9 di collaudo non mockup produttivo completo; NVS admin protetta, display/LED, chiusura recuperabile e SMB ancora da implementare. Nessuna approvazione gate implicita.
+- Configurazione report non segreta persistibile come bozza NVS con GET/POST dedicati, revisione contro sovrascrittura obsoleta, salvataggio esplicito, schema chiuso e validazione del core browser. Non è una configurazione admin produttiva: AP isolato, nessuna password, logo immagine/operatore/data temporanei, nessuna NVS cifrata attivata. UI V9 di collaudo non mockup produttivo completo; NVS admin protetta, display/LED, chiusura recuperabile e SMB ancora da implementare. Nessuna approvazione gate implicita.
 - Prima del flash verificare CI e build locale. Conservare firmware precedente funzionante; non includere password nel Git. Per il campo usare solo dati non produttivi e FAT32 sacrificabile, preferire PoC precedente per baseline se nuova build non validata.
 
 ## Test proposti
@@ -13,3 +13,5 @@ Build candidate, non approvata per produzione. Mantiene il PoC e aggiunge /repor
 2. Senza SD: /report visibile, status errore, letture negabili, import locale/analisi/stampa/cumulativo PC.
 3. PC FAT32: file logger e Backup sintetici, safe eject, handoff PC, lista/lettura/hash, ricerca archivio; ritorno e richieste stale respinte.
 4. Hach: prima acquisizione e confronto indipendente con chiavetta standard. Non tentare handoff senza prova rilascio host.
+
+5. Bozza report: salva/carica senza SD, riavvio, verifica persistenza, rifiuto revisione obsoleta e nessun dato riservato. La regressione Chromium del bundle field con API simulate è aggiunta alla CI; non prova persistenza fisica.
