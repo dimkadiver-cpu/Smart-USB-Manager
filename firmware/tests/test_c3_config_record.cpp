@@ -10,7 +10,7 @@ int main(){
     for(size_t i=0;i<sizeof(entropy);++i)entropy[i]=static_cast<uint8_t>(i+1);
     assert(factory_from_random(entropy,f));
     assert(std::strlen(f.ap_password)==ap_password_chars&&!f.admin_configured);
-    assert(std::strcmp(f.ap_password,"0102030405060708090a0b0c")==0);
+    assert(std::strcmp(f.ap_password,"BCDEFGHJKLMN")==0);
     uint8_t buf[factory_size]{};
     assert(encode_factory(f,buf)&&decode_factory(buf,sizeof(buf),g));
     assert(std::strcmp(f.ap_password,g.ap_password)==0);
@@ -22,8 +22,18 @@ int main(){
     assert(g.admin_configured&&g.salt[0]==1&&g.digest[0]==2);
     buf[4]=0;assert(!decode_factory(buf,sizeof(buf),g));
     uint8_t mac[6]={2,1,2,3,4,5};char name[22]{};
-    assert(ap_ssid(mac,name)&&std::strcmp(name,"SmartUSB-020102030405")==0);
+    assert(ap_ssid(mac,name)&&std::strcmp(name,"SmartUSB-030405")==0);
     mac[0]=1;assert(!ap_ssid(mac,name)&&!name[0]);
+    // Old persisted credentials remain valid; no schema bump or reset.
+    std::strcpy(f.ap_password,"0102030405060708090a0b0c");
+    assert(encode_factory(f,buf)&&decode_factory(buf,sizeof(buf),g));
+    assert(std::strcmp(f.ap_password,g.ap_password)==0);
+    for(unsigned b=0;b<256;++b){
+        std::memset(entropy,b,sizeof(entropy));entropy[0]=1;
+        assert(factory_from_random(entropy,g));
+        assert(std::strlen(g.ap_password)==12);
+        for(char ch:g.ap_password){if(!ch)break;assert(std::strchr(ap_alphabet,ch));}
+    }
     StaProfile p,q;
     std::strcpy(p.ssid,"TestLab");std::strcpy(p.password,"test-only-123");
     std::strcpy(p.hostname,"smartusb-01");
