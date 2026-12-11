@@ -47,13 +47,18 @@ static bool field_network_restore(){
     return err==ESP_OK;
 }
 static uint32_t network_trial_epoch=0;
+static uint8_t network_trial_ssid[32]{};
+static uint64_t network_no_ip_since=0;
 static void field_network_tick(){
     if(!network_event_ready||ownership.busy())return;
     const uint64_t now=static_cast<uint64_t>(esp_timer_get_time()/1000);
     const bool ready=field_network_connected();
     if(network_trial){
         // A fresh DHCP event is mandatory, not a stale IP from previous STA.
-        if(ready&&network_ip_epoch.load()!=network_trial_epoch){
+        wifi_ap_record_t associated{};
+        const bool matching=esp_wifi_sta_get_ap_info(&associated)==ESP_OK&&
+            memcmp(associated.ssid,network_trial_ssid,sizeof(network_trial_ssid))==0;
+        if(ready&&matching&&network_ip_epoch.load()!=network_trial_epoch){
             network_trial=false;network_result="CONNECTED_RAM";
             memset(&network_previous,0,sizeof(network_previous));
             memset(network_previous_host,0,sizeof(network_previous_host));
@@ -67,7 +72,19 @@ static void field_network_tick(){
     // The existing AP stays enabled in this increment. No remote admin
     // proof, so auto_off/admin_ready/proof remain false.
     if(!facts.ap_active)return; // don't guess an unverified AP recovery path
-    if(ready){network_attempted=false;}
+    if(ready){network_attempted=false;network_no_ip_since=0;}
+    else if(facts.configured){
+        wifi_ap_record_t associated{};
+        if(esp_wifi_sta_get_ap_info(&associated)==ESP_OK){
+            // Associated but DHCP unavailable: give DHCP time before a controlled retry.
+            if(!network_no_ip_since)network_no_ip_since=now;
+            if(now-network_no_ip_since<30000)return;
+            if(esp_wifi_disconnect()!=ESP_OK)return;
+            network_got_ip.store(false);network_no_ip_since=0;
+            network_attempted=true;network_last_attempt=now;return;
+        }
+        network_no_ip_since=0;
+    }
     // A connect attempt can last several seconds; do not restart an active scan.
     if(!ready&&network_attempted&&now-network_last_attempt<15000)return;
     const auto action=network_policy.tick(facts,now);
@@ -97,6 +114,9 @@ static bool field_network_begin(const char *ssid,const char *password,const char
     memset(&sta,0,sizeof(sta));
     if(err!=ESP_OK){field_network_restore();return false;}
     const uint64_t now=static_cast<uint64_t>(esp_timer_get_time()/1000);
+    memset(network_trial_ssid,0,sizeof(network_trial_ssid));
+    memcpy(network_trial_ssid,ssid,strlen(ssid));
+    network_no_ip_since=0;
     network_trial=true;network_configured=true;
     network_trial_deadline=now+60000;
     network_policy.reset(now);

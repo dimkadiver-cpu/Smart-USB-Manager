@@ -117,7 +117,7 @@ static const char *run(const string &month){
     init_credentials();
     if(!ipv4(credentials.server)||!safe_share(credentials.share)||!strlen(credentials.user))return "TEST_SHARE_NOT_CONFIGURED";
     esp_netif_ip_info_t info{};
-    if(!field_sta_connected()||esp_netif_get_ip_info(field_sta,&info)!=ESP_OK||!info.ip.addr)return "STA_NOT_CONNECTED";
+    if(!field_network_connected()||esp_netif_get_ip_info(field_sta,&info)!=ESP_OK||!info.ip.addr)return "STA_NOT_CONNECTED";
     const string year=month.substr(0,4),mon=month.substr(5);
     const string local="/sd/FieldTest/Backup/"+year+"/"+mon,remote="SmartUSB-FieldTest/"+year+"/"+mon;
     std::vector<string> originals;
