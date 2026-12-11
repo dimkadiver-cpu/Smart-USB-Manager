@@ -2,11 +2,27 @@
 #include "lwip/sockets.h"
 static bool field_admin(httpd_req_t *req){
     if(!field_ap)return false;
-    sockaddr_in local{};socklen_t size=sizeof(local);
+    // ESP-IDF HTTPD uses a dual-stack listener when LWIP_IPV6 is enabled.
+    // Accept only the AP's IPv4 destination, including its IPv4-mapped representation.
+    sockaddr_storage local{};socklen_t size=sizeof(local);
     esp_netif_ip_info_t info{};
     if(getsockname(httpd_req_to_sockfd(req),reinterpret_cast<sockaddr*>(&local),&size)!=0||
-       local.sin_family!=AF_INET||esp_netif_get_ip_info(field_ap,&info)!=ESP_OK||
-       local.sin_addr.s_addr!=info.ip.addr)return false;
+       esp_netif_get_ip_info(field_ap,&info)!=ESP_OK||!info.ip.addr)return false;
+    bool ap_address=false;
+    if(local.ss_family==AF_INET&&size>=sizeof(sockaddr_in)){
+        const auto *v4=reinterpret_cast<const sockaddr_in*>(&local);
+        ap_address=v4->sin_addr.s_addr==info.ip.addr;
+    }
+#if CONFIG_LWIP_IPV6
+    else if(local.ss_family==AF_INET6&&size>=sizeof(sockaddr_in6)){
+        const auto *v6=reinterpret_cast<const sockaddr_in6*>(&local);
+        const uint8_t prefix[12]={0,0,0,0,0,0,0,0,0,0,0xff,0xff};
+        const auto *bytes=v6->sin6_addr.s6_addr;
+        ap_address=memcmp(bytes,prefix,sizeof(prefix))==0&&
+                   memcmp(bytes+sizeof(prefix),&info.ip.addr,4)==0;
+    }
+#endif
+    if(!ap_address)return false;
     char actual[64]{};
     const char *expected=CONFIG_SMART_USB_POC_AP_PASSWORD;
     const size_t n=strlen(expected);

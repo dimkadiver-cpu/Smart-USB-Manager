@@ -18,6 +18,10 @@ Aggiornato 2026-12-10/11 — firmware esteso compilato e avviato fisicamente, re
 Restano aperti: scrittura/persistenza FAT32, ownership USB/firmware effettiva, Hach, UI report end-to-end, NVS su hardware, archiviazione test, STA/SMB reali autorizzati, recupero da interruzione e carico prolungato. Funzioni produttive (sicurezza credenziali, chiusura reale, backup mensile automatico e cleanup) non completate. Non ridisegnare mockup/stampa V8, non ripartire dallo sviluppo fase A, nessun merge main.
 
 
+## Primo collaudo TL2310 — 11/12/2026, riscontri parziali
+
+Operatore riferisce microSD FAT32 riconosciuta dal TL2310 e creazione cartella/CSV. Nessuna prova incrementale/hash/flush o handoff Hach ancora attestata. Il pannello configurazione STA restituisce 403 anche dopo connessione AP diretta e reinserimento password AP. ESP-IDF 5.5.4 HTTPD usa PF_INET6 con LWIP_IPV6 (default y); field_admin precedente leggeva solo sockaddr_in e rifiutava AF_INET6. Correzione candidata: sockaddr_storage, accettare IPv4 o IPv4-mapped IPv6 esclusivamente se indirizzo locale coincide con AP IPv4, conservando controllo password/header e rifiutando IPv6 nativo/STA. Causa runtime da confermare; non dichiarare fix collaudato. Verificare su PC/AP autorizzati dopo build/flash sicuro, non riavviare o scollegare durante scrittura Hach. Niente credenziali aziendali reali nella PoC, niente aggiramento del 403 o handoff forzato. OTA ancora non disponibile.
+
 ## Decisione OTA — prossimo incremento dopo il primo collaudo TL2310 (11/12/2026)
 
 Approvato dall'utente: aggiungere aggiornamento manuale firmware OTA via browser dal PC del laboratorio raggiunto in remoto, senza riportare ogni volta il T-Dongle-S3 a casa. **Non implementare né flashare OTA prima del primo collaudo TL2310 con il candidato attuale.** Dopo raccolta evidenze e correzioni del primo test, avviare C5 prima del collaudo completo (gate 5): [piano v1.9, incremento OTA](plans/2026-12-02-smart-usb-manager-implementation.md#incremento-ota--decisione-approvata-da-avviare-dopo-il-primo-collaudo-tl2310).
