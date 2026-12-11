@@ -502,6 +502,9 @@ refresh();setInterval(refresh,2000);
     ESP_LOGI(TAG, "Isolated PoC AP: SmartUSB-PoC, http://192.168.4.1/");
     return true;
 }
+#ifdef CONFIG_SMART_USB_C3_HTTP_SETUP
+#include "c3_http_setup.inc"
+#endif
 #ifdef CONFIG_SMART_USB_HTTPS_PROBE
 #include "secure_https_probe.inc"
 #endif
@@ -517,6 +520,13 @@ extern "C" void app_main() {
     // Deliberately isolated: no USB, no FAT, no Wi-Fi/admin API, no OTA
     // or rollback confirmation. Verify persistence via UART only.
     if(!ok(nvs_flash_init(),"Maintenance NVS init (no erase)")){ownership.fault();refresh_field_led();return;}
+#ifdef CONFIG_SMART_USB_C3_HTTP_SETUP
+    if(!c3_start_setup()){
+        field_lcd.show(smartusb::PanelMode::ERROR,"OFFLINE","SD ?","OFF");
+        ESP_LOGE(TAG,"C3 commissioning unavailable; no storage or network recovery bypass");
+    }
+    return;
+#endif
 #ifdef CONFIG_SMART_USB_C3_FOUNDATION
     // Compile-only foundation: read c3 records, never create credentials or
     // touch legacy maintenance state, secure_cfg, MSC/FAT or Wi-Fi.
