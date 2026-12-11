@@ -159,7 +159,7 @@ async function challenge(){
  const r=await fetch('/api/c3/challenge',{headers:{'X-C3-Request':'yes'},cache:'no-store'});
  if(!r.ok)throw Error('Richiesta non disponibile');return r.json()
 }
-async function refresh(){try{const j=await challenge();pending=j;pendingAt=Date.now();configured=j.configured;state.textContent=configured?'Accesso amministratore':'Imposta la password amministratore';return j}catch(e){result.textContent=e.message;throw e}}
+async function refresh(){try{const j=await challenge();pending=j;pendingAt=Date.now();configured=j.configured;if(!$('hostname').value)$('hostname').value=j.hostname;state.textContent=configured?'Accesso amministratore':'Imposta la password amministratore';return j}catch(e){result.textContent=e.message;throw e}}
 function clearSession(){csrf='';logout.hidden=true;$('network').hidden=true}
 async function status(){
  if(!csrf||pollBusy||commandBusy)return;
@@ -210,11 +210,11 @@ static esp_err_t c3_challenge(httpd_req_t *req){
     if(!smartusb::c3::allows(smartusb::c3::Access::LOCAL_PAGE,f)||
        !c3_header(req,"X-C3-Request","yes")||req->content_len)
         return c3_reject(req,"403 Forbidden","Local request required");
-    char token[65]{},body[128]{};
+    char token[65]{},body[192]{};
     if(!c3_random_hex(token)||!c3_preauth.issue(token,src,dst,c3_now())){
         smartusb::wipe_secret(token,sizeof(token));return c3_reject(req,"429 Too Many Requests","Retry after challenge expiry");
     }
-    snprintf(body,sizeof(body),"{\"challenge\":\"%s\",\"configured\":%s}",token,f.configured?"true":"false");
+    snprintf(body,sizeof(body),"{\"challenge\":\"%s\",\"configured\":%s,\"hostname\":\"smartusb-%s\"}",token,f.configured?"true":"false",c3_ap_name+9);
     smartusb::wipe_secret(token,sizeof(token));
     auto err=c3_response(req,"200 OK",body,"application/json");
     smartusb::wipe_secret(body,sizeof(body));return err;
@@ -286,7 +286,7 @@ static esp_err_t c3_admin_status(httpd_req_t *req){
 static esp_err_t c3_network_start(httpd_req_t *req){
     using namespace smartusb::c3;
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);c3_session_facts(req,f,src,dst);
-    if(!allows(Access::ADMIN_AP_WRITE,f)||!c3_header(req,"Content-Type","application/json"))
+    if(!allows(Access::ADMIN_AP_WRITE,f)||!c3_header(req,"Content-Type","application/json")||httpd_req_get_hdr_value_len(req,"Transfer-Encoding"))
         return c3_reject(req,"403 Forbidden","Protected AP administration required");
     if(c3_trial.active())return c3_reject(req,"409 Conflict","Trial active");
     if(strcmp(c3_net_result,"PERSISTENCE_UNCERTAIN")==0||strcmp(c3_net_result,"CONFIG_INVALID")==0)
@@ -316,10 +316,12 @@ static esp_err_t c3_network_confirm(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);c3_session_facts(req,f,src,dst);
     if(req->content_len||!allows(Access::ADMIN_STA_WRITE,f))
         return c3_reject(req,"403 Forbidden","Authenticated STA required");
+    const auto proof_ip=c3_sta_subnet().ip,proof_epoch=network_ip_epoch.load();
+    if(proof_ip!=ntohl(dst))return c3_reject(req,"409 Conflict","STA address changed");
     if(!c3_trial.active()&&c3_has_active&&c3_ap_on()&&c3_sta_ready()&&
        strcmp(c3_net_result,"PERSISTENCE_UNCERTAIN")!=0){
         const auto err=c3_response(req,"200 OK","STA verified; protected AP can close");
-        if(err==ESP_OK)c3_ap_off_pending=true;
+        if(err==ESP_OK){c3_proof_ip=proof_ip;c3_proof_epoch=proof_epoch;c3_ap_off_pending=true;}
         return err;
     }
     if(!c3_trial.can_confirm(c3_now(),network_ip_epoch.load(),c3_matches(c3_candidate_network),
@@ -334,7 +336,7 @@ static esp_err_t c3_network_confirm(httpd_req_t *req){
     smartusb::wipe_secret(&c3_candidate_network,sizeof(c3_candidate_network));c3_trial.clear();
     c3_net_result="CONFIRMED";
     const auto err=c3_response(req,"200 OK","Network saved; AP closes when STA and recovery are ready");
-    if(err==ESP_OK)c3_ap_off_pending=true;
+    if(err==ESP_OK){c3_proof_ip=proof_ip;c3_proof_epoch=proof_epoch;c3_ap_off_pending=true;}
     return err;
 }
 static esp_err_t c3_network_cancel(httpd_req_t *req){
