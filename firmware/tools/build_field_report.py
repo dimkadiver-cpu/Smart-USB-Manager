@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def read(name):
     return (ROOT / name).read_text(encoding="utf-8")
 
-def render():
+def render(preview=False):
     style = re.search(r"<style>[\s\S]*?</style>", read("docs/mockups/smart-usb-manager.html"))
     assert style, "missing approved CSS"
     paths = [
@@ -27,6 +27,9 @@ def render():
         if re.search(r"</script", code, re.I):
             raise ValueError(f"Unexpected closing script: {path}")
         parts.append(code)
+    if preview:
+        parts.insert(0, read("report-manager/field-preview/transport.js"))
+        parts.append(read("report-manager/field-preview/controls.js"))
     template = read("report-manager/collab/template.html")
     for marker in ("<!-- MOCKUP_STYLE -->", "<!-- CORE_SCRIPT -->"):
         assert template.count(marker) == 1
@@ -35,7 +38,12 @@ def render():
 
 def main():
     out = Path(sys.argv[1])
-    html = render().encode("utf-8")
+    preview = len(sys.argv) == 3 and sys.argv[2] == "--preview"
+    if len(sys.argv) > 2 and not preview:
+        raise SystemExit("usage: build_field_report.py OUTPUT [--preview]")
+    if preview and out.suffix != ".html":
+        raise SystemExit("Preview requires HTML output; never embed in firmware")
+    html = render(preview=preview).encode("utf-8")
     if out.suffix == ".html":
         content = html
     else:
