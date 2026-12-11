@@ -25,6 +25,8 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/admin_session"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_ota_upload_policy.cpp -o "$tmp/ota_upload_policy"
 "$tmp/ota_upload_policy"
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_ota_boot_record.cpp -o "$tmp/ota_boot_record"
+"$tmp/ota_boot_record"
 python3 tests/test_secure_admin_page.py
 python3 tests/test_operator_ui.py
 python3 tests/test_recovery_scenarios.py
