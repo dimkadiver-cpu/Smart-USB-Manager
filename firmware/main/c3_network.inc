@@ -9,7 +9,7 @@ static uint32_t c3_retry_ms=1000;
 static const char *c3_net_result="AP_ONLY";
 static uint32_t c3_admin_src=0,c3_admin_dst=0;
 static bool c3_button_available=false;
-static uint64_t c3_recovery_until=0;
+static bool c3_recovery_active=false;
 static bool c3_ap_on(){
     wifi_mode_t m{};
     return esp_wifi_get_mode(&m)==ESP_OK&&(m==WIFI_MODE_AP||m==WIFI_MODE_APSTA)&&
@@ -86,11 +86,12 @@ static void c3_network_tick(){
         return;
     }
     if(c3_sta_ready()){
-        c3_retry_ms=1000;
+        c3_retry_ms=1000;c3_retry_at=now+15000;
         if(c3_trial.active())c3_net_result="AWAITING_STA_CONFIRM";
+        else if(!c3_ap_on()&&strcmp(c3_net_result,"PERSISTENCE_UNCERTAIN")!=0)c3_net_result="CONNECTED";
         if(c3_ap_off_pending&&c3_button_available&&!c3_trial.active()){
             if(esp_wifi_set_mode(WIFI_MODE_STA)==ESP_OK){
-                c3_ap_off_pending=false;c3_recovery_until=0;c3_net_result="CONNECTED";
+                c3_ap_off_pending=false;c3_recovery_active=false;c3_net_result="CONNECTED";
             }
         }
         // Physical recovery AP remains until timeout and only closes if STA works.
@@ -113,6 +114,6 @@ static bool c3_recover_ap(){
     if(esp_wifi_get_mode(&mode)!=ESP_OK)return false;
     if(mode==WIFI_MODE_STA&&esp_wifi_set_mode(WIFI_MODE_APSTA)!=ESP_OK)return false;
     if(mode!=WIFI_MODE_STA&&mode!=WIFI_MODE_AP&&mode!=WIFI_MODE_APSTA)return false;
-    c3_ap_off_pending=false;c3_recovery_until=c3_now()+300000;
+    c3_ap_off_pending=false;c3_recovery_active=true;
     return true;
 }
