@@ -158,3 +158,55 @@ jobs:
           name: smb-compile-log
           path: firmware/smb-probe.log
           retention-days: 14
+  signed-ota-compile-only:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile isolated signed HOLD profile and check signature fixtures
+        shell: bash
+        working-directory: firmware
+        run: |
+          source /opt/esp/idf/export.sh
+          set -eo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          umask 077
+          keys="$(mktemp -d)"
+          trap 'rm -rf "$keys" build-signed-probe sdkconfig.ci-signed-probe sdkconfig.ci-signed-key.defaults' EXIT
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$keys/sign.pem" 2>/dev/null
+          openssl pkey -in "$keys/sign.pem" -pubout -out "$keys/public.pem"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$keys/wrong.pem" 2>/dev/null
+          openssl pkey -in "$keys/wrong.pem" -pubout -out "$keys/wrong-public.pem"
+          printf 'CONFIG_SECURE_BOOT_SIGNING_KEY="%s"\n' "$keys/sign.pem" > sdkconfig.ci-signed-key.defaults
+          idf.py -B build-signed-probe -D SDKCONFIG=sdkconfig.ci-signed-probe -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.ota-foundation.defaults;sdkconfig.ota-signed-probe.defaults;sdkconfig.ci-signed-key.defaults' build
+          for flag in SMART_USB_OTA_FOUNDATION SMART_USB_SIGNED_OTA_PROBE SECURE_SIGNED_APPS_NO_SECURE_BOOT SECURE_SIGNED_APPS_RSA_SCHEME SECURE_SIGNED_ON_UPDATE SECURE_SIGNED_APPS SECURE_BOOT_BUILD_SIGNED_BINARIES BOOTLOADER_APP_ROLLBACK_ENABLE; do
+            grep -Fx "CONFIG_${flag}=y" sdkconfig.ci-signed-probe
+          done
+          for flag in SECURE_BOOT BOOTLOADER_APP_ANTI_ROLLBACK NVS_ENCRYPTION; do
+            if grep -Fx "CONFIG_${flag}=y" sdkconfig.ci-signed-probe; then exit 1; fi
+          done
+          python "$IDF_PATH/components/partition_table/gen_esp32part.py" build-signed-probe/partition_table/partition-table.bin "$keys/layout.csv"
+          python tests/test_ota_layout.py "$keys/layout.csv"
+          bin=build-signed-probe/smart_usb_manager.bin
+          size="$(stat -c %s "$bin")"
+          test "$size" -gt 4096
+          test "$size" -le 3145728
+          test "$((size % 4096))" -eq 0
+          test "$(stat -c %s build-signed-probe/bootloader/bootloader.bin)" -le 32768
+          python -m espsecure verify_signature --version 2 --keyfile "$keys/public.pem" "$bin"
+          if python -m espsecure verify_signature --version 2 --keyfile "$keys/wrong-public.pem" "$bin"; then
+            echo "Wrong signing key unexpectedly accepted"; exit 1
+          fi
+          python - "$bin" "$keys/tampered.bin" <<'PY'
+          from pathlib import Path
+          import sys
+          image = bytearray(Path(sys.argv[1]).read_bytes())
+          image[256] ^= 1
+          Path(sys.argv[2]).write_bytes(image)
+          PY
+          if python -m espsecure verify_signature --version 2 --keyfile "$keys/public.pem" "$keys/tampered.bin"; then
+            echo "Tampered image unexpectedly accepted"; exit 1
+          fi
+          echo "PASS host signature checks: matching key, wrong key and corrupted image; signed bytes=$size"
+          git diff --exit-code -- dependencies.lock

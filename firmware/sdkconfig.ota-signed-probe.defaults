@@ -1,0 +1,12 @@
+# P4.1 compile-only profile. Apply AFTER sdkconfig.ota-foundation.defaults.
+# Never flash a CI-signed probe. Supply an explicit private key in a separate
+# local defaults file; no release key or test key belongs in this repository.
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
+CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT=y
+CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_SMART_USB_SIGNED_OTA_PROBE=y
+# CONFIG_SECURE_BOOT is not set
+# CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK is not set
+# CONFIG_NVS_ENCRYPTION is not set

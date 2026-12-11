@@ -10,6 +10,11 @@
 #if defined(CONFIG_PARTITION_TABLE_CUSTOM) && !defined(CONFIG_SMART_USB_OTA_FOUNDATION)
 #error "Custom OTA layout requires isolated foundation profile until release adapter is implemented"
 #endif
+#ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
+#if !defined(CONFIG_SMART_USB_OTA_FOUNDATION) || !defined(CONFIG_SECURE_SIGNED_ON_UPDATE) || !defined(CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME) || !defined(CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE) || defined(CONFIG_SECURE_BOOT) || defined(CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK) || defined(CONFIG_NVS_ENCRYPTION)
+#error "Signed OTA probe must remain isolated with signature verification and rollback, without hardware security provisioning"
+#endif
+#endif
 #include "ownership.hpp"
 #include "field_archive.hpp"
 #include "field_led.hpp"
