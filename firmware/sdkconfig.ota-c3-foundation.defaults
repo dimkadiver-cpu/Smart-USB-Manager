@@ -1,0 +1,7 @@
+# C3 foundation only. Apply after default, OTA foundation and signed defaults.
+# No runtime network, MSC, factory provisioning, OTA routes or release.
+CONFIG_SMART_USB_C3_FOUNDATION=y
+# CONFIG_SMART_USB_OTA_INTEGRATED is not set
+# CONFIG_SMART_USB_SECURE_STORE_PROBE is not set
+# CONFIG_SMART_USB_HTTPS_PROBE is not set
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
