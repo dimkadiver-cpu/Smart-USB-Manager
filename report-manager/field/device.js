@@ -284,6 +284,7 @@ async function fieldRefresh(){
 }
 $("#field-load").addEventListener("click",async()=>{
   if(field.loading||field.commanding||field.owner!=="FIRMWARE"||field.status?.busy)return;
+  if(state.files.length&&!confirm("Rileggere i CSV? Le modifiche locali e le selezioni saranno sostituite soltanto se la lettura riesce."))return;
   field.auto.logger=true;field.loading=true;$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-return").disabled=true;
   fieldMsg("Lettura CSV…");
   const epoch=state.epoch;
@@ -422,7 +423,7 @@ const reportCard=$("#report-grid").closest("section"),rawCard=$("#raw-files").cl
 const localImport=$("#csv-input").closest("section"),localMessage=$("#message");
 const diagnosticTools=document.createElement("details");diagnosticTools.className="card lab-config";
 diagnosticTools.innerHTML='<summary>Importazioni ed esportazioni di prova</summary><div class="field-diagnostic-tools"></div>';
-technicalPanel.after(diagnosticTools);
+technicalPanel.append(diagnosticTools);
 const toolsBox=diagnosticTools.querySelector("div");
 toolsBox.append(localImport,$("#field-export"),$("#field-originals"),$("#field-raw-exports"));
 const archiveLocal=$("#archive-folder").closest(".lab-files");toolsBox.append(archiveLocal);
@@ -443,7 +444,7 @@ $("#copy-results").innerHTML=fieldIcon("table")+'<span>Copia risultati</span>';
 $("#copy-table").innerHTML=fieldIcon("table")+'<span>Copia tabella</span>';
 rawCard.querySelector("summary").textContent="CSV originali";
 reportCard.before(localMessage,$("#field-message"));
-toolsBox.append($("#field-status"));fieldPanel.remove();
+toolsBox.append($("#field-status"),archiveNotice);fieldPanel.remove();
 const fieldCoreRender=render;
 render=function(){
   fieldCoreRender();
@@ -467,7 +468,7 @@ const searchMonth=$("#archive-month").closest("label");
 $("#archive-search").insertBefore(searchMonth,$("#archive-search").querySelector("button"));
 $("#archive-status").before(archiveSummary);
 searchCard.after(archiveSummary,$("#archive-status"),archiveMonths);
-archiveListCard.hidden=true;
+archiveListCard.hidden=true;archiveListCard.style.display="none";
 const archiveRead=$("#field-archive");archiveRead.className="btn quiet";archiveRead.innerHTML=fieldIcon("refresh")+'<span>Rileggi archivio</span>';
 archiveSummary.querySelector(".archive-actions").append(archiveRead);
 fieldArchive.remove();
@@ -481,18 +482,22 @@ drawArchiveFiles=function(){
   yearSelect.value=years.includes(old)?old:"all";
   const months=[...new Set(archiveState.entries.map(e=>e.month))].sort().reverse().filter(m=>yearSelect.value==="all"||m.startsWith(yearSelect.value));
   $("#field-month-count").textContent=months.length+" mesi";
-  const selected=new Set([...archiveMonths.querySelectorAll("details[open]")].map(d=>d.dataset.month));
-  if(selected.size)openFieldMonths=selected;
+  const hadMonths=archiveMonths.querySelector("details");
+  if(hadMonths)openFieldMonths=new Set([...archiveMonths.querySelectorAll("details[open]")].map(d=>d.dataset.month));
   const entryActions=e=>'<div class="archive-file-actions"><button class="btn quiet" data-archive-open="'+esc(e.path)+'">'+fieldIcon("eye")+' Apri</button><button class="btn quiet" data-archive-download="'+esc(e.path)+'">'+fieldIcon("download")+' Scarica</button></div>';
   archiveMonths.innerHTML=months.length?months.map((m,i)=>{
     const entries=archiveState.entries.filter(e=>e.month===m),cumulative=entries.find(e=>e.kind==="cumulative"),raw=entries.filter(e=>e.kind==="raw");
     const name=new Intl.DateTimeFormat("it-IT",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(m+"-01T00:00:00Z"));
-    return '<details class="card month-card" data-month="'+esc(m)+'" '+(openFieldMonths.has(m)||!openFieldMonths.size&&i===0?"open":"")+'><summary class="month-toggle"><div class="folder-icon">'+fieldIcon("folder",25)+'</div><div><strong>'+esc(name)+'</strong><small>'+raw.length+' CSV originali · '+(cumulative?"Cumulativo disponibile":"Cumulativo assente")+'</small></div><div class="month-tail"><span class="pill neutral"><i></i>Locale</span>'+fieldIcon("down",20)+'</div></summary><div class="month-body">'+(cumulative?'<div class="monthly-file"><div class="file-type">'+fieldIcon("table",23)+'</div><div class="grow"><strong>'+esc(cumulative.name)+'</strong><small>Cumulativo elaborato</small></div>'+entryActions(cumulative)+'</div>':'<p class="muted small">Nessun cumulativo disponibile.</p>')+'<div class="eyebrow session-label">ORIGINALI</div>'+raw.map(e=>'<div class="session-file"><span class="file-label">'+fieldIcon("file",17)+esc(e.name)+'</span>'+entryActions(e)+'</div>').join("")+'</div></details>';
+    return '<details class="card month-card" data-month="'+esc(m)+'" '+(openFieldMonths.has(m)||!hadMonths&&!openFieldMonths.size&&i===0?"open":"")+'><summary class="month-toggle"><div class="folder-icon">'+fieldIcon("folder",25)+'</div><div><strong>'+esc(name)+'</strong><small>'+raw.length+' CSV originali · '+(cumulative?"Cumulativo disponibile":"Cumulativo assente")+'</small></div><div class="month-tail"><span class="pill neutral"><i></i>Locale</span>'+fieldIcon("down",20)+'</div></summary><div class="month-body">'+(cumulative?'<div class="monthly-file"><div class="file-type">'+fieldIcon("table",23)+'</div><div class="grow"><strong>'+esc(cumulative.name)+'</strong><small>Cumulativo elaborato</small></div>'+entryActions(cumulative)+'</div>':'<p class="muted small">Nessun cumulativo disponibile.</p>')+'<div class="eyebrow session-label">ORIGINALI</div>'+raw.map(e=>'<div class="session-file"><span class="file-label">'+fieldIcon("file",17)+esc(e.name)+'</span>'+entryActions(e)+'</div>').join("")+'</div></details>';
   }).join(""):'<div class="card empty-small">'+fieldIcon("archive",28)+'<strong>Nessun archivio disponibile</strong></div>';
 };
 yearSelect.addEventListener("change",drawArchiveFiles);
 archiveMonths.addEventListener("click",e=>{const b=e.target.closest("[data-archive-open],[data-archive-download]");if(!b)return;if(b.dataset.archiveOpen)void openArchivePreview(b.dataset.archiveOpen);else downloadArchive(b.dataset.archiveDownload);});
 drawArchiveFiles();
+// Field-only rules: author styles must not override state-driven hidden attributes.
+const operatorStyle=document.createElement("style");
+operatorStyle.textContent="#field-gate[hidden],.field-workspace[hidden],#field-gate-action[hidden],#field-notices[hidden]{display:none!important}.field-diagnostic-tools{display:grid;gap:12px;padding:12px}.field-diagnostic-tools .lab-card{margin:0}#field-message:empty,#message:empty,#field-gate-message:empty{display:none}#field-message,#message{margin:0 0 10px}#field-months .month-toggle{cursor:pointer;list-style:none}#field-months .month-toggle::-webkit-details-marker{display:none}#field-months details:not([open]) .month-tail svg{transform:rotate(-90deg)}#field-months .session-file{padding:8px 0;border-top:1px solid var(--line)}";
+document.head.append(operatorStyle);
 // Reuse a single state card in either tab. Its only action is the existing guarded PC consultation.
 const fieldGate=document.createElement("section");fieldGate.className="card hero acquisition-view";fieldGate.id="field-gate";
 fieldGate.innerHTML='<div id="field-gate-icon" class="hero-icon"></div><span id="field-gate-pill" class="pill neutral"><i></i><span></span></span><h2 id="field-gate-title"></h2><p id="field-gate-text"></p><div id="field-gate-action"></div><small id="field-gate-hint"></small><p id="field-gate-message" class="small muted" role="status"></p>';
