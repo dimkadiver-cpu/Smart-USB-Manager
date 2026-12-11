@@ -38,8 +38,8 @@ def prepare(hmac_key, cert, key, sta_ip, output):
     if len(hmac_key.read_bytes()) != 32:
         raise ValueError("HMAC input must be exactly 32 bytes")
     ap_ip = ipaddress.IPv4Address("192.168.4.1")
-    sta_ip = ipaddress.IPv4Address(sta_ip)
-    if sta_ip in ipaddress.IPv4Network("192.168.4.0/24"):
+    sta_ip = ipaddress.IPv4Address(sta_ip) if sta_ip else None
+    if sta_ip and sta_ip in ipaddress.IPv4Network("192.168.4.0/24"):
         raise ValueError("STA and AP network overlap")
     c, k = pem(cert), pem(key)
     certificate = x509.load_pem_x509_certificate(c)
@@ -50,8 +50,12 @@ def prepare(hmac_key, cert, key, sta_ip, output):
     if pub(certificate) != pub(private):
         raise ValueError("Certificate/private key mismatch")
     san = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-    if not {ap_ip, sta_ip}.issubset(set(san.get_values_for_type(x509.IPAddress))):
-        raise ValueError("Certificate must cover both AP and reserved STA IPv4")
+    ips = set(san.get_values_for_type(x509.IPAddress))
+    names = set(san.get_values_for_type(x509.DNSName))
+    if ap_ip not in ips or "turb-01.local" not in names:
+        raise ValueError("Certificate must cover recovery IP and stable DNS identity")
+    if sta_ip and sta_ip not in ips:
+        raise ValueError("Optional STA IPv4 missing from certificate")
     generator = Path(os.environ["IDF_PATH"]) / "components/nvs_flash/nvs_partition_generator/nvs_partition_gen.py"
     if not generator.is_file():
         raise ValueError("ESP-IDF NVS generator missing")
@@ -83,7 +87,8 @@ def prepare(hmac_key, cert, key, sta_ip, output):
         # credentials here: the actual authenticated trial must confirm them.
         (output/"credentials.txt").write_text(
             "AP SSID: SmartUSB-Secure-Test\nAP password: "+ap+
-            "\nAdmin token: "+admin+"\nReserved STA IPv4: "+str(sta_ip)+"\n",
+            "\nAdmin token: "+admin+"\nHTTPS identity: turb-01.local\n"+
+            ("Optional STA IPv4: "+str(sta_ip)+"\n" if sta_ip else ""),
             encoding="ascii")
         (output/"secure_cfg.bin").write_bytes(image.read_bytes())
     # POSIX permissions are best effort; on Windows use a private NTFS ACL.
@@ -98,7 +103,7 @@ if __name__ == "__main__":
     parser.add_argument("--hmac-key", required=True, help="Local 32-byte authorized key file")
     parser.add_argument("--cert", required=True, help="Local trusted leaf/chain PEM")
     parser.add_argument("--tls-key", required=True, help="Matching unencrypted PEM key")
-    parser.add_argument("--sta-ip", required=True, help="Reserved IPv4 on isolated test LAN")
+    parser.add_argument("--sta-ip", help="Optional extra IPv4 SAN; never required for DHCP")
     parser.add_argument("--output", required=True, help="New private directory outside Git")
     args = parser.parse_args()
     # Do not expose paths, credential values, or generator diagnostic output.

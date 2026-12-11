@@ -191,8 +191,10 @@ jobs:
             git clone --depth 1 --branch libsmb2-6.2 https://github.com/sahlberg/libsmb2.git "$keys/libsmb2"
             test "$(git -C "$keys/libsmb2" rev-parse HEAD)" = d67e213a5c4e7e4969fd81f0b95e4ca5831fbba1
             cp tools/libsmb2-probe.cmake "$keys/libsmb2/CMakeLists.txt"
+            git clone --depth 1 --branch mdns-v1.8.2 https://github.com/espressif/esp-protocols.git "$keys/esp-protocols"
+            test "$(git -C "$keys/esp-protocols" rev-parse HEAD)" = e9d7350219dfb5e39eb56e5ef60c094190888c55
             defaults="$defaults;sdkconfig.ota-integrated.defaults"
-            extra=(-D SMARTUSB_SMB_TEST=ON -D "EXTRA_COMPONENT_DIRS=$keys/libsmb2" -D 'COMPONENTS=main;libsmb2')
+            extra=(-D SMARTUSB_SMB_TEST=ON -D SMARTUSB_MDNS_TEST=ON -D "EXTRA_COMPONENT_DIRS=$keys/libsmb2;$keys/esp-protocols/components/mdns" -D 'COMPONENTS=main;libsmb2;mdns')
           fi
           idf.py -B build-signed-probe -D "PROJECT_VER=ota-l1-c1-${GITHUB_SHA:0:12}" -D SDKCONFIG=sdkconfig.ci-signed-probe -D "SDKCONFIG_DEFAULTS=$defaults;sdkconfig.ci-signed-key.defaults" "${extra[@]}" build
           if [ '${{ matrix.profile }}' = integrated ]; then
@@ -200,7 +202,7 @@ jobs:
               grep -Fx "CONFIG_SMART_USB_${flag}=y" sdkconfig.ci-signed-probe
             done
             xtensa-esp32s3-elf-nm build-signed-probe/smart_usb_manager.elf > "$keys/symbols"
-            for symbol in smb2_connect_share esp_ota_begin httpd_ssl_start tinyusb_driver_install; do
+            for symbol in smb2_connect_share esp_ota_begin httpd_ssl_start tinyusb_driver_install mdns_init mdns_hostname_set; do
               grep -E "[[:space:]][Tt][[:space:]]${symbol}$" "$keys/symbols"
             done
             python - "$keys/baseline.lock" <<'PY'
@@ -251,8 +253,8 @@ jobs:
             # Disposable synthetic credentials, no device operations. Exercise the
             # same offline provisioning tool used at the local P5 gate.
             openssl rand -out "$keys/hmac-fixture.bin" 32
-            openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=P5 fixture' -addext 'subjectAltName=IP:192.168.4.1,IP:192.168.10.2' -keyout "$keys/tls.pem" -out "$keys/cert.pem" > /dev/null 2>&1
-            python tools/prepare_secure_cfg.py --hmac-key "$keys/hmac-fixture.bin" --cert "$keys/cert.pem" --tls-key "$keys/tls.pem" --sta-ip 192.168.10.2 --output "$keys/provisioned"
+            openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=P5 fixture' -addext 'subjectAltName=IP:192.168.4.1,DNS:turb-01.local' -keyout "$keys/tls.pem" -out "$keys/cert.pem" > /dev/null 2>&1
+            python tools/prepare_secure_cfg.py --hmac-key "$keys/hmac-fixture.bin" --cert "$keys/cert.pem" --tls-key "$keys/tls.pem" --output "$keys/provisioned"
             test "$(stat -c %s "$keys/provisioned/secure_cfg.bin")" -eq 65536
             test -s "$keys/provisioned/credentials.txt"
             echo "PASS offline candidate and encrypted NVS preparation tools (synthetic only)"

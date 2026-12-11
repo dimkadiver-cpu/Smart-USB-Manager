@@ -30,10 +30,13 @@ RSA-3072 dedicata; esportare la chiave pubblica. La chiave privata servirà anch
 per le future OTA: perderla impedisce gli aggiornamenti firmati con quella chiave.
 Non confonderla con chiave TLS o HMAC eFuse.
 
-Predisporre certificato HTTPS trusted con SAN IPv4 per 192.168.4.1 e l'indirizzo
-STA riservato sulla rete isolata, non sovrapposta alla subnet AP. Il server accetta
-solo connessioni IPv4 locali dirette; hostname, reverse proxy, HTTP e bypass TLS
-non sono sostituti. Certificato e chiave TLS PEM corrispondenti, ciascuno <4096 byte.
+Predisporre certificato HTTPS trusted con SAN IPv4 192.168.4.1 e DNS turb-01.local.
+Nessun IP STA riservato richiesto; DHCP. Usare CA locale custodita sul PC
+(o CA aziendale autorizzata), installare solo la CA pubblica nei PC client.
+Il nome stabile è risolto via mDNS sulla STA, oppure mapping DNS/hosts
+aggiornato all'IP visibile sul display. Non ignorare errori TLS.
+L'accesso numerico STA richiede un SAN IP specifico; è facoltativo.
+Certificato e chiave TLS PEM corrispondenti, ciascuno <4096 byte.
 
 Il tool offline `firmware/tools/prepare_secure_cfg.py` usa il generatore NVS
 ufficiale ESP-IDF con HMAC e una chiave da 32 byte fornita dall'operatore.
@@ -60,7 +63,9 @@ Replicare la matrice signed integrated di
 - PROJECT_VER=ota-l1-c1-<7–16 caratteri esadecimali dello SHA>.
 - libsmb2 tag libsmb2-6.2 commit d67e213a5c4e7e4969fd81f0b95e4ca5831fbba1,
   CMakeLists da tools/libsmb2-probe.cmake; SMARTUSB_SMB_TEST=ON,
-  EXTRA_COMPONENT_DIRS alla copia locale, COMPONENTS=main;libsmb2.
+  mDNS tag mdns-v1.8.2 commit e9d7350219dfb5e39eb56e5ef60c094190888c55
+  SMARTUSB_MDNS_TEST=ON, EXTRA_COMPONENT_DIRS alle due copie locali,
+  COMPONENTS=main;libsmb2;mdns.
 - nessuna password, SSID o account SMB in SDKCONFIG.
 - verificare firma con la chiave pubblica locale, dimensione <= 3 MiB,
   tabella partizioni e indirizzi effettivi. Usare

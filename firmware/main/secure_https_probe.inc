@@ -4,6 +4,13 @@
 #include "mbedtls/sha256.h"
 #include "admin_session.hpp"
 #include "secure_admin_page.hpp"
+#include "https_identity.hpp"
+#if defined(CONFIG_SMART_USB_OTA_INTEGRATED) && !defined(SMARTUSB_MDNS_TEST)
+#error "Integrated HTTPS requires the pinned mDNS component"
+#endif
+#ifdef SMARTUSB_MDNS_TEST
+#include "mdns.h"
+#endif
 static smartusb::AdminSession probe_session;
 static uint8_t probe_admin_digest[32]{};
 static uint8_t probe_cert[4096]{},probe_key[4096]{};
@@ -16,7 +23,8 @@ static bool probe_header(httpd_req_t *req,const char *key,const char *expected){
     return httpd_req_get_hdr_value_str(req,key,buf,sizeof(buf))==ESP_OK&&strcmp(buf,expected)==0;
 }
 // Socket destination and peer, not a client-provided interface label.
-// Direct IPv4 only (including mapped IPv6); overlapping AP/STA networks
+// Direct local IPv4 transport (including mapped IPv6); stable DNS Host also accepted.
+// Overlapping AP/STA networks
 // cannot establish a distinct STA proof in this test profile.
 static bool probe_ipv4(const sockaddr_storage &s,socklen_t n,uint32_t &out){
     if(s.ss_family==AF_INET&&n>=sizeof(sockaddr_in)){
@@ -49,10 +57,16 @@ static bool probe_socket(httpd_req_t *req,bool require_sta,bool require_origin=t
         (ap.ip.addr&sta.netmask.addr)!=(sta.ip.addr&sta.netmask.addr);
     if(require_sta?!via_sta:!(via_ap||via_sta))return false;
     esp_ip4_addr_t ip{};ip.addr=dst;
-    char host[16]{},origin[32]{};
-    snprintf(host,sizeof(host),IPSTR,IP2STR(&ip));
+    char address[16]{},host[64]{},origin[80]{};
+    snprintf(address,sizeof(address),IPSTR,IP2STR(&ip));
+    if(httpd_req_get_hdr_value_str(req,"Host",host,sizeof(host))!=ESP_OK)return false;
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    if(!smartusb::https_host_allowed(host,address,via_sta))return false;
+#else
+    if(strcmp(host,address)!=0)return false;
+#endif
     snprintf(origin,sizeof(origin),"https://%s",host);
-    return probe_header(req,"Host",host)&&(!require_origin||probe_header(req,"Origin",origin));
+    return !require_origin||probe_header(req,"Origin",origin);
 }
 static bool probe_cookie(httpd_req_t *req,char (&token)[65]){
     // One exact cookie only, never accept a substring or duplicate cookie.
@@ -170,12 +184,17 @@ static esp_err_t probe_trial(httpd_req_t *req){
     const bool valid=cJSON_IsObject(root)&&cJSON_GetArraySize(root)==3&&
         field_str(root,"ssid",32,p.ssid,1)&&field_str(root,"password",63,p.password,8)&&
         field_str(root,"hostname",31,p.hostname,1)&&smartusb::valid_sta(p);
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    const bool identity_ok=strcmp(p.hostname,smartusb::https_identity_label)==0;
+#else
+    const bool identity_ok=true;
+#endif
     if(root){
         auto *pw=cJSON_GetObjectItemCaseSensitive(root,"password");
         if(cJSON_IsString(pw))smartusb::wipe_secret(pw->valuestring,strlen(pw->valuestring));
         cJSON_Delete(root);
     }
-    const bool started=valid&&field_network_begin(p.ssid,p.password,p.hostname,true);
+    const bool started=valid&&identity_ok&&field_network_begin(p.ssid,p.password,p.hostname,true);
     smartusb::wipe_secret(&p,sizeof(p));
     if(!started)return probe_reject(req,"409 Conflict","Invalid or unavailable trial");
     return probe_reply(req,"202 Accepted","Trial started; authenticate and confirm via STA within 120 s. AP retained.");
@@ -236,7 +255,7 @@ static esp_err_t probe_status(httpd_req_t *req){
     esp_netif_ip_info_t info{};char ip[16]="";
     if(field_network_connected()&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK)
         snprintf(ip,sizeof(ip),IPSTR,IP2STR(&info.ip));
-    char body[256]{};
+    char body[384]{};
     const auto now=probe_now();
     const unsigned remaining=network_trial&&now<network_trial_deadline?static_cast<unsigned>((network_trial_deadline-now+999)/1000):0;
 #ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
@@ -244,8 +263,13 @@ static esp_err_t probe_status(httpd_req_t *req){
 #else
     constexpr const char *ota_enabled="false";
 #endif
-    snprintf(body,sizeof(body),"{\"sta_ip\":\"%s\",\"result\":\"%s\",\"trial\":%s,\"ap_retained\":%s,\"remaining_s\":%u,\"msc\":false,\"ota\":%s}",
-        ip,network_result,network_trial?"true":"false",field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",remaining,ota_enabled);
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    const char *identity=smartusb::https_identity_name;
+#else
+    const char *identity="";
+#endif
+    snprintf(body,sizeof(body),"{\"sta_ip\":\"%s\",\"result\":\"%s\",\"trial\":%s,\"ap_retained\":%s,\"remaining_s\":%u,\"msc\":false,\"ota\":%s,\"via_sta\":%s,\"https_name\":\"%s\"}",
+        ip,network_result,network_trial?"true":"false",field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",remaining,ota_enabled,probe_socket(req,true,false)?"true":"false",identity);
     httpd_resp_set_type(req,"application/json");httpd_resp_set_hdr(req,"Cache-Control","no-store");
     return httpd_resp_sendstr(req,body);
 }
@@ -327,16 +351,38 @@ static bool start_https_probe(smartusb::SecureStaStore &store){
     memcpy(cfg.ap.password,ap_password,ap_len);
     cfg.ap.authmode=WIFI_AUTH_WPA2_PSK;cfg.ap.max_connection=1;cfg.ap.channel=1;
     smartusb::wipe_secret(ap_password,sizeof(ap_password));
-    bool up=field_ap&&field_sta&&esp_netif_set_hostname(field_sta,"smartusb-test")==ESP_OK&&esp_wifi_init(&init)==ESP_OK&&esp_wifi_set_storage(WIFI_STORAGE_RAM)==ESP_OK&&
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    const char *default_hostname=smartusb::https_identity_label;
+#else
+    const char *default_hostname="smartusb-test";
+#endif
+    bool up=field_ap&&field_sta&&esp_netif_set_hostname(field_sta,default_hostname)==ESP_OK&&esp_wifi_init(&init)==ESP_OK&&esp_wifi_set_storage(WIFI_STORAGE_RAM)==ESP_OK&&
         esp_wifi_set_mode(WIFI_MODE_AP)==ESP_OK&&esp_wifi_set_config(WIFI_IF_AP,&cfg)==ESP_OK;
     smartusb::wipe_secret(&cfg,sizeof(cfg));
     if(!up||esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,field_network_event,nullptr)!=ESP_OK||
        esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,field_network_event,nullptr)!=ESP_OK||
        esp_wifi_start()!=ESP_OK){esp_wifi_stop();return false;}
     network_event_ready=true;probe_store=&store;
+#ifdef SMARTUSB_MDNS_TEST
+    // mDNS discovery is convenience only. The AP IP and externally resolved
+    // stable name remain available if multicast is prohibited or init fails.
+    if(mdns_init()==ESP_OK){
+        if(mdns_hostname_set(smartusb::https_identity_label)!=ESP_OK||
+           mdns_service_add("Smart USB Manager","_https","_tcp",443,nullptr,0)!=ESP_OK){
+            mdns_free();ESP_LOGW(TAG,"mDNS unavailable; use local DNS or hosts mapping");
+        }
+    }else ESP_LOGW(TAG,"mDNS unavailable; use local DNS or hosts mapping");
+#endif
     smartusb::StaProfile saved;
     const auto load=store.load(saved);
     if(load==ESP_OK){
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+        // Normalize pre-identity saved profiles in RAM; confirm again to persist.
+        if(strcmp(saved.hostname,default_hostname)!=0){
+            strcpy(saved.hostname,default_hostname);
+            network_result="RECONFIRM_HOSTNAME";
+        }
+#endif
         wifi_config_t sta{};
         memcpy(sta.sta.ssid,saved.ssid,strlen(saved.ssid));
         memcpy(sta.sta.password,saved.password,strlen(saved.password));
@@ -346,7 +392,7 @@ static bool start_https_probe(smartusb::SecureStaStore &store){
         smartusb::wipe_secret(&sta,sizeof(sta));
         if(network_configured){
             network_attempted=true;network_last_attempt=probe_now();
-            esp_wifi_connect();network_result="LOADED";
+            esp_wifi_connect();if(strcmp(network_result,"RECONFIRM_HOSTNAME")!=0)network_result="LOADED";
         }else{esp_wifi_set_mode(WIFI_MODE_AP);network_result="LOAD_CONFIG_FAILED";}
     }else if(load!=ESP_ERR_NVS_NOT_FOUND)network_result="LOAD_FAILED";
     smartusb::wipe_secret(&saved,sizeof(saved));
