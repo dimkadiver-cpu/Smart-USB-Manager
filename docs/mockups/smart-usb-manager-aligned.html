@@ -34,6 +34,23 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
 
 .archive-search{margin:0 0 16px}.archive-search form{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:16px 20px}.archive-search label{display:grid;gap:4px;font-size:12px;color:var(--muted);flex:1;min-width:160px}.archive-search label:first-child{flex:2;min-width:180px}.archive-search input,.archive-search select{width:100%;min-height:36px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);padding:7px 10px}.archive-search .search-result{border-top:1px solid var(--line)}.archive-read{margin:12px 0;border:1px solid var(--line);border-radius:8px;overflow:hidden}.archive-read .card-head{padding:10px 14px}.archive-read th,.archive-read td,.search-result th,.search-result td{white-space:nowrap;padding:9px 13px}.archive-read .table-wrap{max-height:420px;overflow:auto}.archive-read th{position:sticky;top:0;z-index:1}.archive-file-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.archive-search .compact-info{padding:0 20px 12px;margin:0}
 </style>
+<style id="final-header-layout">
+.acquisition-view{width:100%}.acquisition-view .hero{width:100%}
+.compact-top{position:sticky;top:0;z-index:20}.compact-top .topbar,.compact-top .navwrap{position:relative;top:auto}.compact-top .topbar{z-index:2}.compact-top .navwrap{z-index:1}
+@media(max-width:800px){.compact-top{display:contents;position:static}.compact-top .navwrap{position:sticky;top:0;z-index:15}}
+.compact-header{display:flex;align-items:center;gap:18px;min-height:74px;padding:12px 0;flex-wrap:wrap}
+.compact-header .mode{flex:none;min-width:132px}
+.compact-header .status-group{flex:1;min-width:0;gap:18px;padding-left:18px}
+.compact-device{display:flex;align-items:center;gap:10px;margin-left:auto}
+.compact-header .device-name{display:grid;white-space:nowrap;padding-left:15px}
+.compact-header .header-actions{flex:none}
+.compact-header .mode-action{margin-left:0}.compact-header .mode-action[hidden]{display:none!important}
+.compact-header .mode-action .btn{white-space:normal;text-align:center}
+@media(min-width:1051px){.compact-header .status-group{flex:1 1 350px}.compact-header .mode-action{flex:0 0 auto}}
+@media(max-width:1050px){.compact-header{gap:12px}.compact-header .status-group{gap:12px;padding-left:12px}.compact-header .mode-action{flex:0 0 auto}}
+@media(max-width:800px){.compact-header .mode{flex:1}.compact-device{order:1}.compact-header .status-group{order:2;flex:0 0 100%;border-left:0;border-top:1px solid #3b4e60;padding:10px 0 0;justify-content:space-between}.compact-header .mode-action{order:3;flex:0 0 100%;display:flex;justify-content:flex-end}.compact-header .device-name{display:none}}
+@media(max-width:520px){.compact-header .status-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.compact-header .mode-action .btn{width:100%}}
+</style>
 <style>
 .lab-notice{margin-bottom:18px}.lab-config{margin-bottom:18px}.lab-config form{padding:14px;display:grid;gap:12px}.lab-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.lab-fields label{display:grid;gap:4px}.lab-fields input:not([type=checkbox]){width:100%;min-width:0}.lab-files{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.lab-error{margin:12px 0;padding:10px;background:var(--amber-bg);color:var(--amber)}.lab-notice p{margin-top:5px}.lab-card{margin-bottom:18px}#message{min-height:1.5em;margin-top:8px}#raw-preview{padding:10px;overflow:auto}#report-body [data-cell]{user-select:none}.lab-top .statusline{min-height:54px}.lab-config summary{cursor:pointer;padding:12px}.lab-config .btn{justify-self:start}
 
@@ -853,7 +870,7 @@ fieldArchive.className="lab-files";
 fieldArchive.innerHTML='<button id="field-archive" class="btn primary" disabled>Leggi archivio dal dongle</button>';
 $("#archive-view").prepend(fieldArchive);
 document.title="Smart USB Manager — Torbidità";
-document.querySelector(".brand-sub").textContent="Report Manager";
+document.querySelector(".mode small").textContent="STATO OPERATIVO";
 document.querySelector(".mode strong").textContent="Connessione…";
 const group=document.querySelector(".status-group");
 group.replaceChildren();
@@ -920,10 +937,19 @@ $("#archive-test-run").addEventListener("click",async()=>{
     finally{btn.disabled=false;void fieldRefresh();}
 });
 const gear=document.createElement("button");gear.type="button";gear.className="icon-btn";gear.title="Impostazioni";gear.textContent="⚙";gear.style.fontSize="23px";gear.setAttribute("aria-label","Impostazioni");
-const actions=document.createElement("div");actions.className="header-actions";actions.append(gear);document.querySelector(".brandline").append(actions);
+const actions=document.createElement("div");actions.className="header-actions";actions.append(gear);
 const commands=document.createElement("div");commands.className="lab-files";
 commands.innerHTML='<button id="field-consult" class="btn primary" disabled>Consulta misure (solo PC)</button><button id="field-return" class="btn secondary" disabled>Torna in acquisizione</button>';
-const modeAction=document.createElement("div");modeAction.className="mode-action";modeAction.append(commands.querySelector("#field-return"));document.querySelector(".statusline").append(modeAction);fieldPanel.append(commands);
+const modeAction=document.createElement("div");modeAction.className="mode-action";modeAction.hidden=true;modeAction.append(commands.querySelector("#field-return"));
+const header=document.querySelector(".topbar"),nav=document.querySelector(".navwrap");
+const compactTop=document.createElement("div");compactTop.className="compact-top";
+header.before(compactTop);compactTop.append(header,nav);
+const compactHeader=header.querySelector(".statusline");compactHeader.className="compact-header";
+const compactDevice=document.createElement("div");compactDevice.className="compact-device";
+compactDevice.append(header.querySelector(".device-name"),actions);
+compactHeader.append(modeAction,compactDevice);
+header.querySelector(".brandline").remove();
+fieldPanel.append(commands);
 async function fieldCommand(url,headers){
   try{const r=await fetch(url,{method:"POST",headers,cache:"no-store"});fieldMsg(r.status+" "+await r.text());}
   catch(e){fieldMsg("Esito non confermato: "+e.message);}
@@ -1053,9 +1079,11 @@ async function fieldRefresh(){
     $("#archive-test-run").disabled=!ready||!status.archive_test;
     $("#smb-test-run").disabled=!ready||!status.smb_test||!status.sta_connected;
     $("#field-consult").disabled=field.owner!=="USB_HOST"||status.busy||!status.experimental_handoff||field.loading;
+    modeAction.hidden=field.owner!=="FIRMWARE";
+    $("#field-return").textContent=status.busy?"Attendere":"Torna in acquisizione";
     $("#field-return").disabled=!ready||field.loading||!status.experimental_handoff;
     $("#field-load").disabled=!ready||field.loading;$("#field-archive").disabled=!ready||field.loading;
-  }catch(e){field.owner=null;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");}
+  }catch(e){field.owner=null;modeAction.hidden=true;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");}
 }
 $("#field-load").addEventListener("click",async()=>{
   if(field.loading)return;
