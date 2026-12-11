@@ -35,6 +35,9 @@
 #include "esp_event.h"
 #include "esp_http_server.h"
 #include "nvs_flash.h"
+#ifdef CONFIG_SMART_USB_C3_FOUNDATION
+#include "c3_config_store.hpp"
+#endif
 #ifdef CONFIG_SMART_USB_OTA_FOUNDATION
 #include "interlock_nvs.hpp"
 #ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
@@ -513,6 +516,22 @@ extern "C" void app_main() {
     // Deliberately isolated: no USB, no FAT, no Wi-Fi/admin API, no OTA
     // or rollback confirmation. Verify persistence via UART only.
     if(!ok(nvs_flash_init(),"Maintenance NVS init (no erase)")){ownership.fault();refresh_field_led();return;}
+#ifdef CONFIG_SMART_USB_C3_FOUNDATION
+    // Compile-only foundation: read c3 records, never create credentials or
+    // touch legacy maintenance state, secure_cfg, MSC/FAT or Wi-Fi.
+    smartusb::c3::ConfigStore c3_store;
+    smartusb::c3::FactoryRecord factory;
+    smartusb::StaProfile sta;
+    const auto factory_state=c3_store.factory(factory);
+    const auto sta_state=c3_store.network(sta);
+    smartusb::wipe_secret(&factory,sizeof(factory));
+    smartusb::wipe_secret(&sta,sizeof(sta));
+    ESP_LOGI(TAG,"C3 foundation: record state factory=%d STA=%d; no runtime enabled",
+             static_cast<int>(factory_state),static_cast<int>(sta_state));
+    field_lcd.show(smartusb::PanelMode::RECOVERY,"OFFLINE","SD ?","OFF");
+    field_led.color(255,110,0);
+    return;
+#endif
     auto record=smartusb::InterlockNvs::read();
     if(record==smartusb::BootInterlock::ABSENT&&smartusb::InterlockNvs::initialize_hold())
         record=smartusb::InterlockNvs::read();
