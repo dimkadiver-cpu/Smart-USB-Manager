@@ -70,13 +70,13 @@ menu "Smart USB Manager - laboratory PoC"
             Experimental UART-only boot and interlock persistence check.
             Never use for normal acquisition or OTA updates.
     config SMART_USB_SIGNED_OTA_PROBE
-        bool "Isolated signed OTA build probe (HOLD, no update routes)"
+        bool "Isolated signed OTA probe (HOLD; HTTPS only with protected probe)"
         depends on SMART_USB_OTA_FOUNDATION && SECURE_SIGNED_APPS_NO_SECURE_BOOT && SECURE_SIGNED_APPS_RSA_SCHEME && SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT && BOOTLOADER_APP_ROLLBACK_ENABLE
         depends on !SECURE_BOOT && !BOOTLOADER_APP_ANTI_ROLLBACK && !NVS_ENCRYPTION
         default n
         help
             Compile-only signed app and rollback configuration.
-            No USB/FAT, no release, no upload or boot selection.
+            No USB/FAT or release. OTA routes only with isolated HTTPS probe.
             CI keys are disposable and must never be used on hardware.
     config SMART_USB_SECURE_STORE_PROBE
         bool "Isolated secure_cfg open probe (existing locked HMAC key only)"

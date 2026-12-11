@@ -1,4 +1,4 @@
-# P4.1 compile-only profile. Apply AFTER sdkconfig.ota-foundation.defaults.
+# P4 isolated HOLD profile. Apply AFTER sdkconfig.ota-foundation.defaults.
 # Never flash a CI-signed probe. Supply an explicit private key in a separate
 # local defaults file; no release key or test key belongs in this repository.
 CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y

@@ -112,6 +112,14 @@ public:
         generation_ = 0;
         return true;
     }
+    bool retain_hold_after_terminal(const MaintenanceFacts &f,bool durable_hold,bool record_cleared) {
+        if ((state_ != MaintenanceState::HOLD && state_ != MaintenanceState::VALID &&
+             state_ != MaintenanceState::ROLLED_BACK) || !quiescent(f) || !durable_hold || !record_cleared)
+            return false;
+        state_ = MaintenanceState::HOLD;
+        generation_ = 0;
+        return true;
+    }
     void fault() { state_ = MaintenanceState::ERROR; generation_ = 0; }
 private:
     MaintenanceState state_ = MaintenanceState::IDLE;

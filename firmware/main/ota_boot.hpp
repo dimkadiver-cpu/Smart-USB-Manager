@@ -13,7 +13,7 @@ struct OtaBootSnapshot {
 OtaBootSnapshot ota_boot_snapshot();
 bool ota_select_bootstrap(Maintenance &maintenance,uint32_t token,const MaintenanceFacts &facts);
 bool ota_select_update(Maintenance &maintenance,const OtaStage &stage,uint32_t token,const MaintenanceFacts &facts);
-bool ota_confirm_running(Maintenance &maintenance,const MaintenanceFacts &facts,bool self_tests_ok,bool authenticated_reconnect);
+bool ota_confirm_running(Maintenance &maintenance,const MaintenanceFacts &facts,bool self_tests_ok,bool authenticated_reconnect,uint64_t deadline_ms);
 bool ota_acknowledge(Maintenance &maintenance,const MaintenanceFacts &facts);
 bool ota_reboot_allowed(const MaintenanceFacts &facts);
 // Calls native rollback/reboot only for actual PENDING_VERIFY with a usable

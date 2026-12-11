@@ -98,7 +98,7 @@ bool OtaStage::begin(uint32_t token,const MaintenanceFacts &facts,size_t length,
     if(!budget_.begin(length,now))return abort_receive();
     mbedtls_sha256_init(&hash_);hash_open_=true;
     if(mbedtls_sha256_starts(&hash_,0)!=0)return abort_receive();
-    if(esp_ota_begin(target_,length,&handle_)!=ESP_OK)return abort_receive();
+    if(esp_ota_begin(target_,OTA_WITH_SEQUENTIAL_WRITES,&handle_)!=ESP_OK)return abort_receive();
     open_=true;return true;
 }
 bool OtaStage::write(uint32_t token,const MaintenanceFacts &facts,const uint8_t *bytes,size_t n,uint64_t now){

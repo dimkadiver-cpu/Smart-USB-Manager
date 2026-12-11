@@ -179,8 +179,9 @@ jobs:
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$keys/wrong.pem" 2>/dev/null
           openssl pkey -in "$keys/wrong.pem" -pubout -out "$keys/wrong-public.pem"
           printf 'CONFIG_SECURE_BOOT_SIGNING_KEY="%s"\n' "$keys/sign.pem" > sdkconfig.ci-signed-key.defaults
+          printf '%s\n' 'CONFIG_SMART_USB_SECURE_STORE_PROBE=y' 'CONFIG_SMART_USB_HTTPS_PROBE=y' >> sdkconfig.ci-signed-key.defaults
           idf.py -B build-signed-probe -D "PROJECT_VER=ota-l1-c1-${GITHUB_SHA:0:12}" -D SDKCONFIG=sdkconfig.ci-signed-probe -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.ota-foundation.defaults;sdkconfig.ota-signed-probe.defaults;sdkconfig.ci-signed-key.defaults' build
-          for flag in SMART_USB_OTA_FOUNDATION SMART_USB_SIGNED_OTA_PROBE SECURE_SIGNED_APPS_NO_SECURE_BOOT SECURE_SIGNED_APPS_RSA_SCHEME SECURE_SIGNED_ON_UPDATE SECURE_SIGNED_APPS SECURE_BOOT_BUILD_SIGNED_BINARIES BOOTLOADER_APP_ROLLBACK_ENABLE; do
+          for flag in SMART_USB_OTA_FOUNDATION SMART_USB_SIGNED_OTA_PROBE SMART_USB_SECURE_STORE_PROBE SMART_USB_HTTPS_PROBE SECURE_SIGNED_APPS_NO_SECURE_BOOT SECURE_SIGNED_APPS_RSA_SCHEME SECURE_SIGNED_ON_UPDATE SECURE_SIGNED_APPS SECURE_BOOT_BUILD_SIGNED_BINARIES BOOTLOADER_APP_ROLLBACK_ENABLE; do
             grep -Fx "CONFIG_${flag}=y" sdkconfig.ci-signed-probe
           done
           for flag in SECURE_BOOT BOOTLOADER_APP_ANTI_ROLLBACK NVS_ENCRYPTION; do

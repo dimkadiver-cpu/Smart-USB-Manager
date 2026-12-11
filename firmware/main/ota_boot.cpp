@@ -2,6 +2,7 @@
 #ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
 #include <algorithm>
 #include <cstring>
+#include "esp_timer.h"
 namespace smartusb {
 namespace {
 bool held(const MaintenanceFacts &f){
@@ -77,10 +78,11 @@ bool ota_select_update(Maintenance &maintenance,const OtaStage &stage,uint32_t t
     const bool selected=persisted&&esp_ota_set_boot_partition(target)==ESP_OK;
     return maintenance.commit(token,facts,persisted,selected);
 }
-bool ota_confirm_running(Maintenance &maintenance,const MaintenanceFacts &facts,bool self_tests_ok,bool authenticated_reconnect){
+bool ota_confirm_running(Maintenance &maintenance,const MaintenanceFacts &facts,bool self_tests_ok,bool authenticated_reconnect,uint64_t deadline_ms){
     if(!held(facts)||!self_tests_ok||!authenticated_reconnect||maintenance.state()!=MaintenanceState::PENDING_VERIFY)return false;
     const auto d=ota_boot_snapshot().disposition;
     if(d!=BootDisposition::PENDING_BOOTSTRAP&&d!=BootDisposition::PENDING_UPDATE)return false;
+    if(static_cast<uint64_t>(esp_timer_get_time()/1000)>=deadline_ms)return false;
     const bool native_ok=esp_ota_mark_app_valid_cancel_rollback()==ESP_OK&&
         ota_boot_snapshot().disposition==BootDisposition::CONFIRMED;
     return maintenance.confirm(true,true,native_ok);
@@ -93,8 +95,9 @@ bool ota_acknowledge(Maintenance &maintenance,const MaintenanceFacts &facts){
        (s.disposition!=BootDisposition::CONFIRMED&&s.disposition!=BootDisposition::ROLLED_BACK&&
         s.disposition!=BootDisposition::INTERRUPTED))return false;
     if(!ExpectedImageNvs::erase_matching(s.expected)){maintenance.fault();return false;}
-    // No implicit release. A new boot/session in HOLD is required before
-    // another update when the in-memory state is VALID or ROLLED_BACK.
+    if(!maintenance.retain_hold_after_terminal(facts,InterlockNvs::read()==BootInterlock::HOLD,true)){
+        maintenance.fault();return false;
+    }
     return true;
 }
 bool ota_reboot_allowed(const MaintenanceFacts &facts){

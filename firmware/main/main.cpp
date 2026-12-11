@@ -463,6 +463,9 @@ extern "C" void app_main() {
 #ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
     const auto ota_snapshot=smartusb::ota_boot_snapshot();
     ESP_LOGI(TAG,"Signed HOLD boot disposition=%d",static_cast<int>(ota_snapshot.disposition));
+#ifdef CONFIG_SMART_USB_HTTPS_PROBE
+    if(!probe_ota_boot_init(ota_snapshot)){ESP_LOGE(TAG,"OTA coordinator unavailable; HOLD retained");return;}
+#endif
 #endif
 #ifdef CONFIG_SMART_USB_SECURE_STORE_PROBE
     static smartusb::SecureStaStore secure_store;

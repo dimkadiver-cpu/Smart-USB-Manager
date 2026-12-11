@@ -118,7 +118,13 @@ static bool probe_mutation(httpd_req_t *req,bool sta){
     smartusb::wipe_secret(token,sizeof(token));smartusb::wipe_secret(csrf,sizeof(csrf));
     return valid;
 }
+#ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
+#include "probe_ota.inc"
+#endif
 static esp_err_t probe_trial(httpd_req_t *req){
+#ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
+    if(!probe_ota_network_allowed())return probe_reject(req,"409 Conflict","OTA maintenance active");
+#endif
     if(!probe_mutation(req,false)||!probe_header(req,"Content-Type","application/json"))
         return probe_reject(req,"403 Forbidden","Authentication or origin rejected");
     if(!probe_store||!probe_store->ready()||network_trial||ownership.busy())
@@ -139,6 +145,9 @@ static esp_err_t probe_trial(httpd_req_t *req){
     return probe_reply(req,"202 Accepted","Trial started; authenticate and confirm via STA within 120 s. AP retained.");
 }
 static esp_err_t probe_confirm(httpd_req_t *req){
+#ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
+    if(!probe_ota_network_allowed())return probe_reject(req,"409 Conflict","OTA maintenance active");
+#endif
     const bool auth=!req->content_len&&probe_mutation(req,true);
     const bool current=field_network_connected()&&network_ip_epoch.load()!=network_trial_epoch;
     if(!smartusb::sta_commit_allowed(auth,auth,network_trial&&network_secure_trial,
@@ -175,6 +184,9 @@ static esp_err_t probe_confirm(httpd_req_t *req){
     return probe_reply(req,"200 OK","STA configuration persisted and read back. AP retained.");
 }
 static esp_err_t probe_cancel(httpd_req_t *req){
+#ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
+    if(!probe_ota_network_allowed())return probe_reject(req,"409 Conflict","OTA maintenance active");
+#endif
     if(req->content_len||!probe_mutation(req,false))return probe_reject(req,"403 Forbidden","Cancel rejected");
     if(!network_trial||!network_secure_trial||ownership.busy())return probe_reject(req,"409 Conflict","No active trial");
     if(!field_network_restore())return probe_reject(req,"503 Service Unavailable","Restore failed; inspect device");
@@ -191,8 +203,13 @@ static esp_err_t probe_status(httpd_req_t *req){
     char body[256]{};
     const auto now=probe_now();
     const unsigned remaining=network_trial&&now<network_trial_deadline?static_cast<unsigned>((network_trial_deadline-now+999)/1000):0;
-    snprintf(body,sizeof(body),"{\"sta_ip\":\"%s\",\"result\":\"%s\",\"trial\":%s,\"ap_retained\":%s,\"remaining_s\":%u,\"msc\":false}",
-        ip,network_result,network_trial?"true":"false",field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",remaining);
+#ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
+    constexpr const char *ota_enabled="true";
+#else
+    constexpr const char *ota_enabled="false";
+#endif
+    snprintf(body,sizeof(body),"{\"sta_ip\":\"%s\",\"result\":\"%s\",\"trial\":%s,\"ap_retained\":%s,\"remaining_s\":%u,\"msc\":false,\"ota\":%s}",
+        ip,network_result,network_trial?"true":"false",field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",remaining,ota_enabled);
     httpd_resp_set_type(req,"application/json");httpd_resp_set_hdr(req,"Cache-Control","no-store");
     return httpd_resp_sendstr(req,body);
 }
@@ -229,6 +246,9 @@ static bool probe_read(nvs_handle_t h,const char *key,uint8_t *buf,size_t cap,si
 }
 static void probe_tick_work(void *){
     field_network_tick();
+#ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
+    probe_ota_tick();
+#endif
     probe_tick_queued.store(false);
 }
 static void probe_tick(void *server){
@@ -289,7 +309,8 @@ static bool start_https_probe(smartusb::SecureStaStore &store){
     httpd_ssl_config_t ssl=HTTPD_SSL_CONFIG_DEFAULT();
     ssl.servercert=probe_cert;ssl.servercert_len=probe_cert_len;
     ssl.prvtkey_pem=probe_key;ssl.prvtkey_len=probe_key_len;
-    ssl.httpd.max_open_sockets=2;ssl.httpd.max_uri_handlers=10;
+    ssl.httpd.max_open_sockets=2;ssl.httpd.max_uri_handlers=20;
+    ssl.httpd.recv_wait_timeout=5;ssl.httpd.send_wait_timeout=5;
     ssl.httpd.stack_size=12288;ssl.session_tickets=false;ssl.tls_handshake_timeout_ms=5000;
     httpd_handle_t server=nullptr;
     if(httpd_ssl_start(&server,&ssl)!=ESP_OK){esp_wifi_stop();return false;}
@@ -297,7 +318,16 @@ static bool start_https_probe(smartusb::SecureStaStore &store){
         {"/",HTTP_GET,probe_root},{"/admin.js",HTTP_GET,probe_script},{"/api/admin/login",HTTP_POST,probe_login},
         {"/api/admin/status",HTTP_GET,probe_status},{"/api/admin/logout",HTTP_POST,probe_logout},
         {"/api/admin/network/trial",HTTP_POST,probe_trial},{"/api/admin/network/confirm",HTTP_POST,probe_confirm},
-        {"/api/admin/network/cancel",HTTP_POST,probe_cancel}
+        {"/api/admin/network/cancel",HTTP_POST,probe_cancel},
+#ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
+        {"/api/admin/firmware",HTTP_GET,probe_ota_status},
+        {"/api/admin/firmware/maintenance",HTTP_POST,probe_ota_enter},
+        {"/api/admin/firmware/upload",HTTP_POST,probe_ota_upload},
+        {"/api/admin/firmware/cancel",HTTP_POST,probe_ota_cancel},
+        {"/api/admin/firmware/reboot",HTTP_POST,probe_ota_reboot},
+        {"/api/admin/firmware/confirm",HTTP_POST,probe_ota_confirm},
+        {"/api/admin/firmware/acknowledge",HTTP_POST,probe_ota_ack},
+#endif
     };
     for(const auto &r:routes){
         httpd_uri_t u{};u.uri=r.path;u.method=r.method;u.handler=r.fn;
