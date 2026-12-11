@@ -115,9 +115,13 @@ static bool c3_read_password(httpd_req_t *req,char (&password)[64],size_t &n){
     return off==n&&smartusb::c3::valid_admin_password(password,n);
 }
 static void c3_hide_setup(){
-    if(!c3_show_secret)return;
+    // Also transition from ordinary SETUP to HOLD/RECOVERY if admin
+    // completes setup after the credential display has already expired.
     c3_show_secret=false;
-    field_lcd.show(smartusb::PanelMode::RECOVERY,"192.168.4.1","SD ?","AP");
+    const auto mode=c3_factory.admin_configured?smartusb::PanelMode::RECOVERY:smartusb::PanelMode::SETUP;
+    field_lcd.show(mode,"192.168.4.1","SD ?","AP");
+    const auto style=smartusb::panel_style(mode);
+    field_led.color(style.r,style.g,style.b);
 }
 static esp_err_t c3_root(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);
@@ -257,10 +261,16 @@ static bool c3_start_setup(){
         }
         c3_display_until=c3_now()+120000;
         c3_show_secret=true;
+        const auto setup_style=smartusb::panel_style(smartusb::PanelMode::SETUP);
+        field_led.color(setup_style.r,setup_style.g,setup_style.b);
         if(!field_lcd.show_factory_setup(c3_ap_name,c3_factory.ap_password)){
             c3_hide_setup();esp_timer_delete(handle);httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
         }
-    }else field_lcd.show(smartusb::PanelMode::RECOVERY,"192.168.4.1","SD ?","AP");
+    }else{
+        field_lcd.show(smartusb::PanelMode::RECOVERY,"192.168.4.1","SD ?","AP");
+        const auto style=smartusb::panel_style(smartusb::PanelMode::RECOVERY);
+        field_led.color(style.r,style.g,style.b);
+    }
     const struct {const char *path;httpd_method_t method;esp_err_t (*fn)(httpd_req_t *);} routes[]={
         {"/",HTTP_GET,c3_root},{"/api/c3/challenge",HTTP_GET,c3_challenge},
         {"/api/admin/setup",HTTP_POST,c3_setup},{"/api/admin/login",HTTP_POST,c3_login},
