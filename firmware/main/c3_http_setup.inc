@@ -100,6 +100,9 @@ static bool c3_pre_facts(httpd_req_t *req,smartusb::c3::Facts &f,uint32_t src,ui
         c3_preauth.consume(token,strlen(token),src,dst,c3_now());
     smartusb::wipe_secret(token,sizeof(token));return f.csrf_valid;
 }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+#include "c3_ota_transport.inc"
+#endif
 static bool c3_read_password(httpd_req_t *req,char (&password)[64],size_t &n){
     n=req->content_len;
     if(n<8||n>63||!c3_header(req,"Content-Type","text/plain")||
@@ -288,6 +291,9 @@ static esp_err_t c3_network_start(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);c3_session_facts(req,f,src,dst);
     if(!allows(Access::ADMIN_AP_WRITE,f)||!c3_header(req,"Content-Type","application/json")||httpd_req_get_hdr_value_len(req,"Transfer-Encoding"))
         return c3_reject(req,"403 Forbidden","Protected AP administration required");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!probe_ota_network_allowed())return c3_reject(req,"409 Conflict","Maintenance or storage operation active");
+#endif
     if(c3_trial.active())return c3_reject(req,"409 Conflict","Trial active");
     if(c3_persistence_uncertain||strcmp(c3_net_result,"CONFIG_INVALID")==0)
         return c3_reject(req,"409 Conflict","Network configuration needs recovery");
@@ -345,6 +351,9 @@ static esp_err_t c3_network_cancel(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);c3_session_facts(req,f,src,dst);
     if(req->content_len||!allows(Access::ADMIN_AP_WRITE,f))
         return c3_reject(req,"403 Forbidden","Protected AP administration required");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!probe_ota_network_allowed())return c3_reject(req,"409 Conflict","Maintenance or storage operation active");
+#endif
     if(!c3_trial.active())return c3_reject(req,"409 Conflict","No active trial");
     const bool ok=c3_restore_network();
     return c3_response(req,ok?"200 OK":"503 Service Unavailable",ok?"Previous restored":"Restore failed");
@@ -355,6 +364,9 @@ static std::atomic<uint32_t> c3_button_release{0};
 static void c3_button_work(void *){
     const auto now=static_cast<uint32_t>(c3_now()),at=c3_button_release.load();
     if(c3_rf_ready&&uint32_t(now-at)<=250&&!ownership.busy()&&!ownership.failed()){
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+        if(!probe_ota_network_allowed()){c3_button_queued.store(false);return;}
+#endif
         if(c3_recover_ap()){
             if(!c3_factory.admin_configured&&field_lcd.show_factory_setup(c3_ap_name,c3_factory.ap_password)){
                 c3_show_secret=true;c3_display_until=c3_now()+120000;
@@ -386,7 +398,11 @@ static bool c3_start_button(httpd_handle_t server){
 static void c3_tick_work(void *){
     if(!c3_rf_ready){c3_tick_pending.store(false);return;}
     if(c3_show_secret&&c3_now()>=c3_display_until)c3_hide_setup();
-    c3_network_tick();c3_render_network();
+    c3_network_tick();
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    probe_ota_tick();
+#endif
+    c3_render_network();
     c3_tick_pending.store(false);
 }
 static void c3_tick(void *arg){
@@ -423,7 +439,7 @@ static bool c3_start_setup(){
        esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,c3_connection_event,nullptr)!=ESP_OK)return false;
     network_event_ready=true;
     if(esp_wifi_start()!=ESP_OK)return false;
-    httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.stack_size=12288;config.max_uri_handlers=12;
+    httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.stack_size=12288;config.max_uri_handlers=24;
     config.recv_wait_timeout=5;config.send_wait_timeout=5;
     httpd_handle_t server=nullptr;
     if(httpd_start(&server,&config)!=ESP_OK){c3_rf_ready=false;esp_wifi_stop();return false;}
@@ -452,6 +468,16 @@ static bool c3_start_setup(){
         {"/api/admin/network/trial",HTTP_POST,c3_network_start},
         {"/api/admin/network/confirm",HTTP_POST,c3_network_confirm},
         {"/api/admin/network/cancel",HTTP_POST,c3_network_cancel}
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+        ,{"/api/admin/firmware",HTTP_GET,probe_ota_status},
+        {"/api/admin/firmware/maintenance",HTTP_POST,probe_ota_enter},
+        {"/api/admin/firmware/upload",HTTP_POST,probe_ota_upload},
+        {"/api/admin/firmware/cancel",HTTP_POST,probe_ota_cancel},
+        {"/api/admin/firmware/reboot",HTTP_POST,probe_ota_reboot},
+        {"/api/admin/firmware/confirm",HTTP_POST,probe_ota_confirm},
+        {"/api/admin/firmware/acknowledge",HTTP_POST,probe_ota_ack}
+        // No release route until C3 storage/API integration is complete.
+#endif
     };
     for(const auto &r:routes){
         httpd_uri_t u{};u.uri=r.path;u.method=r.method;u.handler=r.fn;

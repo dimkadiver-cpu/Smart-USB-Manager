@@ -26,7 +26,7 @@ static smartusb::MaintenanceFacts probe_ota_facts(){
     // In this profile start_usb is compiled to refuse startup and FAT is never
     // mounted. This is proof of no exposed host here, NOT a Hach release proof.
     f.msc_stopped=storage==nullptr;f.fat_unmounted=fat_card==nullptr;
-#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+#ifdef SMARTUSB_STORAGE_COORDINATOR
     f.host_release_verified=f.msc_stopped&&
         ((!runtime_host_exposed&&f.owner==Owner::NONE&&f.fat_unmounted)||
          (runtime_pc_ejected&&(f.owner==Owner::FIRMWARE||f.owner==Owner::NONE)));
@@ -36,6 +36,19 @@ static smartusb::MaintenanceFacts probe_ota_facts(){
     return f;
 }
 static bool probe_ota_sta_ready(){
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!c3_has_active||c3_trial.active()||c3_persistence_uncertain||!c3_sta_ready())return false;
+    smartusb::StaProfile saved;
+    wifi_config_t cfg{};const char *host=nullptr;
+    const bool ok=c3_setup_store.network(saved)==smartusb::c3::LoadState::VALID&&
+        esp_wifi_get_config(WIFI_IF_STA,&cfg)==ESP_OK&&
+        esp_netif_get_hostname(field_sta,&host)==ESP_OK&&host&&strcmp(host,saved.hostname)==0&&
+        memcmp(cfg.sta.ssid,saved.ssid,32)==0&&memcmp(cfg.sta.password,saved.password,64)==0&&
+        strcmp(saved.ssid,c3_active_network.ssid)==0&&strcmp(saved.password,c3_active_network.password)==0&&
+        strcmp(saved.hostname,c3_active_network.hostname)==0&&c3_matches(saved);
+    smartusb::wipe_secret(&saved,sizeof(saved));smartusb::wipe_secret(&cfg,sizeof(cfg));
+    return ok;
+#else
     if(!probe_store||!probe_store->ready()||network_trial||!field_network_connected())return false;
     smartusb::StaProfile saved;
     wifi_config_t cfg{};wifi_ap_record_t ap{};const char *host=nullptr;
@@ -46,6 +59,7 @@ static bool probe_ota_sta_ready(){
         memcmp(cfg.sta.password,saved.password,64)==0;
     smartusb::wipe_secret(&saved,sizeof(saved));smartusb::wipe_secret(&cfg,sizeof(cfg));
     return ok;
+#endif
 }
 static void probe_ota_clear_lease(){
     smartusb::wipe_secret(probe_ota_token,sizeof(probe_ota_token));
@@ -53,7 +67,11 @@ static void probe_ota_clear_lease(){
 }
 static bool probe_ota_lease_alive(){
     return probe_ota_token[0]&&probe_now()<probe_ota_expiry&&
-        probe_session.authorized(probe_ota_session,64,probe_now());
+        probe_session.authorized(probe_ota_session,64,probe_now())
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+        &&probe_ota_sta_ready()
+#endif
+        ;
 }
 static void probe_ota_cancel_active(){
     using M=smartusb::MaintenanceState;
@@ -76,7 +94,7 @@ static bool probe_ota_network_allowed(){
     probe_ota_expire();
     using D=smartusb::BootDisposition;using M=smartusb::MaintenanceState;
     if(probe_ota_token[0]||ownership.busy()||ownership.failed())return false;
-#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+#ifdef SMARTUSB_STORAGE_COORDINATOR
     if(probe_ota_maintenance.state()==M::IDLE&&runtime_storage_allowed)
         return probe_ota_boot.disposition==D::READY;
 #endif
@@ -127,12 +145,15 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     bool begin=sta&&!lease&&((state==M::HOLD&&(d==D::READY||d==D::BOOTSTRAP_REQUIRED))||
         ((state==M::HOLD||state==M::COMMITTED)&&d==D::REBOOT_SELECTED));
     bool release=false;
-#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+#ifdef SMARTUSB_STORAGE_COORDINATOR
     begin=begin||(sta&&!lease&&state==M::IDLE&&d==D::READY&&runtime_storage_allowed&&
         runtime_pc_ejected&&ownership.owner()==Owner::FIRMWARE&&!ownership.busy()&&!ownership.failed());
     const auto f=probe_ota_facts();
     release=sta&&!lease&&state==M::HOLD&&d==D::READY&&f.owner==Owner::NONE&&
         !f.busy&&!f.fault&&f.host_release_verified&&f.msc_stopped&&f.fat_unmounted;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    release=false;
+#endif
 #endif
     const bool pending=d==D::PENDING_BOOTSTRAP||d==D::PENDING_UPDATE;
     const auto now=probe_now();
@@ -164,7 +185,7 @@ static esp_err_t probe_ota_enter(httpd_req_t *req){
     using D=smartusb::BootDisposition;using M=smartusb::MaintenanceState;
     if(probe_ota_token[0])return probe_reject(req,"409 Conflict","Maintenance session active");
     const auto d=probe_ota_boot.disposition;const auto state=probe_ota_maintenance.state();
-#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+#ifdef SMARTUSB_STORAGE_COORDINATOR
     if(state==M::IDLE){
         if(d!=D::READY||!runtime_storage_allowed||!runtime_pc_ejected||
            ownership.owner()!=Owner::FIRMWARE||!probe_header(req,"X-OTA-PC-Ejected","yes")||
@@ -188,7 +209,11 @@ static esp_err_t probe_ota_enter(httpd_req_t *req){
     }else if(d!=D::REBOOT_SELECTED||(state!=M::HOLD&&state!=M::COMMITTED))
         return probe_reject(req,"409 Conflict","Boot reconciliation required");
     if(!probe_cookie(req,probe_ota_session)){probe_ota_cancel_active();return probe_reject(req,"403 Forbidden","Session rejected");}
-    probe_random_hex(probe_ota_token);probe_ota_expiry=probe_now()+300000;
+    probe_random_hex(probe_ota_token);
+    if(!smartusb::hex_token(probe_ota_token,strlen(probe_ota_token))){
+        probe_ota_cancel_active();return probe_reject(req,"503 Service Unavailable","Maintenance entropy unavailable");
+    }
+    probe_ota_expiry=probe_now()+300000;
     char body[96]{};
     snprintf(body,sizeof(body),"{\"token\":\"%s\"}",probe_ota_token);
     httpd_resp_set_type(req,"application/json");httpd_resp_set_hdr(req,"Cache-Control","no-store");

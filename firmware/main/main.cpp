@@ -530,8 +530,19 @@ extern "C" void app_main() {
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     // Separate namespace: c2 RELEASED/expected records cannot grant c3 access.
     auto c3_hold=smartusb::InterlockNvs::read();
-    if(c3_hold==smartusb::BootInterlock::ABSENT&&smartusb::InterlockNvs::initialize_hold())
-        c3_hold=smartusb::InterlockNvs::read();
+    if(c3_hold==smartusb::BootInterlock::ABSENT){
+        const auto *running=esp_ota_get_running_partition();
+        const auto *selected=esp_ota_get_boot_partition();
+        esp_ota_img_states_t state{};
+        if(smartusb::ota_slot_index(running)!=0||smartusb::ota_slot_index(selected)!=0||
+           !smartusb::ota_signed_contract(running)||
+           esp_ota_get_state_partition(running,&state)!=ESP_ERR_NOT_FOUND){
+            ownership.fault();refresh_field_led();
+            ESP_LOGE(TAG,"C3 first migration requires signed slot A and fresh initial otadata; no automatic erase");
+            return;
+        }
+        if(smartusb::InterlockNvs::initialize_hold())c3_hold=smartusb::InterlockNvs::read();
+    }
     if(c3_hold==smartusb::BootInterlock::RELEASED&&smartusb::InterlockNvs::enter_hold_from_released())
         c3_hold=smartusb::InterlockNvs::read();
     if(c3_hold!=smartusb::BootInterlock::HOLD){
@@ -539,8 +550,12 @@ extern "C" void app_main() {
     }
     field_device_load();
     device_starting=false;panel_work=smartusb::PanelWork::RECOVERY;
+    const auto c3_snapshot=smartusb::ota_boot_snapshot();
     ESP_LOGI(TAG,"C3 integrated durable HOLD; native boot disposition=%d",
-        static_cast<int>(smartusb::ota_boot_snapshot().disposition));
+        static_cast<int>(c3_snapshot.disposition));
+    if(!probe_ota_boot_init(c3_snapshot,c3_hold)){
+        ownership.fault();refresh_field_led();return;
+    }
 #endif
     if(!c3_start_setup()){
         field_lcd.show(smartusb::PanelMode::ERROR,"OFFLINE","SD ?","OFF");
