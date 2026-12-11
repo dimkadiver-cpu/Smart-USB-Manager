@@ -18,6 +18,27 @@ struct DeviceSettings {
                timeout_seconds >= 1 && timeout_seconds <= 3600;
     }
 };
+// Explicit fixed-width NVS record. Reserved bits and future versions fail closed.
+inline uint64_t encode_device(const DeviceSettings &s) {
+    if(!s.valid())return 0;
+    return (uint64_t(0x534401)<<40) | uint64_t(s.lcd_normal) |
+           (uint64_t(s.lcd_dim)<<7) | (uint64_t(s.led_brightness)<<14) |
+           (uint64_t(s.timeout_seconds)<<19) | (uint64_t(s.power_save)<<31) |
+           (uint64_t(s.led_enabled)<<32) | (uint64_t(s.rotated)<<33);
+}
+inline bool decode_device(uint64_t word, DeviceSettings &out) {
+    if((word>>40)!=0x534401 || ((word>>34)&0x3f))return false;
+    DeviceSettings s;
+    s.lcd_normal=word&0x7f; s.lcd_dim=(word>>7)&0x7f;
+    s.led_brightness=(word>>14)&0x1f; s.timeout_seconds=(word>>19)&0xfff;
+    s.power_save=(word>>31)&1; s.led_enabled=(word>>32)&1;
+    s.rotated=(word>>33)&1;
+    if(!s.valid())return false;
+    out=s;return true;
+}
+inline uint32_t backlight_duty(uint8_t percent) {
+    return (uint32_t(percent>100?100:percent)*256+50)/100;
+}
 enum class ButtonAction { NONE, WAKE, RETURN_WITHOUT_ARCHIVE, SETUP };
 inline ButtonAction button_action(uint32_t duration_ms) {
     // Measured only on release after debounce; never dispatch while held.

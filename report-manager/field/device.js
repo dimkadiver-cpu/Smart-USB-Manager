@@ -275,7 +275,37 @@ document.body.append(settingsDialog);
 const style=document.createElement("style");style.textContent="#field-settings-dialog:not([open]){display:none!important}#field-settings-dialog::backdrop{background:#192c40aa}#field-settings-dialog [hidden]{display:none!important}@media(max-width:700px){#field-settings-dialog .settings-grid{display:block}#field-settings-dialog .settings-nav{flex-direction:row;flex-wrap:wrap;border-right:0}}";
 document.head.append(style);
 const analytic=$("#lab-settings").closest("details"),print=$("#print-company").closest("details");
-const categoryNodes=[["Rete e amministrazione",[networkPanel]],["Report e QC",[analytic,draftPanel]],["Stampa e logo",[print]]];
+const devicePanel=document.createElement("section");devicePanel.className="card lab-config";
+devicePanel.innerHTML='<div style="padding:14px;display:grid;gap:12px"><h3>Display e LED — collaudo</h3><p class="small muted">Impostazioni non segrete; richiede password AP di prova. Rotazione, branding e pulsante non ancora disponibili.</p><form id="device-form"><div class="lab-fields"><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità ridotta (%)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Timeout (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label><input id="dev-save" type="checkbox">Risparmio LCD</label><label><input id="dev-led-on" type="checkbox">LED attivo</label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label></div><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva</button></div></form><p id="dev-msg" role="status"></p></div>';
+let deviceRevision=null,deviceBusy=false;
+function deviceApply(s){
+  if(typeof s.revision!=="string"||!s.valid)throw Error("Configurazione non valida");
+  const lcd=Boolean(s.lcd_pwm&&s.auto_refresh),led=Boolean(s.led_ready);
+  for(const [id,key] of [["dev-normal","lcd_normal"],["dev-dim","lcd_dim"],["dev-timeout","timeout_seconds"],["dev-led","led_brightness"]])$("#"+id).value=s[key];
+  $("#dev-save").checked=s.power_save;$("#dev-led-on").checked=s.led_enabled;
+  for(const id of ["dev-normal","dev-dim","dev-timeout","dev-save"])$("#"+id).disabled=!lcd;
+  for(const id of ["dev-led","dev-led-on"])$("#"+id).disabled=!led;
+  deviceRevision=s.revision;
+  $("#dev-msg").textContent="LCD PWM: "+(lcd?"disponibile":"non disponibile")+" · LED: "+(led?"disponibile":"non disponibile")+" · verifica fisica necessaria";
+}
+async function deviceRequest(save){
+  if(deviceBusy||save&&!deviceRevision)return;
+  deviceBusy=true;$("#dev-store").disabled=true;$("#dev-load").disabled=true;
+  try{
+    const headers={"X-Field-Read":"yes",...testAdminHeaders()};
+    const options={cache:"no-store",headers};
+    if(save){options.method="POST";Object.assign(headers,{"X-Field-Write":"device-settings","X-Config-Revision":deviceRevision,"Content-Type":"application/json"});
+      options.body=JSON.stringify({lcd_normal:Number($("#dev-normal").value),lcd_dim:Number($("#dev-dim").value),timeout_seconds:Number($("#dev-timeout").value),power_save:$("#dev-save").checked,led_enabled:$("#dev-led-on").checked,led_brightness:Number($("#dev-led").value)});}
+    const res=await fetch("/api/field/device-settings",options);
+    if(!res.ok)throw Error(res.status+" "+await res.text());
+    deviceApply(await res.json());
+    if(save)$("#dev-msg").textContent="Salvataggio confermato dal dispositivo. Verificare display e riavvio.";
+  }catch(e){deviceRevision=null;$("#dev-msg").textContent="Esito non confermato: "+e.message;}
+  finally{deviceBusy=false;$("#dev-load").disabled=false;$("#dev-store").disabled=!deviceRevision;}
+}
+devicePanel.querySelector("#dev-load").addEventListener("click",()=>void deviceRequest(false));
+devicePanel.querySelector("#device-form").addEventListener("submit",e=>{e.preventDefault();void deviceRequest(true);});
+const categoryNodes=[["Rete e amministrazione",[networkPanel]],["Report e QC",[analytic,draftPanel]],["Stampa e logo",[print]],["Display e LED",[devicePanel]]];
 const categoryButtons=[];
 function category(index){
   categoryNodes.forEach(([,nodes],i)=>{for(const n of nodes)n.hidden=i!==index;categoryButtons[i].classList.toggle("active",i===index);});

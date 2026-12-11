@@ -4,6 +4,8 @@
 #include <cstring>
 #include <cstdio>
 #include "driver/gpio.h"
+#include "driver/ledc.h"
+#include "device_policy.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -31,6 +33,40 @@ public:
 #endif
         return ready_;
     }
+    bool init_pwm(){
+#ifdef CONFIG_SMART_USB_POC_LCD
+        if(!ready_)return false;
+        ledc_timer_config_t timer{};
+        timer.speed_mode=LEDC_LOW_SPEED_MODE;timer.duty_resolution=LEDC_TIMER_8_BIT;
+        timer.timer_num=LEDC_TIMER_0;timer.freq_hz=5000;timer.clk_cfg=LEDC_AUTO_CLK;
+        if(ledc_timer_config(&timer)!=ESP_OK)return false;
+        ledc_channel_config_t channel{};
+        channel.gpio_num=38;channel.speed_mode=LEDC_LOW_SPEED_MODE;channel.channel=LEDC_CHANNEL_0;
+        channel.intr_type=LEDC_INTR_DISABLE;channel.timer_sel=LEDC_TIMER_0;
+        channel.duty=backlight_duty(100);channel.flags.output_invert=1; // active-low
+        if(ledc_channel_config(&channel)!=ESP_OK){
+            gpio_reset_pin(GPIO_NUM_38);gpio_set_direction(GPIO_NUM_38,GPIO_MODE_OUTPUT);
+            gpio_set_level(GPIO_NUM_38,0);return false;
+        }
+        pwm_=true;last_brightness_=100;
+#endif
+        return pwm_;
+    }
+    bool brightness(uint8_t value){
+#ifdef CONFIG_SMART_USB_POC_LCD
+        if(!pwm_||value>100)return false;
+        if(value==last_brightness_)return true;
+        if(ledc_set_duty(LEDC_LOW_SPEED_MODE,LEDC_CHANNEL_0,backlight_duty(value))!=ESP_OK||
+           ledc_update_duty(LEDC_LOW_SPEED_MODE,LEDC_CHANNEL_0)!=ESP_OK){
+            pwm_=false;gpio_reset_pin(GPIO_NUM_38);gpio_set_direction(GPIO_NUM_38,GPIO_MODE_OUTPUT);
+            gpio_set_level(GPIO_NUM_38,0);return false;
+        }
+        last_brightness_=value;return true;
+#else
+        (void)value;return false;
+#endif
+    }
+    bool pwm_ready()const{return pwm_;}
     void show(const char *state,const char *ip){
 #ifdef CONFIG_SMART_USB_POC_LCD
         if(!ready_)return;
@@ -54,10 +90,11 @@ public:
 #endif
     }
 private:
-    bool ready_=false;
+    bool ready_=false,pwm_=false;
 #ifdef CONFIG_SMART_USB_POC_LCD
     char last_state_[22]{},last_ip_[22]{};
     bool header_drawn_=false;
+    uint8_t last_brightness_=100;
     static void pause(unsigned ms){vTaskDelay(pdMS_TO_TICKS(ms));}
     static void send(uint8_t v){
         for(int i=7;i>=0;--i){gpio_set_level(GPIO_NUM_3,(v>>i)&1);gpio_set_level(GPIO_NUM_5,1);gpio_set_level(GPIO_NUM_5,0);}

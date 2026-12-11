@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <new>
+#include <atomic>
+#include "device_policy.hpp"
 #include "esp_random.h"
 #include "sdkconfig.h"
 #if defined(CONFIG_PARTITION_TABLE_CUSTOM) && !defined(CONFIG_SMART_USB_OTA_FOUNDATION)
@@ -41,6 +43,11 @@ static const char *FIXTURE = "/sd/logger/POC.CSV";
 static uint32_t field_revision=0;
 static smartusb::FieldLed field_led;
 static smartusb::FieldLcd field_lcd;
+static smartusb::DeviceSettings device_settings;
+static smartusb::DisplayPower display_power;
+static bool device_config_valid=true;
+static bool device_tick_ready=false;
+static std::atomic<bool> device_work_queued{false};
 static esp_netif_t *field_sta=nullptr;
 static esp_netif_t *field_ap=nullptr;
 static Ownership ownership; // app_main before server start, then single HTTP server task
@@ -71,7 +78,18 @@ static void field_ip(char (&out)[16]){
 }
 static void refresh_field_led() {
     char ip[16];field_ip(ip);
-    field_lcd.show(ownership.failed()?"ERRORE":owner_name(),ip);
+    const char *state=ownership.failed()?"ERRORE":ownership.busy()?"ATTENDERE":owner_name();
+    static char last_state[22]{},last_ip[16]{};
+    const uint64_t now=static_cast<uint64_t>(esp_timer_get_time()/1000);
+    if(strcmp(last_state,state)||strcmp(last_ip,ip)){
+        snprintf(last_state,sizeof(last_state),"%s",state);
+        snprintf(last_ip,sizeof(last_ip),"%s",ip);
+        display_power.activity(now);
+    }
+    field_lcd.show(state,ip);
+    if(field_lcd.pwm_ready())field_lcd.brightness(display_power.brightness(device_settings,now));
+    field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
+    if(ownership.busy()&&!ownership.failed()){field_led.color(255,110,0);return;}
     if(ownership.failed()){field_led.color(255,0,0);return;}
     if(ownership.owner()==Owner::USB_HOST){field_led.color(0,255,0);return;}
     if(ownership.owner()==Owner::FIRMWARE){field_led.color(0,0,255);return;}
@@ -265,6 +283,7 @@ static esp_err_t download_handler(httpd_req_t *req) {
 #include "field_api.inc"
 #include "field_admin.inc"
 #include "field_settings.inc"
+#include "field_device_settings.inc"
 #include "field_archive_api.inc"
 #include "field_smb.inc"
 
@@ -293,6 +312,7 @@ refresh();setInterval(refresh,2000);
         return false;
     }
     if (!ok(nvs_flash_init(), "NVS init (no erase)")) return false;
+    field_device_load();
     if (!ok(esp_netif_init(), "netif init") || !ok(esp_event_loop_create_default(), "event loop")) return false;
     field_ap=esp_netif_create_default_wifi_ap();
     if(!field_ap)return false;
@@ -338,6 +358,7 @@ refresh();setInterval(refresh,2000);
         {"/report", HTTP_GET, field_page_handler}, {"/api/field/list", HTTP_GET, field_list_handler}, {"/api/field/file", HTTP_GET, field_file_handler},
         {"/api/field/settings", HTTP_GET, field_settings_get}, {"/api/field/settings", HTTP_POST, field_settings_post},
         {"/api/field/archive-test", HTTP_POST, field_archive_test_handler}, {"/api/field/smb-test", HTTP_POST, field_smb_test_handler},
+        {"/api/field/device-settings", HTTP_GET, field_device_get}, {"/api/field/device-settings", HTTP_POST, field_device_post},
         {"/api/field/network-test", HTTP_POST, field_network_setup}, {"/api/field/smb-config-test", HTTP_POST, field_smb_config_handler}
     };
     for (const auto &route : routes) {
@@ -345,13 +366,26 @@ refresh();setInterval(refresh,2000);
         uri.uri = route.path; uri.method = route.method; uri.handler = route.handler;
         if (!ok(httpd_register_uri_handler(server, &uri), "HTTP route")) { httpd_stop(server); return false; }
     }
+    // Queue at most one periodic UI update into the same serialized HTTP
+    // context. No storage operation or GPIO drawing from the timer task.
+    esp_timer_create_args_t tick{};
+    tick.callback=field_device_tick;tick.arg=server;tick.name="device_tick";
+    esp_timer_handle_t handle=nullptr;
+    if(esp_timer_create(&tick,&handle)==ESP_OK){
+        if(esp_timer_start_periodic(handle,500000)==ESP_OK)device_tick_ready=true;
+        else esp_timer_delete(handle);
+    }
     ESP_LOGI(TAG, "Isolated PoC AP: SmartUSB-PoC, http://192.168.4.1/");
     return true;
 }
 extern "C" void app_main() {
     ESP_LOGW(TAG, "PRE-HARDWARE: no production data; reset reason=%d", static_cast<int>(esp_reset_reason()));
     field_revision=esp_random();
-    field_lcd.init();field_led.init();refresh_field_led();
+    field_lcd.init();field_led.init();
+#ifndef CONFIG_SMART_USB_OTA_FOUNDATION
+    field_lcd.init_pwm();
+#endif
+    refresh_field_led();
 #ifdef CONFIG_SMART_USB_OTA_FOUNDATION
     // Deliberately isolated: no USB, no FAT, no Wi-Fi/admin API, no OTA
     // or rollback confirmation. Verify persistence via UART only.
