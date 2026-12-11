@@ -84,6 +84,18 @@ int main(){
         assert(w<=156&&panel_center(strlen(style.title),3,2)+w<=160);
         assert(5+panel_text_width(strlen("SD HOST"),1,1)+4+panel_text_width(strlen(style.title),1,1)<=155);
     }
+    // C3 SETUP credentials fit the existing 160x80 display. Header and
+    // footer remain the standard approved panel; no ninth PanelMode.
+    assert(!strcmp(panel_style(PanelMode::SETUP).heading,"CONFIGURAZIONE"));
+    const auto setup=panel_style(PanelMode::SETUP);
+    assert(setup.r==180&&setup.g==0&&setup.b==255);
+    assert(5+panel_text_width(strlen("WIFI AP"),2,1)<76);
+    assert(76+panel_text_width(strlen("192.168.4.1"),2,1)<=160);
+    assert(panel_center(15,2,1)+panel_text_width(15,2,1)<=160);
+    assert(5+panel_text_width(3,1,1)<22);
+    assert(22+panel_text_width(12,3,1)<=160);
+    assert(45+5*3<=61);
+    assert(52+5<=61);
     assert(panel_text_width(strlen("255.255.255.255"),3,1)==149);
     assert(panel_text_width(strlen("WI-FI ASSENTE"),3,1)<=160);
     assert(!strcmp(panel_address("OFFLINE"),"OFFLINE"));
