@@ -9,7 +9,7 @@ namespace smartusb::c3 {
 enum class Method { GET, POST };
 enum class Access { DENY, LOCAL_PAGE, SETUP, OPERATOR_READ, OPERATOR_WRITE,
                     ADMIN_LOGIN, ADMIN_READ, ADMIN_WRITE, ADMIN_AP_WRITE,
-                    ADMIN_STA_WRITE, FIELD_TEST_WRITE };
+                    ADMIN_STA_WRITE, FIELD_TEST_WRITE, FIELD_TEST_AP_WRITE };
 enum class Interface { UNKNOWN, AP, STA };
 struct Route { Method method; const char *path; Access access; };
 inline constexpr Route routes[] = {
@@ -28,7 +28,7 @@ inline constexpr Route routes[] = {
     {Method::GET,"/diagnostics",Access::ADMIN_READ},
     {Method::POST,"/api/field/archive-test",Access::FIELD_TEST_WRITE},
     {Method::POST,"/api/field/smb-test",Access::FIELD_TEST_WRITE},
-    {Method::POST,"/api/field/smb-config-test",Access::ADMIN_AP_WRITE},
+    {Method::POST,"/api/field/smb-config-test",Access::FIELD_TEST_AP_WRITE},
     {Method::POST,"/api/admin/setup",Access::SETUP},
     {Method::POST,"/api/admin/login",Access::ADMIN_LOGIN},
     {Method::GET,"/api/admin/status",Access::ADMIN_READ},
@@ -75,6 +75,7 @@ inline bool allows(Access access,const Facts &f){
         case Access::ADMIN_AP_WRITE:return ap&&f.configured&&f.admin_session&&mutation;
         case Access::ADMIN_STA_WRITE:return f.interface==Interface::STA&&f.configured&&f.admin_session&&mutation;
         case Access::FIELD_TEST_WRITE:return f.field_test&&f.configured&&f.admin_session&&mutation;
+        case Access::FIELD_TEST_AP_WRITE:return ap&&f.field_test&&f.configured&&f.admin_session&&mutation;
         case Access::DENY:return false;
     }
     return false;
