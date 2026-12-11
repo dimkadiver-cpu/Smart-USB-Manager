@@ -100,11 +100,8 @@ static void c3_network_tick(){
                 c3_ap_off_pending=false;c3_recovery_active=false;c3_net_result="CONNECTED";
             }
         }
-        // Physical recovery AP remains until timeout and only closes if STA works.
-        if(c3_recovery_until&&now>=c3_recovery_until&&!c3_trial.active()&&
-           c3_button_available&&esp_wifi_set_mode(WIFI_MODE_STA)==ESP_OK){
-            c3_recovery_until=0;c3_net_result="CONNECTED";
-        }
+        // Recovery AP is closed only after an explicit authenticated STA
+        // request; a DHCP lease alone is not proof of browser reachability.
     }else if(c3_try_sta&&now>=c3_retry_at){
         wifi_ap_record_t ap{};
         if(esp_wifi_sta_get_ap_info(&ap)==ESP_OK){
