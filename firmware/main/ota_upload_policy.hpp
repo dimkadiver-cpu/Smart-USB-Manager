@@ -1,0 +1,56 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+
+namespace smartusb {
+// P4.2 contract for the signed 3 MiB app slots. Never selects a boot slot.
+constexpr size_t ota_slot_bytes = 0x300000;
+constexpr size_t ota_sector_bytes = 4096;
+constexpr size_t ota_chunk_bytes = 4096;
+constexpr uint64_t ota_idle_ms = 10000;
+constexpr uint64_t ota_total_ms = 180000;
+constexpr bool valid_ota_size(size_t n) {
+    // At least one data sector and one signature sector.
+    return n >= 2 * ota_sector_bytes && n <= ota_slot_bytes && n % ota_sector_bytes == 0;
+}
+inline bool ota_version_contract(const char *version, size_t capacity) {
+    constexpr char prefix[] = "ota-l1-c1-";
+    constexpr size_t prefix_len = sizeof(prefix)-1;
+    if (!version || capacity < prefix_len+8) return false;
+    for(size_t i=0;i<prefix_len;++i) if(version[i]!=prefix[i]) return false;
+    size_t i=prefix_len;
+    for(;i<capacity && version[i];++i) {
+        const char ch=version[i];
+        if(!((ch>='0'&&ch<='9')||(ch>='a'&&ch<='f')))return false;
+    }
+    return i<capacity && i-prefix_len>=7 && i-prefix_len<=16;
+}
+class UploadBudget {
+public:
+    bool begin(size_t length, uint64_t now) {
+        if(active_ || !valid_ota_size(length)) return false;
+        length_=length;received_=0;started_=last_=now;active_=true;
+        return true;
+    }
+    bool alive(uint64_t now) const {
+        return active_ && now>=last_ && now>=started_ &&
+            now-last_<ota_idle_ms && now-started_<ota_total_ms;
+    }
+    bool accepts(size_t n,uint64_t now) const {
+        return alive(now)&&n>0&&n<=ota_chunk_bytes&&n<=length_-received_;
+    }
+    bool record(size_t n,uint64_t now) {
+        if(!accepts(n,now)){reset();return false;}
+        received_+=n;last_=now;return true;
+    }
+    bool complete(uint64_t now) const {return alive(now)&&received_==length_;}
+    size_t length() const{return length_;}
+    size_t received() const{return received_;}
+    bool active() const{return active_;}
+    void reset(){active_=false;length_=received_=0;started_=last_=0;}
+private:
+    size_t length_=0,received_=0;
+    uint64_t started_=0,last_=0;
+    bool active_=false;
+};
+}
