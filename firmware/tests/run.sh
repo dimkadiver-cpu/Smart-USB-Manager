@@ -10,6 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_field_archive.cpp -o "$tmp/field_archive"
 "$tmp/field_archive"
 python3 tests/test_recovery_scenarios.py
+python3 tests/test_ota_layout.py
 python3 tools/build_field_report.py "$tmp/field.html"
 python3 tools/build_field_report.py "$tmp/field_report_generated.h"
 grep -q "field-load" "$tmp/field.html"
