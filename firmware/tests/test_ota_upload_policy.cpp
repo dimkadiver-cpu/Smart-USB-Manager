@@ -30,5 +30,9 @@ int main(){
     assert(ota_version_contract_for("ota-l1-c2-ab01234",18,true));
     assert(!ota_version_contract_for("ota-l1-c1-ab01234",18,true));
     assert(!ota_version_contract_for("ota-l1-c2-ab01234",18,false));
+    assert(ota_version_c3_foundation("ota-l1-c3f-ab01234",19));
+    assert(!ota_version_c3_foundation("ota-l1-c3-ab01234",18));
+    assert(!ota_version_c3_foundation("ota-l1-c2-ab01234",18));
+    assert(!ota_version_contract_for("ota-l1-c3f-ab01234",19,true));
     std::puts("PASS OTA upload bounds, exact bytes, timeouts and signed version contract");
 }
