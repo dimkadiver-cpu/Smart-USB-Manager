@@ -9,3 +9,5 @@ CONFIG_SMART_USB_POC_LED=y
 CONFIG_SMART_USB_POC_LCD=y
 CONFIG_SMART_USB_POC_BUTTON=y
 CONFIG_SMART_USB_POC_ARCHIVE_TEST=y
+# Hardware c2 boot completed with this main-task stack; measure margin in field tests.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288
