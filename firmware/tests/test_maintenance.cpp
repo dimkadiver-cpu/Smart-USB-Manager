@@ -74,5 +74,16 @@ int main() {
     assert(cancel.blocks_storage());
     assert(!cancel.release(safe,true,false));
     assert(cancel.state()==MaintenanceState::ERROR);
+    Maintenance bootstrap(true,BootInterlock::HOLD,false);
+    assert(bootstrap.resume_hold(safe,true));
+    auto bt=bootstrap.generation();
+    assert(!bootstrap.bootstrap_commit(bt+1,safe,true,true));
+    assert(bootstrap.bootstrap_commit(bt,safe,true,true));
+    assert(!bootstrap.release(safe,true,true));
+    Maintenance terminal(true,BootInterlock::HOLD,true);
+    assert(terminal.confirm(true,true,true));
+    assert(!terminal.retain_hold_after_terminal(safe,true,false));
+    assert(terminal.retain_hold_after_terminal(safe,true,true));
+    assert(terminal.blocks_storage()&&terminal.generation()==0&&terminal.state()==MaintenanceState::HOLD);
     std::puts("maintenance policy PASS");
 }

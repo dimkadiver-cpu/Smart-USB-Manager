@@ -34,7 +34,12 @@ bool matches(const ExpectedImage &e,const VerifiedOtaImage &v){
 }
 OtaBootSnapshot ota_boot_snapshot(){
     OtaBootSnapshot s;
-    if(InterlockNvs::read()!=BootInterlock::HOLD)return s;
+    const auto interlock=InterlockNvs::read();
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    if(interlock!=BootInterlock::HOLD&&interlock!=BootInterlock::RELEASED)return s;
+#else
+    if(interlock!=BootInterlock::HOLD)return s;
+#endif
     const auto *running=esp_ota_get_running_partition();
     const auto *boot=esp_ota_get_boot_partition();
     s.observed.running=ota_slot_index(running);s.observed.selected=ota_slot_index(boot);
@@ -52,6 +57,8 @@ OtaBootSnapshot ota_boot_snapshot(){
             s.observed.rollback_possible=esp_ota_check_rollback_is_possible();
     }
     s.disposition=reconcile_boot(s.record_state,s.expected,s.observed);
+    if(interlock==BootInterlock::RELEASED&&s.disposition!=BootDisposition::READY)
+        s.disposition=BootDisposition::ERROR;
     return s;
 }
 bool ota_select_bootstrap(Maintenance &maintenance,uint32_t token,const MaintenanceFacts &facts){

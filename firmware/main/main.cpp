@@ -72,6 +72,11 @@ static Ownership ownership; // app_main before server start, then single HTTP se
 static sdmmc_card_t usb_card{};
 static sdmmc_card_t *fat_card = nullptr;
 static tinyusb_msc_storage_handle_t storage = nullptr;
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+static bool runtime_storage_allowed=false;
+static bool runtime_host_exposed=false;
+static bool runtime_pc_ejected=false;
+#endif
 static const char *owner_name() {
     switch (ownership.owner()) {
         case Owner::USB_HOST: return "USB_HOST";
@@ -146,9 +151,13 @@ static void msc_event(tinyusb_msc_storage_handle_t, tinyusb_msc_event_t *event, 
     ESP_LOGI(TAG, "MSC event=%d mount=%d", static_cast<int>(event->id), static_cast<int>(event->mount_point));
 }
 static bool start_usb() {
-#ifdef CONFIG_SMART_USB_OTA_FOUNDATION
-    // Foundation profile has no approved release path. Never expose MSC.
+#if defined(CONFIG_SMART_USB_OTA_FOUNDATION) && !defined(CONFIG_SMART_USB_OTA_INTEGRATED)
+    // Isolated profile has no release path. Never expose MSC.
     return false;
+#endif
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    if(!runtime_storage_allowed||smartusb::InterlockNvs::read()!=smartusb::BootInterlock::RELEASED)return false;
+    runtime_host_exposed=true;runtime_pc_ejected=false;
 #endif
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     auto slot = slot_config();
@@ -171,6 +180,37 @@ static bool start_usb() {
     const tinyusb_config_t usb = TINYUSB_DEFAULT_CONFIG(usb_event);
     return ok(tinyusb_driver_install(&usb), "USB device install");
 }
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+static bool runtime_start_released_storage(){
+    if(smartusb::InterlockNvs::read()!=smartusb::BootInterlock::RELEASED||
+       smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY||
+       ownership.owner()!=Owner::NONE||ownership.busy()||ownership.failed())return false;
+    runtime_storage_allowed=true;device_starting=true;
+    const auto token=ownership.begin(Owner::USB_HOST);
+    const bool success=token&&start_usb();
+    const bool complete=token&&ownership.complete(token,success?Owner::USB_HOST:Owner::NONE,success);
+    device_starting=false;
+    if(!complete){
+        runtime_storage_allowed=false;ownership.fault();
+        if(!smartusb::InterlockNvs::enter_hold_from_released())
+            ESP_LOGE(TAG,"Storage release failed; durable state uncertain, physical recovery required");
+    }
+    refresh_field_led();return complete;
+}
+static bool runtime_unmount_for_hold(){
+    runtime_storage_allowed=false;
+    if(!runtime_pc_ejected||storage||!fat_card||smartusb::InterlockNvs::read()!=smartusb::BootInterlock::HOLD){
+        ownership.fault();return false;
+    }
+    ++button_context;
+    const auto token=ownership.begin_quiesce();
+    const bool unmounted=token&&ok(esp_vfs_fat_sdcard_unmount(MOUNT,fat_card),"Maintenance FAT unmount");
+    if(unmounted)fat_card=nullptr;
+    const bool complete=token&&ownership.complete_quiesce(token,unmounted);
+    if(!complete)ownership.fault();
+    field_revision=esp_random();refresh_field_led();return complete;
+}
+#endif
 [[maybe_unused]] static bool stop_usb_and_mount_fat() {
     // Experimental PC-only procedure. Human safe-eject acknowledgement is not proof
     // of host cache persistence. Stop the USB task before deleting its storage.
@@ -245,7 +285,10 @@ static esp_err_t consult_handler(httpd_req_t *req) {
 #ifndef CONFIG_SMART_USB_POC_HANDOFF
     return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
 #else
-    if (!field_admin(req)) return reply(req,"403 Forbidden","Direct test AP and its password required");
+    if (!field_admin(req)) return reply(req,"403 Forbidden","Authorized PC test administration required");
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    if(!runtime_storage_allowed)return reply(req,"409 Conflict","Maintenance HOLD");
+#endif
     if (req->content_len || !header_is(req, "X-PoC-Host-Ejected", "yes"))
         return reply(req, "400 Bad Request", "First safely eject disposable PC media; explicit confirmation required");
     ++button_context;
@@ -257,6 +300,9 @@ static esp_err_t consult_handler(httpd_req_t *req) {
     refresh_field_led();
     if (!completed) return reply(req, "500 Internal Server Error", "Handoff failed; no automatic recovery; inspect UART");
     field_revision=esp_random();
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    runtime_pc_ejected=true;
+#endif
     return reply(req, "200 OK", "FAT mounted; experimental only, host cache not certified");
 #endif
 }
@@ -265,6 +311,9 @@ enum class FieldReturn { OK, ALREADY_USB, BLOCKED, FAILED };
 #ifndef CONFIG_SMART_USB_POC_HANDOFF
     return FieldReturn::BLOCKED;
 #else
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    if(!runtime_storage_allowed)return FieldReturn::BLOCKED;
+#endif
     if(ownership.failed()||ownership.busy())return FieldReturn::BLOCKED;
     if(ownership.owner()==Owner::USB_HOST)return FieldReturn::ALREADY_USB;
     if(ownership.owner()!=Owner::FIRMWARE||!fat_card)return FieldReturn::BLOCKED;
@@ -442,7 +491,7 @@ extern "C" void app_main() {
     ESP_LOGW(TAG, "PRE-HARDWARE: no production data; reset reason=%d", static_cast<int>(esp_reset_reason()));
     field_revision=esp_random();
     field_lcd.init();field_led.init();
-#ifndef CONFIG_SMART_USB_OTA_FOUNDATION
+#if !defined(CONFIG_SMART_USB_OTA_FOUNDATION) || defined(CONFIG_SMART_USB_OTA_INTEGRATED)
     field_lcd.init_pwm();
 #endif
     refresh_field_led();
@@ -453,18 +502,39 @@ extern "C" void app_main() {
     auto record=smartusb::InterlockNvs::read();
     if(record==smartusb::BootInterlock::ABSENT&&smartusb::InterlockNvs::initialize_hold())
         record=smartusb::InterlockNvs::read();
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    if(record==smartusb::BootInterlock::RELEASED){
+        if(smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY){
+            if(!smartusb::InterlockNvs::enter_hold_from_released()){ownership.fault();return;}
+            record=smartusb::InterlockNvs::read();
+        }
+    }
+    if(record!=smartusb::BootInterlock::HOLD&&record!=smartusb::BootInterlock::RELEASED){
+#else
     if(record!=smartusb::BootInterlock::HOLD){
+#endif
         ownership.fault();refresh_field_led();
         ESP_LOGE(TAG,"OTA foundation: invalid or unexpected interlock, MSC disabled");
         return;
     }
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    field_device_load();
+    if(record==smartusb::BootInterlock::RELEASED){
+        if(!runtime_start_released_storage())ESP_LOGE(TAG,"Storage startup failed; no automatic recovery");
+        record=smartusb::InterlockNvs::read();
+    }else{
+        device_starting=false;panel_work=smartusb::PanelWork::RECOVERY;
+        refresh_field_led();
+    }
+#else
     field_lcd.show(smartusb::PanelMode::RECOVERY,"OFFLINE","SD ?","OFF");field_led.color(255,110,0);
     ESP_LOGI(TAG,"OTA foundation: durable HOLD, MSC/network disabled; no release path");
+#endif
 #ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
     const auto ota_snapshot=smartusb::ota_boot_snapshot();
     ESP_LOGI(TAG,"Signed HOLD boot disposition=%d",static_cast<int>(ota_snapshot.disposition));
 #ifdef CONFIG_SMART_USB_HTTPS_PROBE
-    if(!probe_ota_boot_init(ota_snapshot)){ESP_LOGE(TAG,"OTA coordinator unavailable; HOLD retained");return;}
+    if(!probe_ota_boot_init(ota_snapshot,record)){ESP_LOGE(TAG,"OTA coordinator unavailable; HOLD retained");return;}
 #endif
 #endif
 #ifdef CONFIG_SMART_USB_SECURE_STORE_PROBE

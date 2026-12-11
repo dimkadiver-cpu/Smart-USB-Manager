@@ -19,16 +19,28 @@ public:
         return err==ESP_OK?InterlockRecord::decode(value):BootInterlock::INVALID;
     }
     static bool initialize_hold() {
-        // Only bootstrap an absent record. Never silently repair corruption,
-        // overwrite RELEASED, or modify an established state.
-        if(read()!=BootInterlock::ABSENT)return false;
+        return transition(BootInterlock::ABSENT,InterlockRecord::hold,BootInterlock::HOLD);
+    }
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    // Only the serialized integrated coordinator may call these, after
+    // native boot/expected-record and physical ownership checks.
+    static bool enter_hold_from_released(){
+        return transition(BootInterlock::RELEASED,InterlockRecord::hold,BootInterlock::HOLD);
+    }
+    static bool release_from_hold(){
+        return transition(BootInterlock::HOLD,InterlockRecord::released,BootInterlock::RELEASED);
+    }
+#endif
+private:
+    static bool transition(BootInterlock from,uint32_t value,BootInterlock to){
+        if(read()!=from)return false;
         nvs_handle_t handle;
         auto err=nvs_open("maintenance",NVS_READWRITE,&handle);
         if(err!=ESP_OK)return false;
-        err=nvs_set_u32(handle,"hold_v1",InterlockRecord::hold);
+        err=nvs_set_u32(handle,"hold_v1",value);
         if(err==ESP_OK)err=nvs_commit(handle);
         nvs_close(handle);
-        return err==ESP_OK&&read()==BootInterlock::HOLD;
+        return err==ESP_OK&&read()==to;
     }
 };
 }

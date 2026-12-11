@@ -78,6 +78,13 @@ menu "Smart USB Manager - laboratory PoC"
             Compile-only signed app and rollback configuration.
             No USB/FAT or release. OTA routes only with isolated HTTPS probe.
             CI keys are disposable and must never be used on hardware.
+    config SMART_USB_OTA_INTEGRATED
+        bool "Integrated signed PC-test candidate (explicit durable storage release)"
+        depends on SMART_USB_SIGNED_OTA_PROBE && SMART_USB_HTTPS_PROBE
+        default n
+        help
+            Experimental integrated coordinator. Never bypass Hach host release.
+            No automatic eFuse provisioning and no production archive/SMB.
     config SMART_USB_SECURE_STORE_PROBE
         bool "Isolated secure_cfg open probe (existing locked HMAC key only)"
         depends on SMART_USB_OTA_FOUNDATION && !NVS_ENCRYPTION

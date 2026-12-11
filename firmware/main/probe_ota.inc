@@ -271,11 +271,11 @@ static void probe_ota_deadline_task(void *){
     }
     vTaskDelete(nullptr);
 }
-static bool probe_ota_boot_init(const smartusb::OtaBootSnapshot &snapshot){
+static bool probe_ota_boot_init(const smartusb::OtaBootSnapshot &snapshot,smartusb::BootInterlock record){
     probe_ota_boot=snapshot;
     const bool pending=snapshot.observed.running_state==smartusb::NativeOtaState::PENDING_VERIFY;
-    probe_ota_maintenance=smartusb::Maintenance(true,smartusb::BootInterlock::HOLD,pending);
-    if(snapshot.disposition==smartusb::BootDisposition::ERROR)probe_ota_maintenance.fault();
+    probe_ota_maintenance=smartusb::Maintenance(true,record,pending);
+    if(snapshot.disposition==smartusb::BootDisposition::ERROR||ownership.failed())probe_ota_maintenance.fault();
     probe_ota_mutex=xSemaphoreCreateMutex();
     if(!probe_ota_mutex){
         if(pending)smartusb::ota_rollback_pending(probe_ota_maintenance,probe_ota_facts());
