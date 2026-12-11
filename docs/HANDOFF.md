@@ -4,6 +4,8 @@ Aggiornato 2026-12-11 — sviluppo C4/P3 avanzato, prossima priorità P4 OTA fir
 
 ## Decisione UI — header compatto (11/12/2026)
 
+Aggiornamento utente: eliminare interamente il riquadro Flusso operativo (quattro passaggi). La scheda acquisizione occupa tutta la larghezza disponibile. Nella testata desktop il comando contestuale (Archivia e torna in acquisizione / Torna in acquisizione / stato operazione) va subito dopo Backup e prima di Strumento; dinamica e azioni invariate. Su mobile resta il wrap responsivo. Solo mockup progettuale; verifica sintattica effettuata, collaudo visivo da fare.
+
 Rimuovere dalla testata operativa il blocco logo/nome Smart USB Manager e Laboratorio · Torbidimetria. Spostare stato operativo e quattro indicatori USB/Wi-Fi/microSD/Backup nella stessa fascia superiore di strumento, notifiche e impostazioni. Conservare comando contestuale archivia/ritorna; wrap responsivo se manca spazio. Nessuna modifica a logo e intestazione stampa, configurazione laboratorio o workflow. Modifica solo mockup progettuale, CSS condiviso del firmware invariato (stile dedicato al nuovo header), UI firmware da adeguare dopo approvazione. Verifica visiva reale ancora aperta.
 
 ## Decisione prevalente — mockup del prodotto finale (11/12/2026)
