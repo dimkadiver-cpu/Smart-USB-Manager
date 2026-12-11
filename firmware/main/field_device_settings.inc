@@ -12,6 +12,7 @@ static void field_device_load(){
     display_power.activity(static_cast<uint64_t>(esp_timer_get_time()/1000));
 }
 static void field_device_work(void *){
+    field_network_tick();
     refresh_field_led();
     device_work_queued.store(false);
 }

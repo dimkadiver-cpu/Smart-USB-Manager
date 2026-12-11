@@ -2,7 +2,7 @@
 #include "lwip/sockets.h"
 #include "field_admin_policy.hpp"
 static bool field_admin(httpd_req_t *req){
-    if(!field_ap)return false;
+    if(!field_ap||!esp_netif_is_netif_up(field_ap))return false;
     // ESP-IDF HTTPD uses a dual-stack listener when LWIP_IPV6 is enabled.
     // Accept only the AP's IPv4 destination, including its IPv4-mapped representation.
     sockaddr_storage local{};socklen_t size=sizeof(local);
@@ -66,16 +66,8 @@ static esp_err_t field_network_setup(httpd_req_t *req){
     if(root)cJSON_Delete(root);
     if(!valid){memset(password,0,sizeof(password));return reply(req,"400 Bad Request","Invalid test network configuration");}
     if(!field_sta){memset(password,0,sizeof(password));return reply(req,"503 Service Unavailable","STA unavailable");}
-    // Keep AP active as recovery. This changes Wi-Fi RAM only, not storage.
-    esp_wifi_disconnect();
-    esp_err_t err=esp_netif_set_hostname(field_sta,hostname);
-    if(err==ESP_OK)err=esp_wifi_set_mode(WIFI_MODE_APSTA);
-    wifi_config_t sta{};
-    memcpy(sta.sta.ssid,ssid,strlen(ssid));memcpy(sta.sta.password,password,strlen(password));
-    sta.sta.threshold.authmode=WIFI_AUTH_WPA2_PSK;
-    if(err==ESP_OK)err=esp_wifi_set_config(WIFI_IF_STA,&sta);
-    if(err==ESP_OK)err=esp_wifi_connect();
-    memset(&sta,0,sizeof(sta));memset(password,0,sizeof(password));
-    if(err!=ESP_OK)return reply(req,"503 Service Unavailable","STA setup request failed; AP retained");
-    return reply(req,"202 Accepted","STA connection requested; verify actual IP in status. RAM only.");
+    const bool started=field_network_begin(ssid,password,hostname);
+    memset(password,0,sizeof(password));
+    if(!started)return reply(req,"409 Conflict","Trial unavailable or failed; AP retained");
+    return reply(req,"202 Accepted","STA trial requested (60 s); previous RAM configuration restored on timeout. Check status. RAM only.");
 }

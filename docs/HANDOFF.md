@@ -2,6 +2,13 @@
 
 Aggiornato 2026-12-11 — prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei, 403 admin con fix candidato CI PASS ma non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Prossimo incremento C4 + C5 (piano v1.9). Nessun rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5 e mockup approvato restano baseline.
 
+## Incremento P3 — rete RAM, riconnessione e gate AP (11/12/2026)
+
+- Aggiunta policy pura rete con backoff limitato, precedenza recupero AP, gate spegnimento AP (STA stabile 30 s, prova raggiungibilità della sessione corrente, admin protetto, recupero disponibile, nessun client AP/operazione/setup). Test nativi inclusi.
+- Collegato il retry STA alla coda HTTP serializzata già utilizzata dal refresh; callback Wi-Fi/IP aggiornano solo atomiche. Retry non più frequente di 15 s (policy fino a 30 s), nessun comando se busy. Nuovo provisioning test in RAM: conserva profilo/hostname precedente, richiede nuovo evento DHCP, timeout candidato 60 s e ripristino configurazione precedente; esito esplicito in status. AP mantenuto, niente disconnessione USB/SD. UI distingue AP/STA/assente. Prove reali di perdita rete/DHCP/ripristino ancora da eseguire.
+- **AP off non attivato**: policy predisposta, mancano prova LAN autenticata, verifica recupero AP da STA-only e admin sicuro. Credenziali non persistite: HMAC NVS/HTTPS/eFuse restano prerequisiti; nessuna modifica irreversibile. Nessun segreto reale nella configurazione di test. Non confondere riconnessione RAM con persistenza dopo riavvio.
+- CI del commit 10e758b: native-tests e SMB PASS, browser PASS; esp32s3 in corso alla verifica. I nuovi test da verificare. Nessun flash, merge o gate fisico nuovo. Prossimo P3: storage protetto, HTTPS, recovery e prova STA; P4 OTA.
+
 ## Decisione LCD — leggibilità e niente branding (11/12/2026)
 
 Decisione utente successiva, prevalente sulle note storiche: eliminare completamente nome laboratorio e logo dal solo LCD; mantenere stato, messaggio, Wi-Fi (icona + STA/AP/OFF), IP e microSD. Wi-Fi assente non è errore USB. Layout 160x80: header 10px di altezza, titolo 20px (prima 10), IP 15px (prima 10), SD 10px (prima 5). Tutti gli otto titoli verificati nei limiti del font; larghezza IPv4 massima 149px. Rotazione e redraw selettivo preservati. Rimosso accoppiamento LCD con bozza report e relativo codice branding; logo/nome laboratorio nel report e nella pagina web invariati. Aggiornata solo anteprima LCD del mockup. Nessun logo RGB565 da sviluppare. Verifica fisica ancora necessaria (resa, luminosità, orientamento, visibilità). CI del nuovo commit da verificare; nessun flash/merge/eFuse. Prossimo P3 rete persistente e recupero AP, poi OTA.

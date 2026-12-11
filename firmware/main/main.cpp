@@ -73,9 +73,10 @@ static bool field_sta_connected(){
     esp_netif_ip_info_t info{};
     return field_sta&&esp_wifi_sta_get_ap_info(&ap)==ESP_OK&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK&&info.ip.addr;
 }
+#include "field_network.inc"
 static const char *field_ip(char (&out)[16]){
     esp_netif_ip_info_t info{};
-    if(field_sta_connected()&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK&&info.ip.addr){
+    if(field_network_connected()&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK&&info.ip.addr){
         snprintf(out,sizeof(out),IPSTR,IP2STR(&info.ip));return "STA";
     }
     if(field_ap&&esp_netif_is_netif_up(field_ap)&&esp_netif_get_ip_info(field_ap,&info)==ESP_OK&&info.ip.addr){
@@ -208,15 +209,15 @@ static esp_err_t status_handler(httpd_req_t *req) {
 #endif
     refresh_field_led();
     char ip[16];field_ip(ip);
-    char json[640];
+    char json[768];
     snprintf(json, sizeof(json),
         "{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"heap_free\":%u,\"heap_min\":%u,"
-        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"ip\":\"%s\",\"sta_connected\":%s,\"archive_test\":%s,\"smb_test\":%s,\"lcd_test\":%s,\"button_ready\":%s,\"button_result\":\"%s\",\"setup_active\":%s,\"experimental_handoff\":%s}",
+        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"archive_test\":%s,\"smb_test\":%s,\"lcd_test\":%s,\"button_ready\":%s,\"button_result\":\"%s\",\"setup_active\":%s,\"experimental_handoff\":%s}",
         owner_name(), ownership.busy() ? "true" : "false", ownership.failed() ? "true" : "false",
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()), ip, field_sta_connected()?"true":"false",archive_test,smb_test,lcd_test,
+        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()), ip, field_network_connected()?"true":"false",field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",network_trial?"true":"false",network_result,archive_test,smb_test,lcd_test,
         button_ready.load()?"true":"false",button_result,setup_until_ms>static_cast<uint64_t>(esp_timer_get_time()/1000)&&!ownership.failed()&&!ownership.busy()&&field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",
 #ifdef CONFIG_SMART_USB_POC_HANDOFF
         "true"
@@ -378,8 +379,15 @@ refresh();setInterval(refresh,2000);
         sta.sta.threshold.authmode=WIFI_AUTH_WPA2_PSK;
         if(!ok(esp_wifi_set_config(WIFI_IF_STA,&sta),"Wi-Fi STA test config"))return false;
     }
+    if(!ok(esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,field_network_event,nullptr),"Wi-Fi event")||
+       !ok(esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,field_network_event,nullptr),"IP event"))return false;
+    network_event_ready=true;network_configured=sta_enabled;
     if(!ok(esp_wifi_start(),"Wi-Fi start"))return false;
-    if(sta_enabled&&!ok(esp_wifi_connect(),"Wi-Fi STA test connect"))ESP_LOGW(TAG,"STA test connection failed; AP retained");
+    network_policy.reset(static_cast<uint64_t>(esp_timer_get_time()/1000));
+    if(sta_enabled){
+        network_attempted=true;network_last_attempt=static_cast<uint64_t>(esp_timer_get_time()/1000);
+        if(!ok(esp_wifi_connect(),"Wi-Fi STA test connect"))ESP_LOGW(TAG,"STA test connection failed; AP retained");
+    }
     refresh_field_led();
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 12288;

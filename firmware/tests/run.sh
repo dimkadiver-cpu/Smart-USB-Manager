@@ -17,6 +17,8 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/interlock_record"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_device_policy.cpp -o "$tmp/device_policy"
 "$tmp/device_policy"
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_network_policy.cpp -o "$tmp/network_policy"
+"$tmp/network_policy"
 python3 tests/test_recovery_scenarios.py
 python3 tests/test_ota_layout.py
 python3 tools/build_field_report.py "$tmp/field.html"

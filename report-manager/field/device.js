@@ -198,10 +198,10 @@ async function fieldRefresh(){
     document.querySelector(".mode strong").textContent=mode;
     document.querySelector(".mode").className="mode "+({USB_HOST:"green",FIRMWARE:"blue",ERROR:"red",NONE:"amber"}[field.owner]||"neutral");
     fieldPill("usb",field.owner==="USB_HOST"?"Disponibile":field.owner==="FIRMWARE"?"In pausa":"Non disponibile",field.owner==="USB_HOST"?"green":field.owner==="ERROR"?"red":"amber");
-    fieldPill("wifi",status.sta_connected?"STA connessa":"AP di prova","green");
+    fieldPill("wifi",status.sta_connected?"STA connessa":status.ap_active?"AP di prova":"Assente",status.sta_connected||status.ap_active?"green":"amber");
     fieldPill("sd",status.error?"Errore":field.owner==="FIRMWARE"?"Montata":field.owner==="USB_HOST"?"Host USB":"Non assegnata",status.error?"red":field.owner==="FIRMWARE"?"green":"neutral");
     fieldPill("backup",status.smb_test?"Test disponibile":"Non attivo","neutral");
-    $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+" · STA "+(status.sta_connected?"connessa":"non connessa")+" · heap libero "+status.heap_free+" B"+(status.button_ready?" · Pulsante: "+(status.button_result||"—"):"");
+    $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+" · STA "+(status.sta_connected?"connessa":"non connessa")+" · heap libero "+status.heap_free+" B · Rete: "+(status.network_result||"—")+(status.button_ready?" · Pulsante: "+(status.button_result||"—"):"");
     const ready=field.owner==="FIRMWARE"&&!status.busy;
     $("#archive-test-run").disabled=!ready||!status.archive_test;
     $("#smb-test-run").disabled=!ready||!status.smb_test||!status.sta_connected;
