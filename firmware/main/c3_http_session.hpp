@@ -9,7 +9,7 @@ namespace smartusb::c3 {
 class PreAuth {
 public:
     bool issue(const char *token,uint32_t source,uint32_t destination,uint64_t now){
-        if(!hex_token(token,64)||!source||!destination||now>UINT64_MAX-60000)return false;
+        if(!token||!hex_token(token,64)||!source||!destination||now>UINT64_MAX-60000)return false;
         Slot *choice=nullptr;
         for(auto &s:slots_){
             if(s.active&&now<s.until&&equal_secret(token,s.token,64))return false;
@@ -22,7 +22,7 @@ public:
         choice->active=true;return true;
     }
     bool consume(const char *token,size_t n,uint32_t source,uint32_t destination,uint64_t now){
-        if(!hex_token(token,n))return false;
+        if(!token||!hex_token(token,n))return false;
         for(auto &s:slots_)
             if(s.active&&now<s.until&&s.source==source&&s.destination==destination&&
                equal_secret(token,s.token,64)){
