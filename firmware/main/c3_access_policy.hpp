@@ -37,13 +37,13 @@ inline constexpr Route routes[] = {
     {Method::POST,"/api/admin/network/confirm",Access::ADMIN_STA_WRITE},
     {Method::POST,"/api/admin/network/cancel",Access::ADMIN_AP_WRITE},
     {Method::GET,"/api/admin/firmware",Access::ADMIN_READ},
-    {Method::POST,"/api/admin/firmware/maintenance",Access::ADMIN_WRITE},
-    {Method::POST,"/api/admin/firmware/upload",Access::ADMIN_WRITE},
-    {Method::POST,"/api/admin/firmware/cancel",Access::ADMIN_WRITE},
-    {Method::POST,"/api/admin/firmware/reboot",Access::ADMIN_WRITE},
+    {Method::POST,"/api/admin/firmware/maintenance",Access::ADMIN_STA_WRITE},
+    {Method::POST,"/api/admin/firmware/upload",Access::ADMIN_STA_WRITE},
+    {Method::POST,"/api/admin/firmware/cancel",Access::ADMIN_STA_WRITE},
+    {Method::POST,"/api/admin/firmware/reboot",Access::ADMIN_STA_WRITE},
     {Method::POST,"/api/admin/firmware/confirm",Access::ADMIN_STA_WRITE},
-    {Method::POST,"/api/admin/firmware/acknowledge",Access::ADMIN_WRITE},
-    {Method::POST,"/api/admin/firmware/release",Access::ADMIN_WRITE},
+    {Method::POST,"/api/admin/firmware/acknowledge",Access::ADMIN_STA_WRITE},
+    {Method::POST,"/api/admin/firmware/release",Access::ADMIN_STA_WRITE},
 };
 inline Access classify(Method method,const char *path){
     if(!path)return Access::DENY;
