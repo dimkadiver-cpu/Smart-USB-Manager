@@ -270,8 +270,10 @@ try{
       for(const button of buttons){
         button.click();
         if(button.getAttribute("aria-current")!=="true"||content.clientWidth<=0||content.clientHeight<=0)throw Error("Unavailable settings category: "+button.textContent);
+        const currentBounds=dialog.getBoundingClientRect();
+        if(currentBounds.left< -1||currentBounds.right>innerWidth+1||currentBounds.top< -1||currentBounds.bottom>innerHeight+1)throw Error("Settings category outside viewport: "+button.textContent);
         const shown=[...content.children].filter(n=>!n.hidden);
-        if(!shown.length||shown.some(n=>n.getBoundingClientRect().right>bounds.right+1))throw Error("Settings panel exceeds dialog: "+button.textContent);
+        if(!shown.length||shown.some(n=>n.getBoundingClientRect().right>currentBounds.right+1))throw Error("Settings panel exceeds dialog: "+button.textContent);
       }
       document.querySelector("#field-settings-close").click();
       return true;

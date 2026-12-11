@@ -376,7 +376,7 @@ function devicePreview(){
   $("#dev-preview-level").textContent=level===null?"LCD non disp.":level+"%";
   $("#dev-preview-note").textContent="Luminosità normale e rotazione indicative; LED neutro. Il risparmio energetico non è simulato.";
 }
-$("#device-form").addEventListener("input",devicePreview);
+devicePanel.querySelector("#device-form").addEventListener("input",devicePreview);
 function deviceApply(s){
   if(typeof s.revision!=="string"||!s.valid)throw Error("Configurazione non valida");
   const lcd=Boolean(s.lcd_pwm&&s.auto_refresh),led=Boolean(s.led_ready);
