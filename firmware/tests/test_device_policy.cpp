@@ -32,5 +32,30 @@ int main(){
     assert(!decode_device(encoded^(1ULL<<40),decoded));
     assert(!decode_device(0,decoded));
     assert(backlight_duty(0)==0&&backlight_duty(50)==128&&backlight_duty(100)==256);
+    // Real sampling including boot-held, bounce, hold, release, and missed ticks.
+    auto sample_until=[](ButtonDebouncer &b,bool down,uint64_t from,uint64_t to){
+        ButtonAction action=ButtonAction::NONE;
+        for(uint64_t t=from;t<=to;t+=10){
+            auto a=b.sample(down,t);
+            if(a!=ButtonAction::NONE){assert(action==ButtonAction::NONE);action=a;}
+        }
+        return action;
+    };
+    ButtonDebouncer boot;
+    assert(sample_until(boot,true,0,11000)==ButtonAction::NONE);
+    assert(sample_until(boot,false,11010,11070)==ButtonAction::NONE);
+    assert(sample_until(boot,true,11080,11110)==ButtonAction::NONE);
+    assert(sample_until(boot,false,11120,11160)==ButtonAction::WAKE);
+    assert(sample_until(boot,false,11170,11200)==ButtonAction::NONE);
+    ButtonDebouncer b;
+    assert(sample_until(b,false,0,100)==ButtonAction::NONE);
+    assert(sample_until(b,true,110,120)==ButtonAction::NONE);
+    assert(sample_until(b,false,130,180)==ButtonAction::NONE);
+    assert(sample_until(b,true,190,3180)==ButtonAction::NONE);
+    assert(sample_until(b,false,3190,3250)==ButtonAction::RETURN_WITHOUT_ARCHIVE);
+    assert(sample_until(b,true,3260,13250)==ButtonAction::NONE);
+    assert(sample_until(b,false,13260,13320)==ButtonAction::SETUP);
+    assert(sample_until(b,true,13330,13390)==ButtonAction::NONE);
+    assert(sample_until(b,false,24000,24100)==ButtonAction::NONE);
     std::puts("device policy PASS");
 }

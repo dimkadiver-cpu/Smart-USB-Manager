@@ -23,6 +23,12 @@ menu "Smart USB Manager - laboratory PoC"
         default n
         help
             Verify PCB and display pins first. Test-only display.
+    config SMART_USB_POC_BUTTON
+        bool "Enable runtime BOOT/GPIO0 button (standard T-Dongle-S3 only)"
+        default n
+        help
+            Verify the actual board revision before enabling. Input only after
+            application boot; ignore boot-held presses. PC handoff only.
     config SMART_USB_POC_STA_SSID
         string "Isolated WPA2 test network SSID (blank = AP only)"
         default ""

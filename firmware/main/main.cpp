@@ -11,6 +11,7 @@
 #error "Custom OTA layout requires isolated foundation profile until release adapter is implemented"
 #endif
 #include "ownership.hpp"
+#include "field_archive.hpp"
 #include "field_led.hpp"
 #include "field_lcd.hpp"
 #include "driver/sdmmc_host.h"
@@ -48,6 +49,10 @@ static smartusb::DisplayPower display_power;
 static bool device_config_valid=true;
 static std::atomic<bool> device_tick_ready{false};
 static std::atomic<bool> device_work_queued{false};
+static std::atomic<bool> button_ready{false};
+static const char *button_result="NONE";
+static uint64_t setup_until_ms=0;
+static std::atomic<uint32_t> button_context{0};
 static esp_netif_t *field_sta=nullptr;
 static esp_netif_t *field_ap=nullptr;
 static Ownership ownership; // app_main before server start, then single HTTP server task
@@ -78,9 +83,15 @@ static void field_ip(char (&out)[16]){
 }
 static void refresh_field_led() {
     char ip[16];field_ip(ip);
-    const char *state=ownership.failed()?"ERRORE":ownership.busy()?"ATTENDERE":owner_name();
-    static char last_state[22]{},last_ip[16]{};
     const uint64_t now=static_cast<uint64_t>(esp_timer_get_time()/1000);
+    const bool setup=setup_until_ms>now&&!ownership.failed()&&!ownership.busy();
+    if(setup&&field_ap){
+        esp_netif_ip_info_t ap_info{};
+        if(esp_netif_get_ip_info(field_ap,&ap_info)==ESP_OK&&ap_info.ip.addr)
+            snprintf(ip,sizeof(ip),IPSTR,IP2STR(&ap_info.ip));
+    }
+    const char *state=ownership.failed()?"ERRORE":ownership.busy()?"ATTENDERE":setup?"SETUP":owner_name();
+    static char last_state[22]{},last_ip[16]{};
     if(strcmp(last_state,state)||strcmp(last_ip,ip)){
         snprintf(last_state,sizeof(last_state),"%s",state);
         snprintf(last_ip,sizeof(last_ip),"%s",ip);
@@ -91,6 +102,7 @@ static void refresh_field_led() {
     field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
     if(ownership.busy()&&!ownership.failed()){field_led.color(255,110,0);return;}
     if(ownership.failed()){field_led.color(255,0,0);return;}
+    if(setup){field_led.color(180,0,255);return;}
     if(ownership.owner()==Owner::USB_HOST){field_led.color(0,255,0);return;}
     if(ownership.owner()==Owner::FIRMWARE){field_led.color(0,0,255);return;}
     field_led.color(255,110,0);
@@ -194,15 +206,16 @@ static esp_err_t status_handler(httpd_req_t *req) {
 #endif
     refresh_field_led();
     char ip[16];field_ip(ip);
-    char json[512];
+    char json[640];
     snprintf(json, sizeof(json),
         "{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"heap_free\":%u,\"heap_min\":%u,"
-        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"ip\":\"%s\",\"sta_connected\":%s,\"archive_test\":%s,\"smb_test\":%s,\"lcd_test\":%s,\"experimental_handoff\":%s}",
+        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"ip\":\"%s\",\"sta_connected\":%s,\"archive_test\":%s,\"smb_test\":%s,\"lcd_test\":%s,\"button_ready\":%s,\"button_result\":\"%s\",\"setup_active\":%s,\"experimental_handoff\":%s}",
         owner_name(), ownership.busy() ? "true" : "false", ownership.failed() ? "true" : "false",
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()), ip, field_sta_connected()?"true":"false",archive_test,smb_test,lcd_test,
+        button_ready.load()?"true":"false",button_result,setup_until_ms>static_cast<uint64_t>(esp_timer_get_time()/1000)&&!ownership.failed()&&!ownership.busy()?"true":"false",
 #ifdef CONFIG_SMART_USB_POC_HANDOFF
         "true"
 #else
@@ -221,6 +234,7 @@ static esp_err_t consult_handler(httpd_req_t *req) {
     if (!field_admin(req)) return reply(req,"403 Forbidden","Direct test AP and its password required");
     if (req->content_len || !header_is(req, "X-PoC-Host-Ejected", "yes"))
         return reply(req, "400 Bad Request", "First safely eject disposable PC media; explicit confirmation required");
+    ++button_context;
     auto token = ownership.begin(Owner::FIRMWARE, true);
     if (!token) return reply(req, "409 Conflict", "Storage state does not permit consult");
     refresh_field_led();
@@ -232,6 +246,33 @@ static esp_err_t consult_handler(httpd_req_t *req) {
     return reply(req, "200 OK", "FAT mounted; experimental only, host cache not certified");
 #endif
 }
+enum class FieldReturn { OK, ALREADY_USB, BLOCKED, FAILED };
+[[maybe_unused]] static FieldReturn field_return_command(){
+#ifndef CONFIG_SMART_USB_POC_HANDOFF
+    return FieldReturn::BLOCKED;
+#else
+    if(ownership.failed()||ownership.busy())return FieldReturn::BLOCKED;
+    if(ownership.owner()==Owner::USB_HOST)return FieldReturn::ALREADY_USB;
+    if(ownership.owner()!=Owner::FIRMWARE||!fat_card)return FieldReturn::BLOCKED;
+    // Do not hand back a volume with an unresolved isolated archive transaction.
+    // Read only under exclusive FIRMWARE ownership; no cleanup or recovery here.
+    if(!ownership.begin_io())return FieldReturn::BLOCKED;
+    const bool pending=smartusb::archive_test::pending_work("/sd/FieldTest/work");
+    ownership.end_io();
+    if(pending)return FieldReturn::BLOCKED;
+    ++button_context;
+    auto token=ownership.begin(Owner::USB_HOST);
+    if(!token)return FieldReturn::BLOCKED;
+    setup_until_ms=0;
+    refresh_field_led();
+    const bool success=return_to_usb();
+    const bool completed=ownership.complete(token,success?Owner::USB_HOST:Owner::NONE,success);
+    refresh_field_led();
+    if(!completed)return FieldReturn::FAILED;
+    field_revision=esp_random();
+    return FieldReturn::OK;
+#endif
+}
 static esp_err_t return_handler(httpd_req_t *req) {
 #ifndef CONFIG_SMART_USB_POC_HANDOFF
     return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
@@ -239,17 +280,10 @@ static esp_err_t return_handler(httpd_req_t *req) {
     if (!field_admin(req)) return reply(req,"403 Forbidden","Direct test AP and its password required");
     if (req->content_len || !header_is(req, "X-PoC-Command", "return"))
         return reply(req, "400 Bad Request", "Explicit return command required");
-    if (ownership.owner() != Owner::FIRMWARE)
-        return reply(req, "409 Conflict", "Not in consultation");
-    auto token = ownership.begin(Owner::USB_HOST);
-    if (!token) return reply(req, "409 Conflict", "Storage busy");
-    refresh_field_led();
-    const bool success = return_to_usb();
-    const bool completed=ownership.complete(token, success ? Owner::USB_HOST : Owner::NONE, success);
-    refresh_field_led();
-    if (!completed) return reply(req, "500 Internal Server Error", "Return failed; inspect UART");
-    field_revision=esp_random();
-    return reply(req, "200 OK", "MSC available; verify enumeration on host");
+    const auto result=field_return_command();
+    if(result==FieldReturn::FAILED)return reply(req,"500 Internal Server Error","Return failed; inspect UART");
+    if(result!=FieldReturn::OK)return reply(req,"409 Conflict","Not in consultation, busy or pending archive work");
+    return reply(req,"200 OK","MSC available; verify enumeration on host");
 #endif
 }
 static esp_err_t download_handler(httpd_req_t *req) {
@@ -286,6 +320,7 @@ static esp_err_t download_handler(httpd_req_t *req) {
 #include "field_device_settings.inc"
 #include "field_archive_api.inc"
 #include "field_smb.inc"
+#include "field_button.inc"
 
 static esp_err_t page_handler(httpd_req_t *req) {
     static const char page[] = R"HTML(<!doctype html><html lang="it"><meta charset="utf-8">
@@ -375,6 +410,7 @@ refresh();setInterval(refresh,2000);
         if(esp_timer_start_periodic(handle,500000)==ESP_OK)device_tick_ready=true;
         else esp_timer_delete(handle);
     }
+    field_button_start(server);
     ESP_LOGI(TAG, "Isolated PoC AP: SmartUSB-PoC, http://192.168.4.1/");
     return true;
 }

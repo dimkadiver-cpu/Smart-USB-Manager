@@ -47,6 +47,33 @@ inline ButtonAction button_action(uint32_t duration_ms) {
     if (duration_ms < 10000) return ButtonAction::RETURN_WITHOUT_ARCHIVE;
     return ButtonAction::SETUP;
 }
+// Sample in a dedicated periodic context. Ignore boot-held and noisy presses;
+// a scheduling gap must not turn a short press into a destructive action.
+class ButtonDebouncer {
+public:
+    ButtonAction sample(bool down,uint64_t now) {
+        if(!initialized_||now<last_sample_||now-last_sample_>100){
+            initialized_=true;armed_=false;stable_down_=down;raw_down_=down;
+            raw_since_=last_sample_=now;press_since_=0;
+            return ButtonAction::NONE;
+        }
+        last_sample_=now;
+        if(raw_down_!=down){raw_down_=down;raw_since_=now;}
+        if(now-raw_since_<30)return ButtonAction::NONE;
+        if(!armed_){
+            if(!raw_down_){armed_=true;stable_down_=false;}
+            return ButtonAction::NONE;
+        }
+        if(raw_down_==stable_down_)return ButtonAction::NONE;
+        stable_down_=raw_down_;
+        if(stable_down_){press_since_=raw_since_;return ButtonAction::NONE;}
+        const uint64_t duration=raw_since_>=press_since_?raw_since_-press_since_:0;
+        return button_action(duration>UINT32_MAX?UINT32_MAX:static_cast<uint32_t>(duration));
+    }
+private:
+    bool initialized_=false,armed_=false,stable_down_=false,raw_down_=false;
+    uint64_t last_sample_=0,raw_since_=0,press_since_=0;
+};
 class DisplayPower {
 public:
     void activity(uint64_t now_ms) { last_activity_=now_ms; }

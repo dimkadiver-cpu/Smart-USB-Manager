@@ -41,12 +41,13 @@ jobs:
             idf.py -B build-poc -D SDKCONFIG=sdkconfig.ci-poc size
             # Compile the live AP/HTTP code path with a public, throwaway test value.
             # Do not publish this configuration or its binary.
-            printf '%s\n' 'CONFIG_SMART_USB_POC_AP_PASSWORD="CI-compile-only"' 'CONFIG_SMART_USB_POC_LED=y' 'CONFIG_SMART_USB_POC_LCD=y' 'CONFIG_SMART_USB_POC_ARCHIVE_TEST=y' > sdkconfig.ci-ap.defaults
+            printf '%s\n' 'CONFIG_SMART_USB_POC_AP_PASSWORD="CI-compile-only"' 'CONFIG_SMART_USB_POC_LED=y' 'CONFIG_SMART_USB_POC_LCD=y' 'CONFIG_SMART_USB_POC_BUTTON=y' 'CONFIG_SMART_USB_POC_ARCHIVE_TEST=y' > sdkconfig.ci-ap.defaults
             idf.py -B build-ap-check -D SDKCONFIG=sdkconfig.ci-ap -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.poc.defaults;sdkconfig.ci-ap.defaults' build
             idf.py -B build-ap-check -D SDKCONFIG=sdkconfig.ci-ap size
             grep -Fx 'CONFIG_SMART_USB_POC_AP_PASSWORD="CI-compile-only"' sdkconfig.ci-ap
             grep -Fx 'CONFIG_SMART_USB_POC_HANDOFF=y' sdkconfig.ci-ap
             grep -Fx 'CONFIG_SMART_USB_POC_LED=y' sdkconfig.ci-ap
+            grep -Fx 'CONFIG_SMART_USB_POC_BUTTON=y' sdkconfig.ci-ap
             xtensa-esp32s3-elf-nm build-ap-check/smart_usb_manager.elf > /tmp/smart-usb-symbols.txt
             for symbol in esp_wifi_start httpd_start esp_vfs_fat_sdmmc_mount; do
               grep -E "[[:space:]][Tt][[:space:]]${symbol}$" /tmp/smart-usb-symbols.txt
