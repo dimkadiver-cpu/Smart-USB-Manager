@@ -123,7 +123,7 @@ static bool start_https_probe(){
     bool up=field_ap&&esp_wifi_init(&init)==ESP_OK&&esp_wifi_set_storage(WIFI_STORAGE_RAM)==ESP_OK&&
         esp_wifi_set_mode(WIFI_MODE_AP)==ESP_OK&&esp_wifi_set_config(WIFI_IF_AP,&cfg)==ESP_OK;
     smartusb::wipe_secret(&cfg,sizeof(cfg));
-    if(!up||esp_wifi_start()!=ESP_OK)return false;
+    if(!up||esp_wifi_start()!=ESP_OK){esp_wifi_stop();return false;}
     httpd_ssl_config_t ssl=HTTPD_SSL_CONFIG_DEFAULT();
     ssl.servercert=probe_cert;ssl.servercert_len=probe_cert_len;
     ssl.prvtkey_pem=probe_key;ssl.prvtkey_len=probe_key_len;

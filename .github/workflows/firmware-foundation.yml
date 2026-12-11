@@ -57,6 +57,7 @@ jobs:
             idf.py -B build-ota-foundation -D SDKCONFIG=sdkconfig.ci-ota-foundation -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.ota-foundation.defaults;sdkconfig.ci-secure-probe.defaults' build
             grep -Fx 'CONFIG_SMART_USB_SECURE_STORE_PROBE=y' sdkconfig.ci-ota-foundation
             grep -Fx 'CONFIG_SMART_USB_HTTPS_PROBE=y' sdkconfig.ci-ota-foundation
+            grep -Fx 'CONFIG_ESP_HTTPS_SERVER_ENABLE=y' sdkconfig.ci-ota-foundation
             grep -Fx '# CONFIG_NVS_ENCRYPTION is not set' sdkconfig.ci-ota-foundation
             grep -Fx 'CONFIG_PARTITION_TABLE_CUSTOM=y' sdkconfig.ci-ota-foundation
             grep -Fx 'CONFIG_SMART_USB_OTA_FOUNDATION=y' sdkconfig.ci-ota-foundation
