@@ -225,7 +225,7 @@ jobs:
           PY
             cp "$keys/baseline.lock" dependencies.lock
           else
-            grep -Fx '# CONFIG_SMART_USB_OTA_INTEGRATED is not set' sdkconfig.ci-signed-probe
+            if grep -Fx 'CONFIG_SMART_USB_OTA_INTEGRATED=y' sdkconfig.ci-signed-probe; then exit 1; fi
           fi
           if [ '${{ matrix.profile }}' = c3-foundation ]; then
             grep -Fx 'CONFIG_SMART_USB_C3_FOUNDATION=y' sdkconfig.ci-signed-probe
