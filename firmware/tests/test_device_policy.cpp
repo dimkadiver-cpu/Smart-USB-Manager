@@ -16,6 +16,13 @@ int main(){
     assert(button_action(3000)==ButtonAction::RETURN_WITHOUT_ARCHIVE);
     assert(button_action(9999)==ButtonAction::RETURN_WITHOUT_ARCHIVE);
     assert(button_action(10000)==ButtonAction::SETUP);
+    assert(c3_setup_button_action(29)==ButtonAction::NONE);
+    assert(c3_setup_button_action(30)==ButtonAction::WAKE);
+    assert(c3_setup_button_action(2999)==ButtonAction::WAKE);
+    assert(c3_setup_button_action(3000)==ButtonAction::NONE);
+    assert(c3_setup_button_action(4999)==ButtonAction::NONE);
+    assert(c3_setup_button_action(5000)==ButtonAction::SETUP);
+    assert(c3_setup_button_action(10000)==ButtonAction::SETUP);
     DisplayPower p;
     p.activity(1000);
     assert(p.brightness(s,999999)==100);
