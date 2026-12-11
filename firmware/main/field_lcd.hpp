@@ -25,7 +25,7 @@ public:
         cmd(0x01);pause(150);cmd(0x11);pause(120);
         const uint8_t format=0x05,orientation=0x68;
         cmd(0x3a,&format,1);cmd(0x36,&orientation,1);cmd(0x21);cmd(0x13);cmd(0x29);pause(20);
-        ready_=true;
+        ready_=true;header_drawn_=false;last_state_[0]=last_ip_[0]=0;
         fill(0,0,160,80,0);
         gpio_set_level(GPIO_NUM_38,0); // Active-low backlight: keep illuminated after init.
 #endif
@@ -34,13 +34,21 @@ public:
     void show(const char *state,const char *ip){
 #ifdef CONFIG_SMART_USB_POC_LCD
         if(!ready_)return;
-        if(strcmp(last_state_,state)==0&&strcmp(last_ip_,ip)==0)return;
-        snprintf(last_state_,sizeof(last_state_),"%s",state);
-        snprintf(last_ip_,sizeof(last_ip_),"%s",ip);
-        fill(0,0,160,80,0);
-        text(4,4,"SMART USB",0xffff);
-        text(4,26,last_state_,0x07ff);
-        text(4,50,last_ip_,0xffff);
+        char next_state[sizeof(last_state_)]{},next_ip[sizeof(last_ip_)]{};
+        snprintf(next_state,sizeof(next_state),"%s",state);
+        snprintf(next_ip,sizeof(next_ip),"%s",ip);
+        // Keep the approved base panel intact; redraw only changed fields.
+        if(!header_drawn_){text(4,4,"SMART USB",0xffff);header_drawn_=true;}
+        if(strcmp(last_state_,next_state)!=0){
+            fill(0,24,160,14,0);
+            memcpy(last_state_,next_state,sizeof(last_state_));
+            text(4,26,last_state_,0x07ff);
+        }
+        if(strcmp(last_ip_,next_ip)!=0){
+            fill(0,48,160,14,0);
+            memcpy(last_ip_,next_ip,sizeof(last_ip_));
+            text(4,50,last_ip_,0xffff);
+        }
 #else
         (void)state;(void)ip;
 #endif
@@ -49,6 +57,7 @@ private:
     bool ready_=false;
 #ifdef CONFIG_SMART_USB_POC_LCD
     char last_state_[22]{},last_ip_[22]{};
+    bool header_drawn_=false;
     static void pause(unsigned ms){vTaskDelay(pdMS_TO_TICKS(ms));}
     static void send(uint8_t v){
         for(int i=7;i>=0;--i){gpio_set_level(GPIO_NUM_3,(v>>i)&1);gpio_set_level(GPIO_NUM_5,1);gpio_set_level(GPIO_NUM_5,0);}
