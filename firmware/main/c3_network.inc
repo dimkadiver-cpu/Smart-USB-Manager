@@ -10,10 +10,13 @@ static const char *c3_net_result="AP_ONLY";
 static uint32_t c3_admin_src=0,c3_admin_dst=0;
 static bool c3_button_available=false;
 static bool c3_recovery_active=false;
+static uint32_t c3_proof_ip=0,c3_proof_epoch=0;
 static bool c3_ap_on(){
     wifi_mode_t m{};
+    esp_netif_ip_info_t info{};
     return esp_wifi_get_mode(&m)==ESP_OK&&(m==WIFI_MODE_AP||m==WIFI_MODE_APSTA)&&
-        field_ap&&esp_netif_is_netif_up(field_ap);
+        field_ap&&esp_netif_is_netif_up(field_ap)&&esp_netif_get_ip_info(field_ap,&info)==ESP_OK&&
+        ntohl(info.ip.addr)==smartusb::c3::setup_subnet.ip&&ntohl(info.netmask.addr)==smartusb::c3::setup_subnet.mask;
 }
 static smartusb::c3::Subnet c3_sta_subnet(){
     esp_netif_ip_info_t info{};
@@ -89,6 +92,9 @@ static void c3_network_tick(){
         c3_retry_ms=1000;c3_retry_at=now+15000;
         if(c3_trial.active())c3_net_result="AWAITING_STA_CONFIRM";
         else if(!c3_ap_on()&&strcmp(c3_net_result,"PERSISTENCE_UNCERTAIN")!=0)c3_net_result="CONNECTED";
+        if(c3_ap_off_pending&&(sta.ip!=c3_proof_ip||network_ip_epoch.load()!=c3_proof_epoch)){
+            c3_ap_off_pending=false;c3_net_result="RECONFIRM_STA";
+        }
         if(c3_ap_off_pending&&c3_button_available&&!c3_trial.active()){
             if(esp_wifi_set_mode(WIFI_MODE_STA)==ESP_OK){
                 c3_ap_off_pending=false;c3_recovery_active=false;c3_net_result="CONNECTED";
@@ -114,6 +120,6 @@ static bool c3_recover_ap(){
     if(esp_wifi_get_mode(&mode)!=ESP_OK)return false;
     if(mode==WIFI_MODE_STA&&esp_wifi_set_mode(WIFI_MODE_APSTA)!=ESP_OK)return false;
     if(mode!=WIFI_MODE_STA&&mode!=WIFI_MODE_AP&&mode!=WIFI_MODE_APSTA)return false;
-    c3_ap_off_pending=false;c3_recovery_active=true;
+    c3_ap_off_pending=false;c3_recovery_active=true;c3_net_result="RECOVERY_AP";
     return true;
 }
