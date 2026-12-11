@@ -427,6 +427,9 @@ refresh();setInterval(refresh,2000);
     ESP_LOGI(TAG, "Isolated PoC AP: SmartUSB-PoC, http://192.168.4.1/");
     return true;
 }
+#ifdef CONFIG_SMART_USB_HTTPS_PROBE
+#include "secure_https_probe.inc"
+#endif
 extern "C" void app_main() {
     ESP_LOGW(TAG, "PRE-HARDWARE: no production data; reset reason=%d", static_cast<int>(esp_reset_reason()));
     field_revision=esp_random();
@@ -453,6 +456,11 @@ extern "C" void app_main() {
     static smartusb::SecureStaStore secure_store;
     const auto secure_result=secure_store.open(CONFIG_SMART_USB_HMAC_KEY_ID);
     ESP_LOGI(TAG,"Secure partition probe: %s (no credentials written)",esp_err_to_name(secure_result));
+#ifdef CONFIG_SMART_USB_HTTPS_PROBE
+    if(secure_result==ESP_OK){
+        if(!start_https_probe())ESP_LOGW(TAG,"HTTPS probe unavailable; no HTTP fallback");
+    }
+#endif
 #endif
 #else
     const auto token = ownership.begin(Owner::USB_HOST);

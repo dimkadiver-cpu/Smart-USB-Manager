@@ -81,4 +81,11 @@ menu "Smart USB Manager - laboratory PoC"
         depends on SMART_USB_SECURE_STORE_PROBE
         range 0 5
         default 0
+    config SMART_USB_HTTPS_PROBE
+        bool "Isolated HTTPS authentication probe (pre-provisioned secrets only)"
+        depends on SMART_USB_SECURE_STORE_PROBE
+        default n
+        help
+            No MSC/FAT, no production routes, no HTTP fallback.
+            Requires separately authorized secure_cfg credentials and trusted certificate.
 endmenu

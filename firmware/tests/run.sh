@@ -21,6 +21,8 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/network_policy"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_secure_sta_record.cpp -o "$tmp/secure_sta_record"
 "$tmp/secure_sta_record"
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_admin_session.cpp -o "$tmp/admin_session"
+"$tmp/admin_session"
 python3 tests/test_recovery_scenarios.py
 python3 tests/test_ota_layout.py
 python3 tools/build_field_report.py "$tmp/field.html"
