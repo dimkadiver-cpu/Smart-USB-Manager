@@ -2,6 +2,10 @@
 
 Aggiornato 2026-12-11 — prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei, 403 admin con fix candidato CI PASS ma non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Prossimo incremento C4 + C5 (piano v1.9). Nessun rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5 e mockup approvato restano baseline.
 
+## Decisione UI — struttura operatore e diagnostica separata (11/12/2026)
+
+Decisione utente: usare la struttura definitiva del mockup, non accumulare controlli di collaudo nelle pagine operative. Pulizia incrementale field/device.js: Misurazioni e Archivio conservati, status essenziali, download locali espliciti, report/QC/stampa/display nelle impostazioni, categoria Rete e backup segnala disponibilità reale. Test rete/SMB/archiviazione sintetica, valori dimostrativi, heap/rete tecnica/pulsante e link /diagnostics spostati in unica categoria Diagnostica e collaudo. La credenziale AP di prova rimane visibile solo nel dialog impostazioni perché serve anche ai controlli attuali; non è il login HTTPS definitivo. Nessuna modifica alle API, ai gate di storage, al parser o al layout stampa. Avviso unico pre-rilascio e conferme PC-only conservati; backup operativo indicato non disponibile, nessuna finta chiusura. Questo è un riordino della UI del PoC, non una build produttiva; HTTPS isolato resta separato finché non integrato. Test contratto statico aggiunto; CI e browser integrato da verificare. Proseguire con UI definitiva e OTA, senza nuovi pannelli ridondanti.
+
 ## Incremento P3 — pannello HTTPS isolato (11/12/2026)
 
 - Aggiunta pagina / e JS same-origin /admin.js nel solo HTTPS_PROBE: login, stato/IP, conto alla rovescia, trial SSID/password/hostname, conferma dalla pagina STA, annullamento, logout. Nessuna password nel DOM dopo invio, nessuna persistenza browser, nessuna risorsa esterna; CSP, no-store, no-referrer. Status/root/script verificano indirizzo locale e Host; mutazioni conservano Origin/CSRF. Annullamento ripristina RAM precedente senza scrivere credenziali. Prova e conferma rimangono esplicite; AP off ancora disabilitato. GUI isolata, non modifica report manager o stampa.

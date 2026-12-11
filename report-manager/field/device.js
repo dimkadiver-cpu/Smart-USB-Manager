@@ -2,13 +2,14 @@
 const field = {revision:null,archiveRevision:null,archiveRequest:0,loading:false,owner:null,originals:new Map()};
 const fieldPanel=document.createElement("section");
 fieldPanel.className="card lab-card";
-fieldPanel.innerHTML='<div class="card-head"><div><h3>Dispositivo — collaudo integrato</h3><p class="small muted">Solo microSD sacrificabile e PC. Non usare dati produttivi. Chiusura e backup solo in area test isolata.</p></div><a class="btn secondary" href="/diagnostics">Diagnostica PoC</a></div><p id="field-status" role="status">Connessione…</p><div class="lab-files"><button id="field-load" class="btn primary" disabled>Leggi CSV dal dongle</button><button id="field-export" class="btn secondary">Esporta cumulativo di prova</button><button id="field-originals" class="btn secondary">Prepara originali corretti</button></div><div id="field-raw-exports" class="lab-files"></div><p id="field-message" class="small muted" role="status"></p>';
+fieldPanel.innerHTML='<div class="card-head"><div><h3>Misurazioni dal dispositivo</h3><p class="small muted">Leggi i CSV disponibili durante la consultazione.</p></div></div><p id="field-status" role="status">Connessione…</p><div class="lab-files"><button id="field-load" class="btn primary" disabled>Leggi CSV dal dongle</button><button id="field-export" class="btn secondary">Scarica cumulativo sul PC</button><button id="field-originals" class="btn secondary">Prepara originali corretti</button></div><div id="field-raw-exports" class="lab-files"></div><p id="field-message" class="small muted" role="status"></p>';
 document.querySelector("#measurements-view").prepend(fieldPanel);
 const fieldArchive=document.createElement("div");
 fieldArchive.className="lab-files";
-fieldArchive.innerHTML='<button id="field-archive" class="btn primary" disabled>Leggi archivio dal dongle</button><a class="btn secondary" href="/diagnostics">Diagnostica PoC</a>';
+fieldArchive.innerHTML='<button id="field-archive" class="btn primary" disabled>Leggi archivio dal dongle</button>';
 $("#archive-view").prepend(fieldArchive);
-document.querySelector(".brand-sub").textContent="Report Manager · collaudo integrato";
+document.title="Smart USB Manager — Torbidità";
+document.querySelector(".brand-sub").textContent="Report Manager";
 document.querySelector(".mode strong").textContent="Connessione…";
 const group=document.querySelector(".status-group");
 group.replaceChildren();
@@ -20,17 +21,17 @@ for(const [id,label] of [["usb","USB"],["wifi","Wi-Fi"],["sd","microSD"],["backu
 function fieldPill(id,value,color){
   const el=$("#field-pill-"+id);el.className="status "+color;el.querySelector("strong").textContent=value;
 }
-document.querySelector(".nav-caption").textContent="Impostazioni report · bozza dispositivo";
-document.querySelector(".lab-notice strong").textContent="Collaudo — lettura SD protetta e file di prova locali";
-document.querySelector(".lab-notice p").textContent="I CSV del dongle sono accessibili solo in consultazione PoC da PC. Modifiche, stampa e cumulativo rimangono nel browser; archiviazione sul dispositivo solo nell’area test separata.";
+document.querySelector(".nav-caption").textContent="";
+document.querySelector(".lab-notice strong").textContent="Versione pre-rilascio — operazioni limitate";
+document.querySelector(".lab-notice p").textContent="Usare solo PC e microSD di prova; consultazione TL2310 non validata. Report e download sono locali. Archiviazione e backup operativi non ancora disponibili.";
 const fieldMsg=t=>$("#field-message").textContent=t;
 function testAdminHeaders(){
   const password=$("#field-admin-key").value;
-  if(password.length<8||password.length>63)throw Error("Inserire la password AP di prova nel pannello Impostazioni rete");
+  if(password.length<8||password.length>63)throw Error("Inserire la password AP di prova in Impostazioni");
   return {"X-Test-Admin":password};
 }
 const networkPanel=document.createElement("details");networkPanel.className="card lab-config";
-networkPanel.innerHTML='<summary><strong>Impostazioni rete e amministrazione — test</strong></summary><div style="padding:14px;display:grid;gap:12px"><p class="small muted">Collegarsi direttamente a SmartUSB-PoC. Solo rete di prova autorizzata, non credenziali aziendali. Password non salvate su flash; occorre riconfigurare dopo riavvio.</p><label>Password amministrazione test (password AP) <input id="field-admin-key" type="password" autocomplete="off"></label><form id="field-network-form"><div class="lab-fields"><label>SSID di prova<input id="field-network-ssid" maxlength="32" required></label><label>Password Wi-Fi<input id="field-network-pass" type="password" autocomplete="off" minlength="8" maxlength="63" required></label><label>Hostname DHCP<input id="field-network-host" value="smartusb-poc" maxlength="31" required></label></div><button class="btn primary" type="submit">Connetti rete di prova</button></form><form id="field-smb-form"><div class="lab-fields"><label>IPv4 server<input id="field-smb-server" maxlength="15" required></label><label>Share dedicata<input id="field-smb-share" maxlength="64" required></label><label>Utente test<input id="field-smb-user" maxlength="64" required></label><label>Password SMB<input id="field-smb-pass" type="password" autocomplete="off" maxlength="127"></label><label>Dominio (opz.)<input id="field-smb-domain" maxlength="64"></label></div><button class="btn secondary" type="submit">Configura share in RAM</button></form><p id="field-setup-msg" class="small muted" role="status"></p></div>';
+networkPanel.innerHTML='<summary><strong>Rete e backup — configurazione temporanea di prova</strong></summary><div style="padding:14px;display:grid;gap:12px"><p class="small muted">Collegarsi direttamente a SmartUSB-PoC. Solo rete di prova autorizzata, non credenziali aziendali. Password non salvate su flash; occorre riconfigurare dopo riavvio.</p><label>Password amministrazione test (password AP) <input id="field-admin-key" type="password" autocomplete="off"></label><form id="field-network-form"><div class="lab-fields"><label>SSID di prova<input id="field-network-ssid" maxlength="32" required></label><label>Password Wi-Fi<input id="field-network-pass" type="password" autocomplete="off" minlength="8" maxlength="63" required></label><label>Hostname DHCP<input id="field-network-host" value="smartusb-poc" maxlength="31" required></label></div><button class="btn primary" type="submit">Connetti rete di prova</button></form><form id="field-smb-form"><div class="lab-fields"><label>IPv4 server<input id="field-smb-server" maxlength="15" required></label><label>Share dedicata<input id="field-smb-share" maxlength="64" required></label><label>Utente test<input id="field-smb-user" maxlength="64" required></label><label>Password SMB<input id="field-smb-pass" type="password" autocomplete="off" maxlength="127"></label><label>Dominio (opz.)<input id="field-smb-domain" maxlength="64"></label></div><button class="btn secondary" type="submit">Configura share in RAM</button></form><p id="field-setup-msg" class="small muted" role="status"></p></div>';
 fieldPanel.after(networkPanel);
 async function testSetup(path,body,clear){
   const msg=$("#field-setup-msg");
@@ -135,7 +136,7 @@ $("#field-originals").addEventListener("click",async()=>{
 const draftIds=["qc10","target","q10min","q10max","qc02","q02min","q02max","decimals","loq","high",
   "report-order","print-company","print-site","print-instrument","print-asset","print-logo-layout","loq-on","high-on","print-signature"];
 const draftPanel=document.createElement("section");draftPanel.className="card lab-card";
-draftPanel.innerHTML='<div class="card-head"><div><h3>Impostazioni report — bozza persistente</h3><p class="small muted">Parametri analitici e intestazione non segreti. NVS del dongle, senza microSD. Logo immagine, operatore e data report restano temporanei. Non è il pannello admin definitivo.</p></div></div><div class="lab-files"><button id="draft-load" class="btn secondary">Carica bozza</button><button id="draft-save" class="btn primary" disabled>Salva bozza</button></div><p id="draft-status" class="small muted" role="status">Caricare prima la versione corrente.</p>';
+draftPanel.innerHTML='<div class="card-head"><div><h3>Salvataggio impostazioni report</h3><p class="small muted">Parametri analitici e intestazione condivisi sul dispositivo. Logo immagine, operatore e data report restano temporanei.</p></div></div><div class="lab-files"><button id="draft-load" class="btn secondary">Carica configurazione</button><button id="draft-save" class="btn primary" disabled>Salva configurazione</button></div><p id="draft-status" class="small muted" role="status">Caricare prima la versione corrente.</p>';
 fieldPanel.after(draftPanel);
 let draftRevision=null,draftBusy=false;
 const draftStatus=t=>$("#draft-status").textContent=t;
@@ -194,21 +195,23 @@ async function fieldRefresh(){
   try{
     const status=await (await fetch("/api/status",{cache:"no-store"})).json();
     field.owner=status.error?"ERROR":status.owner;
-    const mode={USB_HOST:"Acquisizione USB",FIRMWARE:"Consultazione PoC",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
+    const mode={USB_HOST:"Acquisizione USB",FIRMWARE:"Consultazione",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
     document.querySelector(".mode strong").textContent=mode;
     document.querySelector(".mode").className="mode "+({USB_HOST:"green",FIRMWARE:"blue",ERROR:"red",NONE:"amber"}[field.owner]||"neutral");
     fieldPill("usb",field.owner==="USB_HOST"?"Disponibile":field.owner==="FIRMWARE"?"In pausa":"Non disponibile",field.owner==="USB_HOST"?"green":field.owner==="ERROR"?"red":"amber");
-    fieldPill("wifi",status.sta_connected?"STA connessa":status.ap_active?"AP di prova":"Assente",status.sta_connected||status.ap_active?"green":"amber");
+    fieldPill("wifi",status.sta_connected?"STA connessa":status.ap_active?"Access point":"Assente",status.sta_connected||status.ap_active?"green":"amber");
     fieldPill("sd",status.error?"Errore":field.owner==="FIRMWARE"?"Montata":field.owner==="USB_HOST"?"Host USB":"Non assegnata",status.error?"red":field.owner==="FIRMWARE"?"green":"neutral");
-    fieldPill("backup",status.smb_test?"Test disponibile":"Non attivo","neutral");
-    $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+" · STA "+(status.sta_connected?"connessa":"non connessa")+" · heap libero "+status.heap_free+" B · Rete: "+(status.network_result||"—")+(status.button_ready?" · Pulsante: "+(status.button_result||"—"):"");
+    fieldPill("backup","Non operativo","neutral");
+    $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+(status.busy?" · Operazione in corso":"");
+    $("#field-technical-status").textContent="Heap libero "+status.heap_free+" B · Rete: "+(status.network_result||"—")+(status.button_ready?" · Pulsante: "+(status.button_result||"—"):"");
+    $("#field-archive-unavailable").hidden=false;
     const ready=field.owner==="FIRMWARE"&&!status.busy;
     $("#archive-test-run").disabled=!ready||!status.archive_test;
     $("#smb-test-run").disabled=!ready||!status.smb_test||!status.sta_connected;
     $("#field-consult").disabled=field.owner!=="USB_HOST"||status.busy||!status.experimental_handoff||field.loading;
     $("#field-return").disabled=!ready||field.loading||!status.experimental_handoff;
     $("#field-load").disabled=!ready||field.loading;$("#field-archive").disabled=!ready||field.loading;
-  }catch(e){field.owner=null;$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");}
+  }catch(e){field.owner=null;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");}
 }
 $("#field-load").addEventListener("click",async()=>{
   if(field.loading)return;
@@ -242,7 +245,7 @@ $("#field-archive").addEventListener("click",async()=>{
       async arrayBuffer(){return (await fieldBytes(entry,data.revision)).buffer;}
     }));
     selectArchiveFiles(adapters);
-    archiveStatus(entries.length+" CSV sul dongle · lettura su richiesta, sola consultazione PoC");
+    archiveStatus(entries.length+" CSV sul dongle · lettura su richiesta");
   }catch(e){archiveStatus("Lettura interrotta: "+e.message);}
   finally{field.loading=false;void fieldRefresh();}
 });
@@ -270,13 +273,13 @@ const settingsDialog=document.createElement("dialog");settingsDialog.id="field-s
 settingsDialog.className="dialog settings-dialog";
 settingsDialog.setAttribute("aria-label","Impostazioni Smart USB Manager");
 settingsDialog.style.cssText="margin:auto;color:var(--text);padding:0;max-width:calc(100vw - 24px)";
-settingsDialog.innerHTML='<div class="dialog-head"><h2>Impostazioni</h2><button class="btn secondary" id="field-settings-close" type="button">Chiudi</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot"><span class="small muted">Collaudo: bozze report salvabili, rete e SMB in RAM, nessun segreto aziendale.</span></div>';
+settingsDialog.innerHTML='<div class="dialog-head"><h2>Impostazioni</h2><button class="btn secondary" id="field-settings-close" type="button">Chiudi</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot"><span class="small muted">Profilo pre-rilascio: usare esclusivamente credenziali di prova.</span></div>';
 document.body.append(settingsDialog);
 const style=document.createElement("style");style.textContent="#field-settings-dialog:not([open]){display:none!important}#field-settings-dialog::backdrop{background:#192c40aa}#field-settings-dialog [hidden]{display:none!important}@media(max-width:700px){#field-settings-dialog .settings-grid{display:block}#field-settings-dialog .settings-nav{flex-direction:row;flex-wrap:wrap;border-right:0}}";
 document.head.append(style);
 const analytic=$("#lab-settings").closest("details"),print=$("#print-company").closest("details");
 const devicePanel=document.createElement("section");devicePanel.className="card lab-config";
-devicePanel.innerHTML='<div style="padding:14px;display:grid;gap:12px"><h3>Display e LED — collaudo</h3><p class="small muted">Impostazioni non segrete; richiede password AP di prova. Rotazione 0°/180°. Display essenziale: stato, Wi-Fi, IP e microSD. Nessun branding. Pulsante fisico sperimentale.</p><form id="device-form"><div class="lab-fields"><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità ridotta (%)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Timeout (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label><input id="dev-save" type="checkbox">Risparmio LCD</label><label><input id="dev-led-on" type="checkbox">LED attivo</label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label><label>Rotazione LCD<select id="dev-rotation"><option value="0">0°</option><option value="180">180°</option></select></label></div><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva</button></div></form><p id="dev-msg" role="status"></p></div>';
+devicePanel.innerHTML='<div style="padding:14px;display:grid;gap:12px"><h3>Display e LED</h3><p class="small muted">Luminosità, risparmio energetico, rotazione e LED di stato.</p><form id="device-form"><div class="lab-fields"><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità ridotta (%)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Timeout (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label><input id="dev-save" type="checkbox">Risparmio LCD</label><label><input id="dev-led-on" type="checkbox">LED attivo</label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label><label>Rotazione LCD<select id="dev-rotation"><option value="0">0°</option><option value="180">180°</option></select></label></div><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva</button></div></form><p id="dev-msg" role="status"></p></div>';
 let deviceRevision=null,deviceBusy=false;
 function deviceApply(s){
   if(typeof s.revision!=="string"||!s.valid)throw Error("Configurazione non valida");
@@ -305,7 +308,24 @@ async function deviceRequest(save){
 }
 devicePanel.querySelector("#dev-load").addEventListener("click",()=>void deviceRequest(false));
 devicePanel.querySelector("#device-form").addEventListener("submit",e=>{e.preventDefault();void deviceRequest(true);});
-const categoryNodes=[["Rete e amministrazione",[networkPanel]],["Report e QC",[analytic,draftPanel]],["Stampa e logo",[print]],["Display e LED",[devicePanel]]];
+// Preserve existing listeners and backend guards; move engineering controls
+// out of operator pages. This is presentation separation, not authorization.
+const technicalPanel=document.createElement("section");technicalPanel.className="card lab-config";
+technicalPanel.innerHTML='<div style="padding:14px"><h3>Diagnostica e collaudo</h3><p class="small muted">Funzioni riservate alla verifica tecnica. Solo PC e dati sintetici. Nessuna autorizzazione produttiva.</p><p id="field-technical-status" role="status">Connessione…</p><div class="lab-files"><a class="btn secondary" href="/diagnostics">Diagnostica firmware</a></div></div>';
+technicalPanel.querySelector(".lab-files").append($("#test-settings"));
+const keyLabel=$("#field-admin-key").closest("label");
+const authBar=document.createElement("div");authBar.className="lab-fields";
+authBar.style.cssText="padding:10px 14px;border-bottom:1px solid var(--line)";
+authBar.append(keyLabel);settingsDialog.querySelector(".dialog-head").after(authBar);
+const networkNotice=document.createElement("section");networkNotice.className="card lab-config";
+networkNotice.innerHTML='<div style="padding:14px"><h3>Rete e backup</h3><p>Configurazione permanente protetta non disponibile in questa build.</p><p class="small muted">Le prove temporanee sono nella categoria Diagnostica e collaudo. Non utilizzare credenziali aziendali.</p></div>';
+const archiveNotice=document.createElement("p");archiveNotice.id="field-archive-unavailable";archiveNotice.className="small muted";
+archiveNotice.textContent="Lettura archivio disponibile in consultazione PC; chiusura e backup operativi non ancora abilitati.";
+fieldArchive.after(archiveNotice);
+const localHeading=$("#csv-input").closest("section").querySelector("h3");localHeading.textContent="Importazione CSV da PC";
+analytic.querySelector("summary").textContent="Parametri analitici e QC — configurare i valori approvati";
+print.querySelector("summary").textContent="Intestazione e stampa";
+const categoryNodes=[["Report e QC",[analytic,draftPanel]],["Stampa e logo",[print]],["Display e LED",[devicePanel]],["Rete e backup",[networkNotice]],["Diagnostica e collaudo",[technicalPanel,networkPanel,archiveTestPanel,smbPanel]]];
 const categoryButtons=[];
 function category(index){
   categoryNodes.forEach(([,nodes],i)=>{for(const n of nodes)n.hidden=i!==index;categoryButtons[i].classList.toggle("active",i===index);});
@@ -316,8 +336,8 @@ for(const [index,[label,nodes]] of categoryNodes.entries()){
   for(const n of nodes){settingsDialog.querySelector(".settings-form").append(n);if(n.tagName==="DETAILS")n.open=true;}
 }
 category(0);
-gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();$("#field-admin-key").focus();});
+gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();});
 $("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
 settingsDialog.addEventListener("close",()=>{gear.focus();});
-document.querySelector(".nav-caption").textContent="Collaudo integrato · non produttivo";
+document.querySelector(".nav-caption").textContent="Pre-rilascio";
 void fieldRefresh();setInterval(fieldRefresh,3000);
