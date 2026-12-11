@@ -16,10 +16,7 @@ constexpr bool valid_ota_size(size_t n) {
     // At least one data sector and one signature sector.
     return n >= 2 * ota_sector_bytes && n <= ota_slot_bytes && n % ota_sector_bytes == 0;
 }
-inline bool ota_version_contract_for(const char *version, size_t capacity,bool integrated) {
-    // c2 identifies the integrated stable DNS and CA-backed secure_cfg schema.
-    const char *prefix=integrated?"ota-l1-c2-":"ota-l1-c1-";
-    constexpr size_t prefix_len = sizeof("ota-l1-c2-")-1;
+inline bool ota_version_prefix(const char *version,size_t capacity,const char *prefix,size_t prefix_len) {
     if (!version || capacity < prefix_len+8) return false;
     for(size_t i=0;i<prefix_len;++i) if(version[i]!=prefix[i]) return false;
     size_t i=prefix_len;
@@ -29,8 +26,16 @@ inline bool ota_version_contract_for(const char *version, size_t capacity,bool i
     }
     return i<capacity && i-prefix_len>=7 && i-prefix_len<=16;
 }
+inline bool ota_version_contract_for(const char *version,size_t capacity,bool integrated){
+    return ota_version_prefix(version,capacity,integrated?"ota-l1-c2-":"ota-l1-c1-",10);
+}
+inline bool ota_version_c3_foundation(const char *version,size_t capacity){
+    return ota_version_prefix(version,capacity,"ota-l1-c3f-",11);
+}
 inline bool ota_version_contract(const char *version,size_t capacity){
-#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+#ifdef CONFIG_SMART_USB_C3_FOUNDATION
+    return ota_version_c3_foundation(version,capacity);
+#elif defined(CONFIG_SMART_USB_OTA_INTEGRATED)
     return ota_version_contract_for(version,capacity,true);
 #else
     return ota_version_contract_for(version,capacity,false);
