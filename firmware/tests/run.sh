@@ -13,6 +13,8 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/field_admin_policy"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_maintenance.cpp -o "$tmp/maintenance"
 "$tmp/maintenance"
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_interlock_record.cpp -o "$tmp/interlock_record"
+"$tmp/interlock_record"
 python3 tests/test_recovery_scenarios.py
 python3 tests/test_ota_layout.py
 python3 tools/build_field_report.py "$tmp/field.html"

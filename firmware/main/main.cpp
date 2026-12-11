@@ -24,6 +24,9 @@
 #include "esp_event.h"
 #include "esp_http_server.h"
 #include "nvs_flash.h"
+#ifdef CONFIG_SMART_USB_OTA_FOUNDATION
+#include "interlock_nvs.hpp"
+#endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -96,6 +99,10 @@ static void msc_event(tinyusb_msc_storage_handle_t, tinyusb_msc_event_t *event, 
     ESP_LOGI(TAG, "MSC event=%d mount=%d", static_cast<int>(event->id), static_cast<int>(event->mount_point));
 }
 static bool start_usb() {
+#ifdef CONFIG_SMART_USB_OTA_FOUNDATION
+    // Foundation profile has no approved release path. Never expose MSC.
+    return false;
+#endif
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     auto slot = slot_config();
     if (!ok(sdmmc_host_init(), "SD host init")) return false;
@@ -275,7 +282,7 @@ refresh();setInterval(refresh,2000);
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     return httpd_resp_sendstr(req, page);
 }
-static bool start_web() {
+[[maybe_unused]] static bool start_web() {
     const char *password = CONFIG_SMART_USB_POC_AP_PASSWORD;
     const size_t len = strlen(password);
     if (len < 8 || len > 63) {
@@ -342,6 +349,21 @@ extern "C" void app_main() {
     ESP_LOGW(TAG, "PRE-HARDWARE: no production data; reset reason=%d", static_cast<int>(esp_reset_reason()));
     field_revision=esp_random();
     field_lcd.init();field_led.init();refresh_field_led();
+#ifdef CONFIG_SMART_USB_OTA_FOUNDATION
+    // Deliberately isolated: no USB, no FAT, no Wi-Fi/admin API, no OTA
+    // or rollback confirmation. Verify persistence via UART only.
+    if(!ok(nvs_flash_init(),"Maintenance NVS init (no erase)")){ownership.fault();refresh_field_led();return;}
+    auto record=smartusb::InterlockNvs::read();
+    if(record==smartusb::BootInterlock::ABSENT&&smartusb::InterlockNvs::initialize_hold())
+        record=smartusb::InterlockNvs::read();
+    if(record!=smartusb::BootInterlock::HOLD){
+        ownership.fault();refresh_field_led();
+        ESP_LOGE(TAG,"OTA foundation: invalid or unexpected interlock, MSC disabled");
+        return;
+    }
+    field_lcd.show("MANUTENZIONE","OFFLINE");field_led.color(255,110,0);
+    ESP_LOGI(TAG,"OTA foundation: durable HOLD, MSC/network disabled; no release path");
+#else
     const auto token = ownership.begin(Owner::USB_HOST);
     const bool success = start_usb();
     ownership.complete(token, success ? Owner::USB_HOST : Owner::NONE, success);
@@ -349,4 +371,5 @@ extern "C" void app_main() {
     ESP_LOGI(TAG, "Initial storage owner: %s", owner_name());
     // Wi-Fi failure never forces FAT access or interrupts healthy acquisition.
     start_web();
+#endif
 }

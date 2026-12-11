@@ -56,4 +56,11 @@ menu "Smart USB Manager - laboratory PoC"
     config SMART_USB_POC_SMB_DOMAIN
         string "SMB test domain (optional)"
         default ""
+    config SMART_USB_OTA_FOUNDATION
+        bool "Isolated OTA layout/interlock foundation (NO USB or network)"
+        depends on PARTITION_TABLE_CUSTOM
+        default n
+        help
+            Experimental UART-only boot and interlock persistence check.
+            Never use for normal acquisition or OTA updates.
 endmenu

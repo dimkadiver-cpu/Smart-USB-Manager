@@ -1,0 +1,6 @@
+# Isolated test ONLY. Do not flash the TL2310. Use a fresh SDKCONFIG/build dir.
+# Apply after sdkconfig.defaults. This does not enable OTA upload, signatures,
+# rollback, NVS encryption, or any automatic eFuse operation.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_ota.csv"
+CONFIG_SMART_USB_OTA_FOUNDATION=y
