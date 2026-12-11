@@ -1,0 +1,73 @@
+#include "maintenance.hpp"
+#include <cassert>
+#include <cstdio>
+using namespace smartusb;
+int main() {
+    MaintenanceFacts safe{Owner::NONE,false,false,false,true,true,true};
+    Maintenance legacy(false,BootInterlock::ABSENT,false);
+    assert(!legacy.blocks_storage());
+    Maintenance first(true,BootInterlock::ABSENT,false);
+    assert(first.blocks_storage());
+    Maintenance corrupt(true,BootInterlock::INVALID,false);
+    assert(corrupt.state()==MaintenanceState::ERROR);
+    assert(!corrupt.release(safe,true,true));
+    auto f=safe;
+    f.owner=Owner::USB_HOST;
+    assert(!legacy.enter(f,true));
+    f=safe;f.host_release_verified=false;
+    assert(!legacy.enter(f,true));
+    f=safe;f.busy=true;
+    assert(!legacy.enter(f,true));
+    f=safe;f.fault=true;
+    assert(!legacy.enter(f,true));
+    f=safe;f.unfinished_work=true;
+    assert(!legacy.enter(f,true));
+    f=safe;f.msc_stopped=false;
+    assert(!legacy.enter(f,true));
+    Maintenance writefail(true,BootInterlock::RELEASED,false);
+    assert(!writefail.enter(safe,false));
+    assert(writefail.blocks_storage());
+    f=safe;f.owner=Owner::FIRMWARE;f.fat_unmounted=false;
+    assert(legacy.enter(f,true));
+    auto token=legacy.generation();
+    assert(token && legacy.blocks_storage());
+    assert(!legacy.enter(safe,true));
+    assert(!legacy.start_receive(token,f));
+    assert(!legacy.start_receive(token+1,safe));
+    assert(legacy.start_receive(token,safe));
+    assert(!legacy.release(safe,true,true));
+    assert(!legacy.verify(token,false));
+    assert(!legacy.start_receive(token,safe));
+    assert(legacy.resume_hold(safe,true));
+    auto next=legacy.generation();
+    assert(next!=token);
+    assert(legacy.start_receive(next,safe));
+    assert(legacy.verify(next,true));
+    assert(!legacy.commit(next,f,true,true));
+    assert(legacy.commit(next,safe,true,true));
+    assert(!legacy.cancel(next,true));
+    assert(!legacy.release(safe,true,true));
+    // Reset and rollback both preserve hold; no RAM token survives.
+    Maintenance reset(true,BootInterlock::HOLD,false);
+    assert(reset.blocks_storage() && reset.generation()==0);
+    assert(!reset.start_receive(next,safe));
+    reset.rolled_back();
+    assert(reset.state()==MaintenanceState::ROLLED_BACK);
+    assert(!reset.release(safe,false,true));
+    assert(reset.release(safe,true,true));
+    assert(!reset.blocks_storage());
+    Maintenance pending(true,BootInterlock::HOLD,true);
+    assert(!pending.confirm(true,false,true));
+    assert(!pending.release(safe,true,true));
+    assert(pending.confirm(true,true,true));
+    assert(pending.blocks_storage());
+    assert(pending.release(safe,true,true));
+    Maintenance cancel(true,BootInterlock::HOLD,false);
+    assert(cancel.resume_hold(safe,true));
+    assert(cancel.start_receive(cancel.generation(),safe));
+    assert(cancel.cancel(cancel.generation(),true));
+    assert(cancel.blocks_storage());
+    assert(!cancel.release(safe,true,false));
+    assert(cancel.state()==MaintenanceState::ERROR);
+    std::puts("maintenance policy PASS");
+}
