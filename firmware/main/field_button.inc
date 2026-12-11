@@ -11,6 +11,9 @@ struct ButtonRequest {
 };
 static ButtonRequest button_request;
 static bool button_protected_ap(){
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    return secure_button_protected_ap();
+#else
     if(!field_ap)return false;
     const char *password=CONFIG_SMART_USB_POC_AP_PASSWORD;
     const size_t n=strlen(password);
@@ -31,6 +34,7 @@ static bool button_protected_ap(){
     }else if(mode!=WIFI_MODE_AP&&mode!=WIFI_MODE_APSTA)return false;
     esp_netif_ip_info_t info{};
     return esp_netif_get_ip_info(field_ap,&info)==ESP_OK&&info.ip.addr&&esp_netif_is_netif_up(field_ap);
+#endif
 }
 static void field_button_work(void *){
     // Published before queueing, exclusively owned until this callback ends.

@@ -185,7 +185,7 @@ static bool runtime_start_released_storage(){
     if(smartusb::InterlockNvs::read()!=smartusb::BootInterlock::RELEASED||
        smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY||
        ownership.owner()!=Owner::NONE||ownership.busy()||ownership.failed())return false;
-    runtime_storage_allowed=true;device_starting=true;
+    runtime_storage_allowed=true;device_starting=true;panel_work=smartusb::PanelWork::NONE;
     const auto token=ownership.begin(Owner::USB_HOST);
     const bool success=token&&start_usb();
     const bool complete=token&&ownership.complete(token,success?Owner::USB_HOST:Owner::NONE,success);
@@ -263,7 +263,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
     char json[768];
     snprintf(json, sizeof(json),
         "{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"heap_free\":%u,\"heap_min\":%u,"
-        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"archive_test\":%s,\"smb_test\":%s,\"lcd_test\":%s,\"button_ready\":%s,\"button_result\":\"%s\",\"setup_active\":%s,\"experimental_handoff\":%s}",
+        "\"largest_internal\":%u,\"http_stack_hwm\":%u,\"reset_reason\":%d,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"archive_test\":%s,\"smb_test\":%s,\"lcd_test\":%s,\"button_ready\":%s,\"button_result\":\"%s\",\"setup_active\":%s,\"experimental_handoff\":%s,\"secure_admin\":%s,\"maintenance_hold\":%s}",
         owner_name(), ownership.busy() ? "true" : "false", ownership.failed() ? "true" : "false",
         static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
@@ -271,9 +271,14 @@ static esp_err_t status_handler(httpd_req_t *req) {
         static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()), ip, field_network_connected()?"true":"false",field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",network_trial?"true":"false",network_result,archive_test,smb_test,lcd_test,
         button_ready.load()?"true":"false",button_result,setup_until_ms>static_cast<uint64_t>(esp_timer_get_time()/1000)&&!ownership.failed()&&!ownership.busy()&&field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",
 #ifdef CONFIG_SMART_USB_POC_HANDOFF
-        "true"
+        "true",
 #else
-        "false"
+        "false",
+#endif
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+        "true",runtime_storage_allowed?"false":"true"
+#else
+        "false","false"
 #endif
     );
     httpd_resp_set_type(req, "application/json");
@@ -281,6 +286,11 @@ static esp_err_t status_handler(httpd_req_t *req) {
     return httpd_resp_sendstr(req, json);
 }
 static bool field_admin(httpd_req_t *req);
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+static bool secure_field_local(httpd_req_t *req);
+static bool secure_field_admin(httpd_req_t *req);
+static bool secure_button_protected_ap();
+#endif
 static esp_err_t consult_handler(httpd_req_t *req) {
 #ifndef CONFIG_SMART_USB_POC_HANDOFF
     return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");

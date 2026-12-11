@@ -2,6 +2,9 @@
 #include "lwip/sockets.h"
 #include "field_admin_policy.hpp"
 static bool field_admin(httpd_req_t *req){
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    return secure_field_admin(req);
+#else
     if(!field_ap||!esp_netif_is_netif_up(field_ap))return false;
     // ESP-IDF HTTPD uses a dual-stack listener when LWIP_IPV6 is enabled.
     // Accept only the AP's IPv4 destination, including its IPv4-mapped representation.
@@ -30,6 +33,7 @@ static bool field_admin(httpd_req_t *req){
        httpd_req_get_hdr_value_str(req,"X-Test-Admin",actual,sizeof(actual))!=ESP_OK||
        strlen(actual)!=length)return false;
     return smartusb::admin_password(actual,length,CONFIG_SMART_USB_POC_AP_PASSWORD);
+#endif
 }
 static cJSON *field_read_json(httpd_req_t *req,size_t limit){
     if(req->content_len==0||req->content_len>limit)return nullptr;

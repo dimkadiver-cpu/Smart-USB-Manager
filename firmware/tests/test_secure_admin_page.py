@@ -46,7 +46,14 @@ assert "ota_select_update" in ota and "ota_reboot_allowed" in ota
 assert "probe_ota_deadline_task" in ota and "120000" in ota
 assert "esp_restart()" in ota and 'if(err==ESP_OK){probe_ota_clear_lease()' in ota
 assert "start_usb(" not in ota and "mount_fat(" not in ota
-assert "/api/admin/firmware/release" not in Path("main/secure_https_probe.inc").read_text()
+routes = Path("main/secure_https_probe.inc").read_text()
+assert '#ifdef CONFIG_SMART_USB_OTA_INTEGRATED\n        {"/api/admin/firmware/release",HTTP_POST,probe_ota_release},\n#endif' in routes
+assert '#ifdef CONFIG_SMART_USB_OTA_INTEGRATED\nstatic esp_err_t probe_ota_release' in ota
+assert "ExpectedImageNvs::read(expected)!=smartusb::ExpectedState::ABSENT" in ota
+assert "InterlockNvs::release_from_hold()" in ota
+assert 'probe_header(req,"X-OTA-PC-Ejected","yes")' in ota
+assert "InterlockNvs::enter_hold_from_released()" in ota
+assert "runtime_unmount_for_hold()" in ota
 assert "X-OTA-Token" in js and "X-OTA-Confirm" in js
 print("PASS secure admin page: DOM references, route contract, JS syntax, no browser secret storage")
 print("PASS isolated OTA HTTP contract (static); no claim of target runtime validation")

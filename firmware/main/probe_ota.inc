@@ -26,7 +26,13 @@ static smartusb::MaintenanceFacts probe_ota_facts(){
     // In this profile start_usb is compiled to refuse startup and FAT is never
     // mounted. This is proof of no exposed host here, NOT a Hach release proof.
     f.msc_stopped=storage==nullptr;f.fat_unmounted=fat_card==nullptr;
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    f.host_release_verified=f.msc_stopped&&
+        ((!runtime_host_exposed&&f.owner==Owner::NONE&&f.fat_unmounted)||
+         (runtime_pc_ejected&&(f.owner==Owner::FIRMWARE||f.owner==Owner::NONE)));
+#else
     f.host_release_verified=f.owner==Owner::NONE&&f.msc_stopped&&f.fat_unmounted;
+#endif
     return f;
 }
 static bool probe_ota_sta_ready(){
@@ -69,7 +75,12 @@ static bool probe_ota_network_allowed(){
     ProbeOtaLock lock;if(!lock)return false;
     probe_ota_expire();
     using D=smartusb::BootDisposition;using M=smartusb::MaintenanceState;
-    return !probe_ota_token[0]&&probe_ota_maintenance.state()==M::HOLD&&
+    if(probe_ota_token[0]||ownership.busy()||ownership.failed())return false;
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    if(probe_ota_maintenance.state()==M::IDLE&&runtime_storage_allowed)
+        return probe_ota_boot.disposition==D::READY;
+#endif
+    return probe_ota_maintenance.state()==M::HOLD&&
         (probe_ota_boot.disposition==D::READY||probe_ota_boot.disposition==D::BOOTSTRAP_REQUIRED);
 }
 static bool probe_ota_auth(httpd_req_t *req,bool token_required){
@@ -96,7 +107,7 @@ static const char *probe_ota_disposition(){
 static const char *probe_ota_phase(){
     using M=smartusb::MaintenanceState;
     switch(probe_ota_maintenance.state()){
-        case M::HOLD:return "HOLD";case M::RECEIVING:return "RECEIVING";case M::VERIFIED:return "VERIFIED";
+        case M::IDLE:return "IDLE";case M::HOLD:return "HOLD";case M::RECEIVING:return "RECEIVING";case M::VERIFIED:return "VERIFIED";
         case M::COMMITTED:return "COMMITTED";case M::PENDING_VERIFY:return "PENDING_VERIFY";
         case M::VALID:return "VALID";case M::ROLLED_BACK:return "ROLLED_BACK";
         default:return "ERROR";
@@ -113,8 +124,16 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     const auto d=probe_ota_boot.disposition;const auto state=probe_ota_maintenance.state();
     const bool sta=probe_socket(req,true,false)&&probe_ota_sta_ready();
     const bool lease=probe_ota_lease_alive();
-    const bool begin=sta&&!lease&&((state==M::HOLD&&(d==D::READY||d==D::BOOTSTRAP_REQUIRED))||
+    bool begin=sta&&!lease&&((state==M::HOLD&&(d==D::READY||d==D::BOOTSTRAP_REQUIRED))||
         ((state==M::HOLD||state==M::COMMITTED)&&d==D::REBOOT_SELECTED));
+    bool release=false;
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    begin=begin||(sta&&!lease&&state==M::IDLE&&d==D::READY&&runtime_storage_allowed&&
+        runtime_pc_ejected&&ownership.owner()==Owner::FIRMWARE&&!ownership.busy()&&!ownership.failed());
+    const auto f=probe_ota_facts();
+    release=sta&&!lease&&state==M::HOLD&&d==D::READY&&f.owner==Owner::NONE&&
+        !f.busy&&!f.fault&&f.host_release_verified&&f.msc_stopped&&f.fat_unmounted;
+#endif
     const bool pending=d==D::PENDING_BOOTSTRAP||d==D::PENDING_UPDATE;
     const auto now=probe_now();
     const auto remaining=pending&&!probe_ota_timed_out&&now<probe_ota_deadline?(probe_ota_deadline-now+999)/1000:0;
@@ -125,7 +144,7 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     const auto *desc=esp_app_get_description();
     const char *version=desc&&smartusb::ota_version_contract(desc->version,sizeof(desc->version))?desc->version:"unknown";
     char body[768]{};
-    snprintf(body,sizeof(body),"{\"version\":\"%s\",\"running\":%u,\"selected\":%u,\"state\":\"%s\",\"phase\":\"%s\",\"lease\":%s,\"can_begin\":%s,\"can_upload\":%s,\"can_reboot\":%s,\"can_confirm\":%s,\"can_cancel\":%s,\"can_ack\":%s,\"remaining_s\":%llu,\"timed_out\":%s,\"bytes\":%u,\"sha256\":\"%s\",\"release\":false}",
+    snprintf(body,sizeof(body),"{\"version\":\"%s\",\"running\":%u,\"selected\":%u,\"state\":\"%s\",\"phase\":\"%s\",\"lease\":%s,\"can_begin\":%s,\"can_upload\":%s,\"can_reboot\":%s,\"can_confirm\":%s,\"can_cancel\":%s,\"can_ack\":%s,\"remaining_s\":%llu,\"timed_out\":%s,\"bytes\":%u,\"sha256\":\"%s\",\"can_release\":%s}",
         version,static_cast<unsigned>(probe_ota_boot.observed.running),static_cast<unsigned>(probe_ota_boot.observed.selected),
         probe_ota_disposition(),probe_ota_phase(),lease?"true":"false",begin?"true":"false",
         sta&&lease&&d==D::READY&&state==M::HOLD?"true":"false",
@@ -134,7 +153,7 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
         sta&&lease&&(state==M::HOLD||state==M::VERIFIED)&&d!=D::REBOOT_SELECTED?"true":"false",
         sta&&!lease&&(d==D::CONFIRMED||d==D::ROLLED_BACK||d==D::INTERRUPTED)&&state!=M::ERROR?"true":"false",
         static_cast<unsigned long long>(remaining),probe_ota_timed_out?"true":"false",
-        static_cast<unsigned>(v?v->length:(digest?probe_ota_boot.expected.length:0)),hex);
+        static_cast<unsigned>(v?v->length:(digest?probe_ota_boot.expected.length:0)),hex,release?"true":"false");
     httpd_resp_set_type(req,"application/json");httpd_resp_set_hdr(req,"Cache-Control","no-store");
     return httpd_resp_sendstr(req,body);
 }
@@ -145,6 +164,24 @@ static esp_err_t probe_ota_enter(httpd_req_t *req){
     using D=smartusb::BootDisposition;using M=smartusb::MaintenanceState;
     if(probe_ota_token[0])return probe_reject(req,"409 Conflict","Maintenance session active");
     const auto d=probe_ota_boot.disposition;const auto state=probe_ota_maintenance.state();
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    if(state==M::IDLE){
+        if(d!=D::READY||!runtime_storage_allowed||!runtime_pc_ejected||
+           ownership.owner()!=Owner::FIRMWARE||!probe_header(req,"X-OTA-PC-Ejected","yes")||
+           !ownership.begin_io())return probe_reject(req,"409 Conflict","Only verified PC consultation can enter HOLD");
+        const bool safe=smartusb::archive_test::safe_to_return("/sd/FieldTest/work");ownership.end_io();
+        auto facts=probe_ota_facts();facts.unfinished_work=!safe;
+        if(!safe||!facts.host_release_verified||!facts.msc_stopped)return probe_reject(req,"409 Conflict","Unresolved PC test work");
+        const bool held=smartusb::InterlockNvs::enter_hold_from_released();
+        runtime_storage_allowed=false;
+        if(!held||!probe_ota_maintenance.enter(facts,held)||!runtime_unmount_for_hold()){
+            ownership.fault();probe_ota_maintenance.fault();
+            return probe_reject(req,"503 Service Unavailable","HOLD transition failed; physical recovery required");
+        }
+        panel_work=smartusb::PanelWork::RECOVERY;refresh_field_led();
+        probe_ota_boot=smartusb::ota_boot_snapshot();
+    }else
+#endif
     if(d==D::READY||d==D::BOOTSTRAP_REQUIRED){
         if(!probe_ota_maintenance.resume_hold(probe_ota_facts(),smartusb::InterlockNvs::read()==smartusb::BootInterlock::HOLD))
             return probe_reject(req,"409 Conflict","HOLD unavailable");
@@ -258,6 +295,34 @@ static esp_err_t probe_ota_ack(httpd_req_t *req){
     probe_ota_boot=smartusb::ota_boot_snapshot();probe_ota_timed_out=false;
     return probe_reply(req,"200 OK","Expected record reconciled; USB remains disabled");
 }
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+static esp_err_t probe_ota_release(httpd_req_t *req){
+    ProbeOtaLock lock;if(!lock)return probe_reject(req,"503 Service Unavailable","OTA busy");
+    probe_ota_expire();
+    if(req->content_len||!probe_ota_auth(req,false)||!probe_header(req,"X-OTA-Confirm","release"))
+        return probe_reject(req,"403 Forbidden","Explicit release confirmation required");
+    using M=smartusb::MaintenanceState;using D=smartusb::BootDisposition;
+    const auto facts=probe_ota_facts();
+    smartusb::ExpectedImage expected;
+    if(probe_ota_token[0]||probe_ota_stage.verified()||probe_ota_maintenance.state()!=M::HOLD||
+       smartusb::ota_boot_snapshot().disposition!=D::READY||
+       smartusb::ExpectedImageNvs::read(expected)!=smartusb::ExpectedState::ABSENT||
+       facts.owner!=Owner::NONE||facts.busy||facts.fault||!facts.host_release_verified||
+       !facts.msc_stopped||!facts.fat_unmounted)
+        return probe_reject(req,"409 Conflict","Unreconciled maintenance or storage state");
+    const bool durable=smartusb::InterlockNvs::release_from_hold();
+    if(!durable||!probe_ota_maintenance.release(facts,true,durable)){
+        probe_ota_maintenance.fault();ownership.fault();
+        return probe_reject(req,"503 Service Unavailable","Durable release not confirmed");
+    }
+    if(!runtime_start_released_storage()){
+        probe_ota_maintenance.fault();probe_ota_boot=smartusb::ota_boot_snapshot();
+        return probe_reject(req,"503 Service Unavailable","USB startup failed; no automatic recovery");
+    }
+    probe_ota_boot=smartusb::ota_boot_snapshot();
+    return probe_reply(req,"200 OK","MSC available; verify on authorized PC");
+}
+#endif
 static void probe_ota_deadline_task(void *){
     vTaskDelay(pdMS_TO_TICKS(120000));
     {
