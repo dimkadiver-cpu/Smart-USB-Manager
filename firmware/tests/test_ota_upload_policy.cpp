@@ -1,4 +1,6 @@
 #include "ota_upload_policy.hpp"
+#include "runtime_profile.hpp"
+#include <cstring>
 #include <cassert>
 #include <cstdio>
 #include <limits>
@@ -34,5 +36,12 @@ int main(){
     assert(!ota_version_c3_foundation("ota-l1-c3-ab01234",18));
     assert(!ota_version_c3_foundation("ota-l1-c2-ab01234",18));
     assert(!ota_version_contract_for("ota-l1-c3f-ab01234",19,true));
+    assert(ota_version_c3_integrated("ota-l1-c3-ab01234",18));
+    assert(!ota_version_c3_integrated("ota-l1-c3f-ab01234",19));
+    assert(!ota_version_c3_integrated("ota-l1-c2-ab01234",18));
+    assert(!ota_version_c3_integrated("ota-l1-c1-ab01234",18));
+    assert(!std::strcmp(maintenance_namespace_for(false),"maintenance"));
+    assert(!std::strcmp(maintenance_namespace_for(true),"c3_maintenance"));
+    assert(std::strcmp(maintenance_namespace_for(true),maintenance_namespace_for(false)));
     std::puts("PASS OTA upload bounds, exact bytes, timeouts and signed version contract");
 }

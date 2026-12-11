@@ -32,8 +32,13 @@ inline bool ota_version_contract_for(const char *version,size_t capacity,bool in
 inline bool ota_version_c3_foundation(const char *version,size_t capacity){
     return ota_version_prefix(version,capacity,"ota-l1-c3f-",11);
 }
+inline bool ota_version_c3_integrated(const char *version,size_t capacity){
+    return ota_version_prefix(version,capacity,"ota-l1-c3-",10);
+}
 inline bool ota_version_contract(const char *version,size_t capacity){
-#ifdef CONFIG_SMART_USB_C3_FOUNDATION
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    return ota_version_c3_integrated(version,capacity);
+#elif defined(CONFIG_SMART_USB_C3_FOUNDATION)
     return ota_version_c3_foundation(version,capacity);
 #elif defined(CONFIG_SMART_USB_OTA_INTEGRATED)
     return ota_version_contract_for(version,capacity,true);

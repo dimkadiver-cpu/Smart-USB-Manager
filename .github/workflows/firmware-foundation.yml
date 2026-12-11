@@ -162,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [isolated, integrated, c3-foundation]
+        profile: [isolated, integrated, c3-foundation, c3-integrated]
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
     timeout-minutes: 30
@@ -183,7 +183,7 @@ jobs:
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$keys/wrong.pem" 2>/dev/null
           openssl pkey -in "$keys/wrong.pem" -pubout -out "$keys/wrong-public.pem"
           printf 'CONFIG_SECURE_BOOT_SIGNING_KEY="%s"\n' "$keys/sign.pem" > sdkconfig.ci-signed-key.defaults
-          if [ '${{ matrix.profile }}' != c3-foundation ]; then
+          if [ '${{ matrix.profile }}' = isolated ] || [ '${{ matrix.profile }}' = integrated ]; then
           printf '%s\n' 'CONFIG_SMART_USB_SECURE_STORE_PROBE=y' 'CONFIG_SMART_USB_HTTPS_PROBE=y' >> sdkconfig.ci-signed-key.defaults
           fi
           cp dependencies.lock "$keys/baseline.lock"
@@ -198,11 +198,19 @@ jobs:
             defaults="$defaults;sdkconfig.ota-integrated.defaults"
             extra=(-D SMARTUSB_SMB_TEST=ON -D SMARTUSB_MDNS_TEST=ON -D "EXTRA_COMPONENT_DIRS=$keys/libsmb2;$keys/esp-protocols/components/mdns" -D 'COMPONENTS=main;libsmb2;mdns')
           fi
-          if [ '${{ matrix.profile }}' = c3-foundation ]; then
+          if [ '${{ matrix.profile }}' = c3-foundation ] || [ '${{ matrix.profile }}' = c3-integrated ]; then
             defaults="$defaults;sdkconfig.ota-c3-foundation.defaults;sdkconfig.ota-c3-setup.defaults"
+          fi
+          if [ '${{ matrix.profile }}' = c3-integrated ]; then
+            git clone --depth 1 --branch libsmb2-6.2 https://github.com/sahlberg/libsmb2.git "$keys/libsmb2"
+            test "$(git -C "$keys/libsmb2" rev-parse HEAD)" = d67e213a5c4e7e4969fd81f0b95e4ca5831fbba1
+            cp tools/libsmb2-probe.cmake "$keys/libsmb2/CMakeLists.txt"
+            defaults="$defaults;sdkconfig.ota-c3-integrated.defaults"
+            extra=(-D SMARTUSB_SMB_TEST=ON -D "EXTRA_COMPONENT_DIRS=$keys/libsmb2" -D 'COMPONENTS=main;libsmb2')
           fi
           contract=ota-l1-c1
           if [ '${{ matrix.profile }}' = c3-foundation ]; then contract=ota-l1-c3f; fi
+          if [ '${{ matrix.profile }}' = c3-integrated ]; then contract=ota-l1-c3; fi
           if [ '${{ matrix.profile }}' = integrated ]; then contract=ota-l1-c2; fi
           idf.py -B build-signed-probe -D "PROJECT_VER=$contract-${GITHUB_SHA:0:12}" -D SDKCONFIG=sdkconfig.ci-signed-probe -D "SDKCONFIG_DEFAULTS=$defaults;sdkconfig.ci-signed-key.defaults" "${extra[@]}" build
           if [ '${{ matrix.profile }}' = integrated ]; then
@@ -227,7 +235,7 @@ jobs:
           else
             if grep -Fx 'CONFIG_SMART_USB_OTA_INTEGRATED=y' sdkconfig.ci-signed-probe; then exit 1; fi
           fi
-          if [ '${{ matrix.profile }}' = c3-foundation ]; then
+          if [ '${{ matrix.profile }}' = c3-foundation ] || [ '${{ matrix.profile }}' = c3-integrated ]; then
             grep -Fx 'CONFIG_SMART_USB_C3_FOUNDATION=y' sdkconfig.ci-signed-probe
             grep -Fx 'CONFIG_SMART_USB_C3_HTTP_SETUP=y' sdkconfig.ci-signed-probe
             grep -Fx 'CONFIG_SMART_USB_POC_LCD=y' sdkconfig.ci-signed-probe
@@ -243,6 +251,23 @@ jobs:
             for flag in SMART_USB_SECURE_STORE_PROBE SMART_USB_HTTPS_PROBE; do
               grep -Fx "CONFIG_${flag}=y" sdkconfig.ci-signed-probe
             done
+          fi
+          if [ '${{ matrix.profile }}' = c3-integrated ]; then
+            grep -Fx 'CONFIG_SMART_USB_C3_INTEGRATED=y' sdkconfig.ci-signed-probe
+            for flag in POC_HANDOFF POC_LED POC_LCD POC_BUTTON POC_ARCHIVE_TEST; do
+              grep -Fx "CONFIG_SMART_USB_${flag}=y" sdkconfig.ci-signed-probe
+            done
+            for flag in AP_PASSWORD STA_SSID STA_PASSWORD SMB_SERVER SMB_SHARE SMB_USER SMB_PASSWORD SMB_DOMAIN; do
+              grep -Fx "CONFIG_SMART_USB_POC_${flag}=\"\"" sdkconfig.ci-signed-probe
+            done
+            python - "$keys/baseline.lock" <<'PY'
+          import sys, yaml
+          with open(sys.argv[1]) as f: baseline = yaml.safe_load(f)
+          with open("dependencies.lock") as f: actual = yaml.safe_load(f)
+          for lock in (baseline, actual): lock.pop("manifest_hash", None)
+          assert actual == baseline, "C3 dependency resolution changed"
+          PY
+            cp "$keys/baseline.lock" dependencies.lock
           fi
           for flag in SMART_USB_OTA_FOUNDATION SMART_USB_SIGNED_OTA_PROBE SECURE_SIGNED_APPS_NO_SECURE_BOOT SECURE_SIGNED_APPS_RSA_SCHEME SECURE_SIGNED_ON_UPDATE SECURE_SIGNED_APPS SECURE_BOOT_BUILD_SIGNED_BINARIES BOOTLOADER_APP_ROLLBACK_ENABLE; do
             grep -Fx "CONFIG_${flag}=y" sdkconfig.ci-signed-probe

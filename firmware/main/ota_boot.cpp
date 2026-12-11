@@ -35,7 +35,7 @@ bool matches(const ExpectedImage &e,const VerifiedOtaImage &v){
 OtaBootSnapshot ota_boot_snapshot(){
     OtaBootSnapshot s;
     const auto interlock=InterlockNvs::read();
-#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+#ifdef SMARTUSB_STORAGE_COORDINATOR
     if(interlock!=BootInterlock::HOLD&&interlock!=BootInterlock::RELEASED)return s;
 #else
     if(interlock!=BootInterlock::HOLD)return s;

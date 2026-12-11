@@ -1,5 +1,6 @@
 #pragma once
 #include "interlock_record.hpp"
+#include "runtime_profile.hpp"
 #include "nvs.h"
 
 namespace smartusb {
@@ -9,7 +10,7 @@ class InterlockNvs {
 public:
     static BootInterlock read() {
         nvs_handle_t handle;
-        auto err=nvs_open("maintenance",NVS_READONLY,&handle);
+        auto err=nvs_open(maintenance_namespace(),NVS_READONLY,&handle);
         if(err==ESP_ERR_NVS_NOT_FOUND)return BootInterlock::ABSENT;
         if(err!=ESP_OK)return BootInterlock::INVALID;
         uint32_t value=0;
@@ -21,7 +22,7 @@ public:
     static bool initialize_hold() {
         return transition(BootInterlock::ABSENT,InterlockRecord::hold,BootInterlock::HOLD);
     }
-#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+#ifdef SMARTUSB_STORAGE_COORDINATOR
     // Only the serialized integrated coordinator may call these, after
     // native boot/expected-record and physical ownership checks.
     static bool enter_hold_from_released(){
@@ -35,7 +36,7 @@ private:
     static bool transition(BootInterlock from,uint32_t value,BootInterlock to){
         if(read()!=from)return false;
         nvs_handle_t handle;
-        auto err=nvs_open("maintenance",NVS_READWRITE,&handle);
+        auto err=nvs_open(maintenance_namespace(),NVS_READWRITE,&handle);
         if(err!=ESP_OK)return false;
         err=nvs_set_u32(handle,"hold_v1",value);
         if(err==ESP_OK)err=nvs_commit(handle);

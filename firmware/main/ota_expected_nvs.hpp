@@ -8,7 +8,7 @@ public:
     static ExpectedState read(ExpectedImage &out){
         out={};
         nvs_handle_t h;
-        auto err=nvs_open("maintenance",NVS_READONLY,&h);
+        auto err=nvs_open(maintenance_namespace(),NVS_READONLY,&h);
         if(err==ESP_ERR_NVS_NOT_FOUND)return ExpectedState::ABSENT;
         if(err!=ESP_OK)return ExpectedState::INVALID;
         ExpectedBytes bytes{};size_t len=bytes.size();
@@ -22,7 +22,7 @@ public:
         if(!expected.valid()||InterlockNvs::read()!=BootInterlock::HOLD||read(old)!=ExpectedState::ABSENT)return false;
         const auto bytes=encode_expected(expected);
         nvs_handle_t h;
-        auto err=nvs_open("maintenance",NVS_READWRITE,&h);
+        auto err=nvs_open(maintenance_namespace(),NVS_READWRITE,&h);
         if(err!=ESP_OK)return false;
         err=nvs_set_blob(h,"expected_v1",bytes.data(),bytes.size());
         if(err==ESP_OK)err=nvs_commit(h);
@@ -34,7 +34,7 @@ public:
         ExpectedImage old;
         if(InterlockNvs::read()!=BootInterlock::HOLD||read(old)!=ExpectedState::VALID||!(old==expected))return false;
         nvs_handle_t h;
-        auto err=nvs_open("maintenance",NVS_READWRITE,&h);
+        auto err=nvs_open(maintenance_namespace(),NVS_READWRITE,&h);
         if(err!=ESP_OK)return false;
         err=nvs_erase_key(h,"expected_v1");
         if(err==ESP_OK)err=nvs_commit(h);
