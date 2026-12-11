@@ -1,6 +1,6 @@
 # Piano implementativo c3 — LAN locale e replica multi-sede
 
-Data: 11/12/2026. Requisiti: [SPEC 04 v1.0](../specs/04-local-network-deployment.md), SPEC 01 v1.7 e SPEC 02 v0.5. SPEC 03 e piano C4/C5 restano riferimenti per layout/interlock/firma/rollback; le regole TLS/HMAC e auth incompatibili sono storiche per c3. Branch `feature/firmware-foundation`. Nessun merge, flash o nuovo gate fisico autorizzato da questo piano.
+Data: 11/12/2026. Requisiti: [SPEC 04 v1.1](../specs/04-local-network-deployment.md), SPEC 01 v1.7 e SPEC 02 v0.5. SPEC 03 e piano C4/C5 restano riferimenti per layout/interlock/firma/rollback; le regole TLS/HMAC e auth incompatibili sono storiche per c3. Branch `feature/firmware-foundation`. Nessun merge, flash o nuovo gate fisico autorizzato da questo piano.
 
 ## C3.0 — Baseline e inventario
 - [ ] Registrare HEAD, CI, configurazioni risolte legacy/c2 e test. Preservare Report Manager V9, stampa V8, mockup, layout OTA 16 MiB, secure_cfg riservata, main stack 12288 B.
@@ -10,7 +10,7 @@ Data: 11/12/2026. Requisiti: [SPEC 04 v1.0](../specs/04-local-network-deployment
 ## C3.1 — Profilo, factory setup e persistenza
 - [ ] Aggiungere profilo c3 esplicito, con metadata contratto incompatibile c1/c2 e stesso layout A/B; no TLS/HMAC obbligatori, no auto-burn/erase NVS, no console USB JTAG operativa non dimostrata.
 - [ ] Record NVS c3 versionati: identità/SSID per dispositivo, PSK casuale tramite RNG ESP-IDF, digest admin salato con KDF adeguata e parametri versionati, credenziali rete/SMB, configurazione attiva/candidata. Validare, commit/rilettura e gestione errori; distinguere factory non configurata da record corrotti. Niente segreti in log, status o export. Preservare record c2/secure_cfg e impostazioni non segrete compatibili; nessuna lettura automatica dei segreti c2. Test assenza, corruzione, reset interrotto, due dispositivi, rollback schema.
-- [ ] Setup iniziale AP WPA2 su 192.168.4.1, SSID unico, password temporaneamente su LCD, admin da impostare solo via AP; niente password condivise o AP aperto. Verificare che setup non conceda accesso admin/USB prima delle condizioni previste.
+- [ ] Setup iniziale AP WPA2 su 192.168.4.1, SSID SmartUSB-XXXXXX, PSK casuale 12 caratteri non ambigui (60 bit), verifica collisioni locali, password temporaneamente su LCD, admin scelto dall'utente da 8 a 63 byte, da impostare solo via AP; niente password condivise o AP aperto. Verificare che setup non conceda accesso admin/USB prima delle condizioni previste.
 
 ## C3.2 — Policy HTTP operatore/admin
 - [ ] Estrarre/riusare admin_session.hpp e field_admin_policy.hpp separando autorizzazione e trasporto. Classificare tutte le route come pubbliche minime/setup, operative, amministrative o vietate. Operatore senza login admin: consultazione, lettura, chiusura archivio e ritorno. Admin: impostazioni, segreti, manutenzione, OTA e release HOLD. Operazioni tecniche sperimentali non rese produttive. GET senza mutazioni.
