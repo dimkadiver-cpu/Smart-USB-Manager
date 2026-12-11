@@ -121,7 +121,7 @@ static void c3_render_network(){
         esp_ip4_addr_t addr{};addr.addr=htonl(subnet.ip);
         snprintf(ip,sizeof(ip),IPSTR,IP2STR(&addr));network="STA";
     }else if(c3_ap_on()){strcpy(ip,"192.168.4.1");network="AP";}
-    const auto mode=(!c3_factory.admin_configured||c3_trial.active()||c3_recovery_until)?
+    const auto mode=(!c3_factory.admin_configured||c3_trial.active()||c3_recovery_active)?
         smartusb::PanelMode::SETUP:smartusb::PanelMode::RECOVERY;
     field_lcd.show(mode,ip,"SD ?",network);
     const auto style=smartusb::panel_style(mode);
@@ -179,7 +179,7 @@ static esp_err_t c3_setup(httpd_req_t *req){
     smartusb::wipe_secret(password,sizeof(password));smartusb::wipe_secret(salt,sizeof(salt));
     if(!valid){smartusb::wipe_secret(&next,sizeof(next));return c3_reject(req,"400 Bad Request","Invalid password");}
     if(!c3_setup_store.configure_admin(next,true)){
-        smartusb::wipe_secret(&next,sizeof(next));c3_rf_ready=false;esp_wifi_stop();
+        smartusb::wipe_secret(&next,sizeof(next));c3_hide_setup();c3_rf_ready=false;esp_wifi_stop();
         return c3_reject(req,"503 Service Unavailable","Storage result uncertain; restart for recovery");
     }
     c3_factory=next;smartusb::wipe_secret(&next,sizeof(next));
@@ -238,6 +238,8 @@ static esp_err_t c3_network_start(httpd_req_t *req){
     if(!allows(Access::ADMIN_AP_WRITE,f)||!c3_header(req,"Content-Type","application/json"))
         return c3_reject(req,"403 Forbidden","Protected AP administration required");
     if(c3_trial.active())return c3_reject(req,"409 Conflict","Trial active");
+    if(strcmp(c3_net_result,"PERSISTENCE_UNCERTAIN")==0||strcmp(c3_net_result,"CONFIG_INVALID")==0)
+        return c3_reject(req,"409 Conflict","Network configuration needs recovery");
     cJSON *root=field_read_json(req,512);
     smartusb::StaProfile candidate;
     const bool valid=cJSON_IsObject(root)&&cJSON_GetArraySize(root)==3&&
@@ -253,7 +255,7 @@ static esp_err_t c3_network_start(httpd_req_t *req){
         smartusb::wipe_secret(&candidate,sizeof(candidate));return c3_reject(req,"409 Conflict","Trial unavailable");
     }
     c3_candidate_network=candidate;smartusb::wipe_secret(&candidate,sizeof(candidate));
-    c3_ap_off_pending=false;c3_recovery_until=0;
+    c3_ap_off_pending=false;c3_recovery_active=false;
     if(!c3_apply_sta(c3_candidate_network,true)){c3_restore_network();return c3_reject(req,"503 Service Unavailable","Trial failed; previous restored if available");}
     c3_net_result="CONNECTING";
     return c3_response(req,"202 Accepted","300 s trial; confirm from STA IP with new login");
@@ -263,6 +265,12 @@ static esp_err_t c3_network_confirm(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);c3_session_facts(req,f,src,dst);
     if(req->content_len||!allows(Access::ADMIN_STA_WRITE,f))
         return c3_reject(req,"403 Forbidden","Authenticated STA required");
+    if(!c3_trial.active()&&c3_has_active&&c3_ap_on()&&c3_sta_ready()&&
+       strcmp(c3_net_result,"PERSISTENCE_UNCERTAIN")!=0){
+        const auto err=c3_response(req,"200 OK","STA verified; protected AP can close");
+        if(err==ESP_OK)c3_ap_off_pending=true;
+        return err;
+    }
     if(!c3_trial.can_confirm(c3_now(),network_ip_epoch.load(),c3_matches(c3_candidate_network),
                             c3_sta_subnet(),true))
         return c3_reject(req,"409 Conflict","No fresh confirmed trial");
@@ -289,19 +297,25 @@ static esp_err_t c3_network_cancel(httpd_req_t *req){
 }
 static smartusb::ButtonDebouncer c3_button_debounce(true);
 static std::atomic<bool> c3_button_queued{false};
-static std::atomic<uint64_t> c3_button_release{0};
+static std::atomic<uint32_t> c3_button_release{0};
 static void c3_button_work(void *){
-    const auto now=c3_now(),at=c3_button_release.load();
-    if(now>=at&&now-at<=250&&!ownership.busy()&&!ownership.failed()){
-        if(c3_recover_ap())c3_render_network();
+    const auto now=static_cast<uint32_t>(c3_now()),at=c3_button_release.load();
+    if(c3_rf_ready&&uint32_t(now-at)<=250&&!ownership.busy()&&!ownership.failed()){
+        if(c3_recover_ap()){
+            if(!c3_factory.admin_configured&&field_lcd.show_factory_setup(c3_ap_name,c3_factory.ap_password)){
+                c3_show_secret=true;c3_display_until=c3_now()+120000;
+            }
+            c3_render_network();
+        }
     }
     c3_button_queued.store(false);
 }
 static void c3_button_sample(void *server){
+    if(!c3_rf_ready)return;
     const auto now=c3_now();
     const auto action=c3_button_debounce.sample(gpio_get_level(GPIO_NUM_0)==0,now);
     if(action!=smartusb::ButtonAction::SETUP||c3_button_queued.exchange(true))return;
-    c3_button_release.store(now);
+    c3_button_release.store(static_cast<uint32_t>(now));
     if(httpd_queue_work(static_cast<httpd_handle_t>(server),c3_button_work,nullptr)!=ESP_OK)
         c3_button_queued.store(false);
 }
@@ -316,12 +330,13 @@ static bool c3_start_button(httpd_handle_t server){
     return true;
 }
 static void c3_tick_work(void *){
+    if(!c3_rf_ready){c3_tick_pending.store(false);return;}
     if(c3_show_secret&&c3_now()>=c3_display_until)c3_hide_setup();
     c3_network_tick();c3_render_network();
     c3_tick_pending.store(false);
 }
 static void c3_tick(void *arg){
-    if(c3_tick_pending.exchange(true))return;
+    if(!c3_rf_ready||c3_tick_pending.exchange(true))return;
     if(httpd_queue_work(static_cast<httpd_handle_t>(arg),c3_tick_work,nullptr)!=ESP_OK)
         c3_tick_pending.store(false);
 }
@@ -354,7 +369,6 @@ static bool c3_start_setup(){
        esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,field_network_event,nullptr)!=ESP_OK)return false;
     network_event_ready=true;
     if(esp_wifi_start()!=ESP_OK)return false;
-    c3_rf_ready=true;
     httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.stack_size=12288;config.max_uri_handlers=12;
     config.recv_wait_timeout=5;config.send_wait_timeout=5;
     httpd_handle_t server=nullptr;
@@ -392,18 +406,25 @@ static bool c3_start_setup(){
             c3_rf_ready=false;httpd_stop(server);c3_hide_setup();esp_wifi_stop();return false;
         }
     }
-    c3_button_available=c3_start_button(server);
-    c3_has_active=c3_setup_store.network(c3_active_network)==LoadState::VALID;
-    if(c3_has_active){
-        // On normal configured boot, AP is off only if recovery input was initialized.
-        if(!c3_apply_sta(c3_active_network,!c3_button_available))c3_restore_network();
-        else c3_net_result="RECONNECTING";
-    }
     if(esp_timer_start_periodic(setup_timer,500000)!=ESP_OK){
         // No periodic work was armed; block all requests and hide the secret.
         c3_rf_ready=false;httpd_stop(server);c3_hide_setup();
         esp_timer_delete(setup_timer);esp_wifi_stop();return false;
     }
+    c3_button_available=c3_start_button(server);
+    const auto saved=c3_setup_store.network(c3_active_network);
+    c3_has_active=saved==LoadState::VALID;
+    if(saved==LoadState::INVALID){
+        // Keep the protected AP available for diagnosis, but do not use
+        // corrupt credentials or permit another network commit.
+        c3_net_result="CONFIG_INVALID";
+    }else if(c3_has_active){
+        // AP off on configured boot only after recovery input initialized.
+        if(!c3_apply_sta(c3_active_network,!c3_button_available)){
+            if(!c3_restore_network()&&!c3_ap_on())return false;
+        }else c3_net_result="RECONNECTING";
+    }
+    c3_rf_ready=true;
     ESP_LOGI(TAG,"C3 isolated commissioning network started; no storage or OTA");
     return true;
 }
