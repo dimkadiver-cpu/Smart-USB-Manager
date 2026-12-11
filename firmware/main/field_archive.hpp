@@ -107,6 +107,26 @@ inline bool pending_work(const string &jobs,const string &except={}){
     if(closedir(d)!=0)pending=true;
     return pending;
 }
+// Return to USB is not transaction recovery. Refuse even a partially staged
+// job, malformed marker, or unreadable/bounded scan. Absent work directory
+// on a normal acquisition volume is allowed.
+inline bool safe_to_return(const string &jobs){
+    DIR *d=opendir(jobs.c_str());
+    if(!d)return errno==ENOENT;
+    bool safe=true;unsigned visited=0;
+    for(;;){
+        errno=0;dirent *e=readdir(d);
+        if(!e){if(errno)safe=false;break;}
+        const string n=e->d_name;
+        if(n=="."||n=="..")continue;
+        if(++visited>256||!valid_job(n)||!directory(jobs+"/"+n)){safe=false;break;}
+        string ready,done;
+        if(!small(jobs+"/"+n+"/ready",ready,16)||ready!="READY\n"||
+           !small(jobs+"/"+n+"/done",done,16)||done!="DONE\n"){safe=false;break;}
+    }
+    if(closedir(d)!=0)safe=false;
+    return safe;
+}
 inline bool name_taken(const string &dir,const string &name){
     DIR *d=opendir(dir.c_str());if(!d)return true;
     bool taken=false;

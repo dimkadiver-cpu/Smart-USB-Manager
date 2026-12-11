@@ -3,6 +3,7 @@
 #ifdef CONFIG_SMART_USB_POC_BUTTON
 static smartusb::ButtonDebouncer button_debounce;
 static std::atomic<bool> button_queued{false};
+static std::atomic<bool> button_published{false};
 struct ButtonRequest {
     smartusb::ButtonAction action=smartusb::ButtonAction::NONE;
     uint64_t released_ms=0;
@@ -33,6 +34,7 @@ static bool button_protected_ap(){
 }
 static void field_button_work(void *){
     // Published before queueing, exclusively owned until this callback ends.
+    if(!button_published.exchange(false)){button_queued.store(false);return;}
     const ButtonRequest r=button_request;
     const uint64_t now=static_cast<uint64_t>(esp_timer_get_time()/1000);
     if(r.context!=button_context.load()||now<r.released_ms||now-r.released_ms>250){
@@ -62,8 +64,10 @@ static void field_button_sample(void *server){
     const auto action=button_debounce.sample(gpio_get_level(GPIO_NUM_0)==0,now);
     if(action==smartusb::ButtonAction::NONE||button_queued.exchange(true))return;
     button_request={action,now,button_context.load()};
-    if(httpd_queue_work(static_cast<httpd_handle_t>(server),field_button_work,nullptr)!=ESP_OK)
-        button_queued.store(false);
+    button_published.store(true);
+    if(httpd_queue_work(static_cast<httpd_handle_t>(server),field_button_work,nullptr)!=ESP_OK){
+        button_published.store(false);button_queued.store(false);
+    }
 }
 #endif
 [[maybe_unused]] static void field_button_start(httpd_handle_t server){

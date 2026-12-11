@@ -9,7 +9,7 @@ cp tools/libsmb2-probe.cmake "$tmp/libsmb2/CMakeLists.txt"
 printf '%s\n' 'CONFIG_SMART_USB_POC_AP_PASSWORD="CI-compile-only"' 'CONFIG_SMART_USB_POC_ARCHIVE_TEST=y' 'CONFIG_SMART_USB_POC_LCD=y' 'CONFIG_SMART_USB_POC_LED=y' 'CONFIG_SMART_USB_POC_BUTTON=y' > "$tmp/smb.defaults"
 idf.py -B build-smb-probe -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.poc.defaults;$tmp/smb.defaults" -D SDKCONFIG=sdkconfig.smb-probe -D SMARTUSB_SMB_TEST=ON -D EXTRA_COMPONENT_DIRS="$tmp/libsmb2" -D 'COMPONENTS=main;libsmb2' build
 test -s build-smb-probe/esp-idf/libsmb2/liblibsmb2.a
-for flag in HANDOFF ARCHIVE_TEST LCD LED; do
+for flag in HANDOFF ARCHIVE_TEST LCD LED BUTTON; do
     grep -Fx "CONFIG_SMART_USB_POC_${flag}=y" sdkconfig.smb-probe
 done
 xtensa-esp32s3-elf-nm build-smb-probe/smart_usb_manager.elf > "$tmp/smb-symbols.txt"
