@@ -243,20 +243,46 @@ try{
   ws=new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((ok,fail)=>{ws.addEventListener("open",ok,{once:true});ws.addEventListener("error",fail,{once:true});});
   let id=0;
-  async function evaluate(expression){
+  async function cdp(method,params){
     const seq=++id;
     return new Promise((ok,fail)=>{
       const timer=setTimeout(()=>{ws.removeEventListener("message",listener);fail(Error("CDP response timeout"));},3000);
       function listener(event){
         const m=JSON.parse(event.data);if(m.id!==seq)return;
         clearTimeout(timer);ws.removeEventListener("message",listener);
-        if(m.error||m.result?.exceptionDetails)fail(Error(JSON.stringify(m)));else ok(m.result.result.value);
+        if(m.error||m.result?.exceptionDetails)fail(Error(JSON.stringify(m)));else ok(m.result);
       }
-      ws.addEventListener("message",listener);ws.send(JSON.stringify({id:seq,method:"Runtime.evaluate",params:{expression,returnByValue:true}}));
+      ws.addEventListener("message",listener);ws.send(JSON.stringify({id:seq,method,params}));
     });
   }
+  const evaluate=async expression=>(await cdp("Runtime.evaluate",{expression,returnByValue:true})).result.value;
   const status=await poll(()=>evaluate('document.querySelector("#browser-test-result")?.textContent || ""'));
   if(status!=="BROWSER_TEST_PASS")throw Error("Browser test failed: "+status);
+  if(fieldMode){
+    const inspect=()=>{
+      const dialog=document.querySelector("#field-settings-dialog");
+      document.querySelector('[aria-label="Impostazioni"]').click();
+      const bounds=dialog.getBoundingClientRect();
+      if(!dialog.open||bounds.left< -1||bounds.right>innerWidth+1||bounds.top< -1||bounds.bottom>innerHeight+1)throw Error("Settings dialog outside viewport");
+      const nav=dialog.querySelector(".settings-nav"),content=dialog.querySelector(".settings-form");
+      const buttons=[...nav.querySelectorAll("button")];
+      if(buttons.length!==8)throw Error("Settings navigation incomplete");
+      for(const button of buttons){
+        button.click();
+        if(button.getAttribute("aria-current")!=="true"||content.clientWidth<=0||content.clientHeight<=0)throw Error("Unavailable settings category: "+button.textContent);
+        const shown=[...content.children].filter(n=>!n.hidden);
+        if(!shown.length||shown.some(n=>n.getBoundingClientRect().right>bounds.right+1))throw Error("Settings panel exceeds dialog: "+button.textContent);
+      }
+      document.querySelector("#field-settings-close").click();
+      return true;
+    };
+    for(const [width,height] of [[1280,800],[390,844]]){
+      await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+      if(!await evaluate("("+inspect.toString()+")()"))throw Error("Settings responsive test failed");
+    }
+    await cdp("Emulation.clearDeviceMetricsOverride",{});
+    console.log("PASS Chromium settings responsive bounds and category navigation: 1280x800, 390x844");
+  }
 }finally{
   ws?.close();
   function signal(sig){try{if(process.platform==="win32")chrome.kill(sig);else if(chrome.pid)process.kill(-chrome.pid,sig);}catch(e){if(e.code!=="ESRCH")throw e;}}
