@@ -16,6 +16,7 @@ inline constexpr Route routes[] = {
     {Method::GET,"/",Access::LOCAL_PAGE},
     {Method::GET,"/report",Access::LOCAL_PAGE},
     {Method::GET,"/admin.js",Access::LOCAL_PAGE},
+    {Method::GET,"/api/c3/challenge",Access::LOCAL_PAGE},
     {Method::GET,"/api/status",Access::OPERATOR_READ},
     {Method::GET,"/api/field/list",Access::OPERATOR_READ},
     {Method::GET,"/api/field/file",Access::OPERATOR_READ},
