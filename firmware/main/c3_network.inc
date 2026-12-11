@@ -9,8 +9,22 @@ static uint32_t c3_retry_ms=1000;
 static const char *c3_net_result="AP_ONLY";
 static uint32_t c3_admin_src=0,c3_admin_dst=0;
 static bool c3_button_available=false;
-static bool c3_recovery_active=false;
+static bool c3_recovery_active=false,c3_persistence_uncertain=false;
+static std::atomic<uint32_t> c3_assoc_epoch{0},c3_ip_assoc_epoch{0};
+static uint32_t c3_trial_assoc_epoch=0;
 static uint32_t c3_proof_ip=0,c3_proof_epoch=0;
+static void c3_connection_event(void *arg,esp_event_base_t base,int32_t id,void *data){
+    // Observe both a new association and subsequent DHCP. The legacy event
+    // helper retains its original semantics for c1/c2.
+    if(base==WIFI_EVENT&&id==WIFI_EVENT_STA_CONNECTED){
+        c3_assoc_epoch.fetch_add(1);c3_ip_assoc_epoch.store(0);network_got_ip.store(false);
+    }else if(base==WIFI_EVENT&&(id==WIFI_EVENT_STA_DISCONNECTED||id==WIFI_EVENT_STA_STOP)){
+        c3_ip_assoc_epoch.store(0);
+    }else if(base==IP_EVENT&&id==IP_EVENT_STA_GOT_IP){
+        c3_ip_assoc_epoch.store(c3_assoc_epoch.load());
+    }else if(base==IP_EVENT&&id==IP_EVENT_STA_LOST_IP)c3_ip_assoc_epoch.store(0);
+    field_network_event(arg,base,id,data);
+}
 static bool c3_ap_on(){
     wifi_mode_t m{};
     esp_netif_ip_info_t info{};
@@ -44,7 +58,7 @@ static void c3_revoke(){
 }
 static bool c3_apply_sta(const smartusb::StaProfile &p,bool keep_ap){
     if(!smartusb::valid_sta(p))return false;
-    network_got_ip.store(false);
+    network_got_ip.store(false);c3_ip_assoc_epoch.store(0);
     esp_wifi_disconnect();
     auto err=esp_wifi_set_mode(keep_ap?WIFI_MODE_APSTA:WIFI_MODE_STA);
     if(err==ESP_OK)err=esp_netif_set_hostname(field_sta,p.hostname);
@@ -75,7 +89,10 @@ static bool c3_restore_network(){
 static bool c3_sta_ready(){
     const auto sta=c3_sta_subnet();
     const auto &p=c3_trial.active()?c3_candidate_network:c3_active_network;
-    return c3_try_sta&&smartusb::c3::sta_subnet_ok(sta)&&c3_matches(p);
+    const auto assoc=c3_assoc_epoch.load();
+    return c3_try_sta&&assoc!=0&&c3_ip_assoc_epoch.load()==assoc&&
+        (!c3_trial.active()||assoc!=c3_trial_assoc_epoch)&&
+        smartusb::c3::sta_subnet_ok(sta)&&c3_matches(p);
 }
 static void c3_network_tick(){
     const auto now=c3_now();
@@ -91,11 +108,11 @@ static void c3_network_tick(){
     if(c3_sta_ready()){
         c3_retry_ms=1000;c3_retry_at=now+15000;
         if(c3_trial.active())c3_net_result="AWAITING_STA_CONFIRM";
-        else if(!c3_ap_on()&&strcmp(c3_net_result,"PERSISTENCE_UNCERTAIN")!=0)c3_net_result="CONNECTED";
+        else if(!c3_ap_on()&&!c3_persistence_uncertain)c3_net_result="CONNECTED";
         if(c3_ap_off_pending&&(sta.ip!=c3_proof_ip||network_ip_epoch.load()!=c3_proof_epoch)){
             c3_ap_off_pending=false;c3_net_result="RECONFIRM_STA";
         }
-        if(c3_ap_off_pending&&c3_button_available&&!c3_trial.active()){
+        if(c3_ap_off_pending&&c3_button_available&&!c3_trial.active()&&!c3_persistence_uncertain&&c3_protected_ap()){
             if(esp_wifi_set_mode(WIFI_MODE_STA)==ESP_OK){
                 c3_ap_off_pending=false;c3_recovery_active=false;c3_net_result="CONNECTED";
             }
@@ -117,6 +134,7 @@ static bool c3_recover_ap(){
     if(esp_wifi_get_mode(&mode)!=ESP_OK)return false;
     if(mode==WIFI_MODE_STA&&esp_wifi_set_mode(WIFI_MODE_APSTA)!=ESP_OK)return false;
     if(mode!=WIFI_MODE_STA&&mode!=WIFI_MODE_AP&&mode!=WIFI_MODE_APSTA)return false;
-    c3_ap_off_pending=false;c3_recovery_active=true;c3_net_result="RECOVERY_AP";
+    c3_ap_off_pending=false;c3_recovery_active=true;
+    if(!c3_persistence_uncertain)c3_net_result="RECOVERY_AP";
     return true;
 }
