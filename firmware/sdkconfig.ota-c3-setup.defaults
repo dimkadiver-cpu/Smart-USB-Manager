@@ -1,0 +1,5 @@
+# Additional opt-in for isolated signed C3 commissioning test only.
+# Apply after sdkconfig.ota-c3-foundation.defaults. Not a release image.
+CONFIG_SMART_USB_POC_LCD=y
+CONFIG_SMART_USB_POC_LED=y
+CONFIG_SMART_USB_C3_HTTP_SETUP=y
