@@ -244,6 +244,23 @@ static bool c3_start_setup(){
     config.recv_wait_timeout=5;config.send_wait_timeout=5;
     httpd_handle_t server=nullptr;
     if(httpd_start(&server,&config)!=ESP_OK){c3_rf_ready=false;esp_wifi_stop();return false;}
+    esp_timer_handle_t setup_timer=nullptr;
+    if(state==SetupState::NEED_ADMIN){
+        // Arm hiding before rendering. If it cannot be scheduled, fail closed.
+        esp_timer_create_args_t args{};args.callback=c3_tick;args.arg=server;args.name="c3_setup_lcd";
+        esp_timer_handle_t &handle=setup_timer;
+        if(esp_timer_create(&args,&handle)!=ESP_OK){
+            httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
+        }
+        c3_display_until=c3_now()+120000;
+        c3_show_secret=true;
+        if(!field_lcd.show_factory_setup(c3_ap_name,c3_factory.ap_password)){
+            c3_hide_setup();esp_timer_delete(handle);httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
+        }
+        if(esp_timer_start_periodic(handle,500000)!=ESP_OK){
+            c3_hide_setup();esp_timer_delete(handle);httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
+        }
+    }else field_lcd.show(smartusb::PanelMode::RECOVERY,"192.168.4.1","SD ?","AP");
     const struct {const char *path;httpd_method_t method;esp_err_t (*fn)(httpd_req_t *);} routes[]={
         {"/",HTTP_GET,c3_root},{"/api/c3/challenge",HTTP_GET,c3_challenge},
         {"/api/admin/setup",HTTP_POST,c3_setup},{"/api/admin/login",HTTP_POST,c3_login},
@@ -252,23 +269,10 @@ static bool c3_start_setup(){
     for(const auto &r:routes){
         httpd_uri_t u{};u.uri=r.path;u.method=r.method;u.handler=r.fn;
         if(httpd_register_uri_handler(server,&u)!=ESP_OK){
-            httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
+            if(setup_timer){esp_timer_stop(setup_timer);esp_timer_delete(setup_timer);}
+            c3_hide_setup();httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
         }
     }
-    if(state==SetupState::NEED_ADMIN){
-        // Arm hiding before rendering. If it cannot be scheduled, fail closed.
-        esp_timer_create_args_t args{};args.callback=c3_tick;args.arg=server;args.name="c3_setup_lcd";
-        esp_timer_handle_t handle=nullptr;
-        if(esp_timer_create(&args,&handle)!=ESP_OK){
-            httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
-        }
-        c3_display_until=c3_now()+120000;
-        c3_show_secret=true;
-        field_lcd.show_factory_setup(c3_ap_name,c3_factory.ap_password);
-        if(esp_timer_start_periodic(handle,500000)!=ESP_OK){
-            c3_hide_setup();esp_timer_delete(handle);httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
-        }
-    }else field_lcd.show(smartusb::PanelMode::RECOVERY,"192.168.4.1","SD ?","AP");
     ESP_LOGI(TAG,"C3 isolated commissioning AP started; no storage or OTA");
     return true;
 }
