@@ -147,6 +147,10 @@ Non duplicare pannelli. Non costruire account individuali, integrazione Windows 
 
 Il mockup applica le impostazioni non segrete con un unico salvataggio delle modifiche di tutte le categorie, conserva le bozze durante la navigazione e chiede conferma prima di scartarle. Persistenza locale browser best effort, esplicitamente segnalata se non disponibile; non equivale alla NVS del dispositivo. Import/export JSON di configurazione demo senza password, utente SMB o logo nell'export; ripristino dei valori iniziali solo dopo salvataggio, senza toccare i CSV. Il logo demo è opzionalmente persistito localmente. Password demo fissa; credenziali reali non richieste. Anteprima di luminosità, rotazione, attenuazione e LED, soglia SD su percentuale simulata; backup e rete restano simulati, nessuna connessione reale. Il firmware deve implementare persistenza condivisa e protezione amministrativa come sopra, non riutilizzare localStorage o la password demo in produzione.
 
+### Manutenzione firmware OTA (incremento C5)
+
+Aggiornamento manuale autenticato da browser, due slot applicativi e rollback sono previsti dal piano v1.9 dopo il primo collaudo TL2310. Il contratto tecnico candidato è in [SPEC 03 — OTA, migrazione flash e manutenzione](03-ota-migration.md), da revisionare prima del codice. Non modifica il gate di rilascio host, non autorizza eFuse, flash o uso produttivo. Restano valide le protezioni della presente SPEC.
+
 ### Display e pulsante
 
 Display 160×80 da confermare, stato leggibile con IP, USB pronta/in pausa, offline, archiviazione/recupero/errore. LED coerente (verde acquisizione, blu consultazione, giallo attività, rosso errore; setup viola), nessuna indicazione falsa di USB pronta. Logo opzionale preparato dal browser in formato limitato RGB565. Pulsante valutato al rilascio: breve <3 s display; 3–<10 s ritorno senza archiviare; ≥10 s setup. Non interrompere scritture critiche; verificare BOOT sulla revisione reale.
