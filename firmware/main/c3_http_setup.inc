@@ -289,7 +289,7 @@ static esp_err_t c3_network_start(httpd_req_t *req){
     if(!allows(Access::ADMIN_AP_WRITE,f)||!c3_header(req,"Content-Type","application/json")||httpd_req_get_hdr_value_len(req,"Transfer-Encoding"))
         return c3_reject(req,"403 Forbidden","Protected AP administration required");
     if(c3_trial.active())return c3_reject(req,"409 Conflict","Trial active");
-    if(strcmp(c3_net_result,"PERSISTENCE_UNCERTAIN")==0||strcmp(c3_net_result,"CONFIG_INVALID")==0)
+    if(c3_persistence_uncertain||strcmp(c3_net_result,"CONFIG_INVALID")==0)
         return c3_reject(req,"409 Conflict","Network configuration needs recovery");
     cJSON *root=field_read_json(req,512);
     smartusb::StaProfile candidate;
@@ -305,6 +305,7 @@ static esp_err_t c3_network_start(httpd_req_t *req){
     if(!c3_trial.begin(c3_now(),network_ip_epoch.load())){
         smartusb::wipe_secret(&candidate,sizeof(candidate));return c3_reject(req,"409 Conflict","Trial unavailable");
     }
+    c3_trial_assoc_epoch=c3_assoc_epoch.load();
     c3_candidate_network=candidate;smartusb::wipe_secret(&candidate,sizeof(candidate));
     c3_ap_off_pending=false;c3_recovery_active=false;
     if(!c3_apply_sta(c3_candidate_network,true)){c3_restore_network();return c3_reject(req,"503 Service Unavailable","Trial failed; previous restored if available");}
@@ -318,18 +319,18 @@ static esp_err_t c3_network_confirm(httpd_req_t *req){
         return c3_reject(req,"403 Forbidden","Authenticated STA required");
     const auto proof_ip=c3_sta_subnet().ip,proof_epoch=network_ip_epoch.load();
     if(proof_ip!=ntohl(dst))return c3_reject(req,"409 Conflict","STA address changed");
-    if(!c3_trial.active()&&c3_has_active&&c3_ap_on()&&c3_sta_ready()&&
-       strcmp(c3_net_result,"PERSISTENCE_UNCERTAIN")!=0){
+    if(c3_persistence_uncertain)return c3_reject(req,"409 Conflict","Persistence uncertain; restart for recovery");
+    if(!c3_trial.active()&&c3_has_active&&c3_ap_on()&&c3_sta_ready()){
         const auto err=c3_response(req,"200 OK","STA verified; protected AP can close");
         if(err==ESP_OK){c3_proof_ip=proof_ip;c3_proof_epoch=proof_epoch;c3_ap_off_pending=true;}
         return err;
     }
-    if(!c3_trial.can_confirm(c3_now(),network_ip_epoch.load(),c3_matches(c3_candidate_network),
-                            c3_sta_subnet(),true))
+    if(!c3_trial.can_confirm(c3_now(),proof_epoch,c3_sta_ready(),c3_sta_subnet(),true)||
+       c3_sta_subnet().ip!=proof_ip||network_ip_epoch.load()!=proof_epoch)
         return c3_reject(req,"409 Conflict","No fresh confirmed trial");
     if(!c3_setup_store.save_network(c3_candidate_network,true)){
         // A failed commit/readback can be ambiguous. Do not retry or turn off AP.
-        c3_restore_network();c3_net_result="PERSISTENCE_UNCERTAIN";
+        c3_restore_network();c3_persistence_uncertain=true;c3_net_result="PERSISTENCE_UNCERTAIN";
         return c3_reject(req,"503 Service Unavailable","Persistence uncertain; inspect after restart");
     }
     c3_active_network=c3_candidate_network;c3_has_active=true;
@@ -418,8 +419,8 @@ static bool c3_start_setup(){
     cfg.ap.channel=1;cfg.ap.max_connection=4;cfg.ap.authmode=WIFI_AUTH_WPA2_PSK;
     const bool applied=esp_wifi_set_config(WIFI_IF_AP,&cfg)==ESP_OK;
     smartusb::wipe_secret(&cfg,sizeof(cfg));
-    if(!applied||esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,field_network_event,nullptr)!=ESP_OK||
-       esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,field_network_event,nullptr)!=ESP_OK)return false;
+    if(!applied||esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,c3_connection_event,nullptr)!=ESP_OK||
+       esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,c3_connection_event,nullptr)!=ESP_OK)return false;
     network_event_ready=true;
     if(esp_wifi_start()!=ESP_OK)return false;
     httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.stack_size=12288;config.max_uri_handlers=12;
@@ -470,7 +471,7 @@ static bool c3_start_setup(){
     if(saved==LoadState::INVALID){
         // Keep the protected AP available for diagnosis, but do not use
         // corrupt credentials or permit another network commit.
-        c3_net_result="CONFIG_INVALID";
+        c3_persistence_uncertain=true;c3_net_result="CONFIG_INVALID";
     }else if(c3_has_active){
         // AP off on configured boot only after recovery input initialized.
         if(!c3_apply_sta(c3_active_network,!c3_button_available)){
