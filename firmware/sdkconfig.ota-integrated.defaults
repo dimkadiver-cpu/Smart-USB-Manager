@@ -1,0 +1,11 @@
+# P5 candidate for controlled PC tests only, not validated on the TL2310.
+# Apply after foundation and signed defaults. Use a fresh sdkconfig.
+# No credentials, hardware secure boot or automatic eFuse provisioning.
+CONFIG_SMART_USB_OTA_INTEGRATED=y
+CONFIG_SMART_USB_SECURE_STORE_PROBE=y
+CONFIG_SMART_USB_HTTPS_PROBE=y
+CONFIG_SMART_USB_POC_HANDOFF=y
+CONFIG_SMART_USB_POC_LED=y
+CONFIG_SMART_USB_POC_LCD=y
+CONFIG_SMART_USB_POC_BUTTON=y
+CONFIG_SMART_USB_POC_ARCHIVE_TEST=y

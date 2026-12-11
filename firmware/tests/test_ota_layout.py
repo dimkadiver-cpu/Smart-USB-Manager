@@ -45,6 +45,16 @@ class LayoutTests(unittest.TestCase):
             self.assertLessEqual(previous_end, 0x1000000)
         self.assertEqual(0x1000000 - previous_end, 0x9DE000)
 
+    def test_integrated_opt_in(self):
+        profile = (ROOT / "sdkconfig.ota-integrated.defaults").read_text().splitlines()
+        for flag in ("OTA_INTEGRATED", "SECURE_STORE_PROBE", "HTTPS_PROBE",
+                     "POC_HANDOFF", "POC_LED", "POC_LCD", "POC_BUTTON", "POC_ARCHIVE_TEST"):
+            self.assertIn("CONFIG_SMART_USB_" + flag + "=y", profile)
+        legacy = (ROOT / "sdkconfig.defaults").read_text().splitlines()
+        self.assertNotIn("CONFIG_SMART_USB_OTA_INTEGRATED=y", legacy)
+        self.assertNotIn("CONFIG_SECURE_BOOT=y", profile)
+        self.assertNotIn("CONFIG_NVS_ENCRYPTION=y", profile)
+
     def test_legacy_not_switched(self):
         defaults = (ROOT / "sdkconfig.defaults").read_text(encoding="utf-8")
         self.assertIn("CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y", defaults.splitlines())

@@ -237,6 +237,8 @@ const test=async function(csv,fieldMode){
       $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
       assert(settingsDialog.querySelector(".settings-grid").hidden&&!secureLogin,"secure logout closes admin controls");
       $("#field-settings-close").click();
+      remoteSecure=false;remoteOwner="USB_HOST";await fieldRefresh();
+      assert(!settingsDialog.querySelector(".settings-grid").hidden,"restore legacy fixture for responsive checks");
     }finally{globalThis.fetch=originalFetch;globalThis.confirm=originalConfirm;}
   }
   done.textContent="BROWSER_TEST_PASS";

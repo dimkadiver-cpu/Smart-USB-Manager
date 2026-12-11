@@ -110,7 +110,11 @@ static void refresh_field_led() {
             snprintf(ip,sizeof(ip),IPSTR,IP2STR(&ap_info.ip));network="AP";
         }
     }
-    const auto mode=smartusb::panel_mode({ownership.owner(),ownership.failed(),ownership.busy(),device_starting,setup,panel_work});
+    auto mode=smartusb::panel_mode({ownership.owner(),ownership.failed(),ownership.busy(),device_starting,setup,panel_work});
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    if(!runtime_storage_allowed&&!device_starting&&!ownership.failed())
+        mode=smartusb::PanelMode::RECOVERY;
+#endif
     const auto style=smartusb::panel_style(mode);
     static auto last_mode=smartusb::PanelMode::ERROR;
     static char last_ip[16]{};

@@ -159,12 +159,16 @@ jobs:
           path: firmware/smb-probe.log
           retention-days: 14
   signed-ota-compile-only:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [isolated, integrated]
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Compile isolated signed HOLD profile and check signature fixtures
+      - name: Compile signed profile and check signature fixtures
         shell: bash
         working-directory: firmware
         run: |
@@ -180,7 +184,39 @@ jobs:
           openssl pkey -in "$keys/wrong.pem" -pubout -out "$keys/wrong-public.pem"
           printf 'CONFIG_SECURE_BOOT_SIGNING_KEY="%s"\n' "$keys/sign.pem" > sdkconfig.ci-signed-key.defaults
           printf '%s\n' 'CONFIG_SMART_USB_SECURE_STORE_PROBE=y' 'CONFIG_SMART_USB_HTTPS_PROBE=y' >> sdkconfig.ci-signed-key.defaults
-          idf.py -B build-signed-probe -D "PROJECT_VER=ota-l1-c1-${GITHUB_SHA:0:12}" -D SDKCONFIG=sdkconfig.ci-signed-probe -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.ota-foundation.defaults;sdkconfig.ota-signed-probe.defaults;sdkconfig.ci-signed-key.defaults' build
+          cp dependencies.lock "$keys/baseline.lock"
+          defaults='sdkconfig.defaults;sdkconfig.ota-foundation.defaults;sdkconfig.ota-signed-probe.defaults'
+          extra=()
+          if [ '${{ matrix.profile }}' = integrated ]; then
+            git clone --depth 1 --branch libsmb2-6.2 https://github.com/sahlberg/libsmb2.git "$keys/libsmb2"
+            test "$(git -C "$keys/libsmb2" rev-parse HEAD)" = d67e213a5c4e7e4969fd81f0b95e4ca5831fbba1
+            cp tools/libsmb2-probe.cmake "$keys/libsmb2/CMakeLists.txt"
+            defaults="$defaults;sdkconfig.ota-integrated.defaults"
+            extra=(-D SMARTUSB_SMB_TEST=ON -D "EXTRA_COMPONENT_DIRS=$keys/libsmb2" -D 'COMPONENTS=main;libsmb2')
+          fi
+          idf.py -B build-signed-probe -D "PROJECT_VER=ota-l1-c1-${GITHUB_SHA:0:12}" -D SDKCONFIG=sdkconfig.ci-signed-probe -D "SDKCONFIG_DEFAULTS=$defaults;sdkconfig.ci-signed-key.defaults" "${extra[@]}" build
+          if [ '${{ matrix.profile }}' = integrated ]; then
+            for flag in OTA_INTEGRATED POC_HANDOFF POC_LED POC_LCD POC_BUTTON POC_ARCHIVE_TEST; do
+              grep -Fx "CONFIG_SMART_USB_${flag}=y" sdkconfig.ci-signed-probe
+            done
+            xtensa-esp32s3-elf-nm build-signed-probe/smart_usb_manager.elf > "$keys/symbols"
+            for symbol in smb2_connect_share esp_ota_begin httpd_ssl_start tinyusb_driver_install; do
+              grep -E "[[:space:]][Tt][[:space:]]${symbol}$" "$keys/symbols"
+            done
+            python - "$keys/baseline.lock" <<'PY'
+          import sys, yaml
+          with open(sys.argv[1]) as f:
+              baseline = yaml.safe_load(f)
+          with open("dependencies.lock") as f:
+              actual = yaml.safe_load(f)
+          for lock in (baseline, actual):
+              lock.pop("manifest_hash", None)
+          assert actual == baseline, "Integrated dependency resolution changed"
+          PY
+            cp "$keys/baseline.lock" dependencies.lock
+          else
+            grep -Fx '# CONFIG_SMART_USB_OTA_INTEGRATED is not set' sdkconfig.ci-signed-probe
+          fi
           for flag in SMART_USB_OTA_FOUNDATION SMART_USB_SIGNED_OTA_PROBE SMART_USB_SECURE_STORE_PROBE SMART_USB_HTTPS_PROBE SECURE_SIGNED_APPS_NO_SECURE_BOOT SECURE_SIGNED_APPS_RSA_SCHEME SECURE_SIGNED_ON_UPDATE SECURE_SIGNED_APPS SECURE_BOOT_BUILD_SIGNED_BINARIES BOOTLOADER_APP_ROLLBACK_ENABLE; do
             grep -Fx "CONFIG_${flag}=y" sdkconfig.ci-signed-probe
           done
