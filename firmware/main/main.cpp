@@ -32,6 +32,9 @@
 #include "nvs_flash.h"
 #ifdef CONFIG_SMART_USB_OTA_FOUNDATION
 #include "interlock_nvs.hpp"
+#ifdef CONFIG_SMART_USB_SECURE_STORE_PROBE
+#include "secure_sta_store.hpp"
+#endif
 #endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -446,6 +449,11 @@ extern "C" void app_main() {
     }
     field_lcd.show(smartusb::PanelMode::RECOVERY,"OFFLINE","SD ?","OFF");field_led.color(255,110,0);
     ESP_LOGI(TAG,"OTA foundation: durable HOLD, MSC/network disabled; no release path");
+#ifdef CONFIG_SMART_USB_SECURE_STORE_PROBE
+    static smartusb::SecureStaStore secure_store;
+    const auto secure_result=secure_store.open(CONFIG_SMART_USB_HMAC_KEY_ID);
+    ESP_LOGI(TAG,"Secure partition probe: %s (no credentials written)",esp_err_to_name(secure_result));
+#endif
 #else
     const auto token = ownership.begin(Owner::USB_HOST);
     const bool success = start_usb();

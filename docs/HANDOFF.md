@@ -2,6 +2,10 @@
 
 Aggiornato 2026-12-11 — prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei, 403 admin con fix candidato CI PASS ma non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Prossimo incremento C4 + C5 (piano v1.9). Nessun rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5 e mockup approvato restano baseline.
 
+## Incremento P3 — storage protetto, adapter isolato (11/12/2026)
+
+Verificato direttamente sorgente ESP-IDF v5.5.4 nvs_sec_provider.c: read_security_cfg_hmac deriva chiavi soltanto se HMAC_UP esistente; generate_keys_hmac può programmare eFuse e non va invocato. Aggiunto record STA v1 con validazione/limiti/azzeramento buffer e test sintetici, adapter secure_cfg con controllo geometria, slot HMAC_UP già presente, read/write/purpose lock, derivazione esplicita e nvs_flash_secure_init_partition; load/save blob unico, commit/rilettura, nessun fallback/auto-erase. Save richiede prova STA autenticata dal futuro coordinatore; nessun chiamante HTTP. Profilo probe opt-in UART-only in HOLD senza rete/MSC; CI lo compila, default OFF, nessun artefatto distribuito. Non flashare, non inizializzare secure_cfg reale prima di revisione layout e autorizzazione provisioning; eFuse invariata. Le password non sono ancora persistenti nel firmware operativo; HTTPS, login e verifica STA restano da integrare. Non rappresentare il probe come protezione fisicamente collaudata.
+
 ## Incremento P3 — rete RAM, riconnessione e gate AP (11/12/2026)
 
 - Aggiunta policy pura rete con backoff limitato, precedenza recupero AP, gate spegnimento AP (STA stabile 30 s, prova raggiungibilità della sessione corrente, admin protetto, recupero disponibile, nessun client AP/operazione/setup). Test nativi inclusi.

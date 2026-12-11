@@ -19,6 +19,8 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/device_policy"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_network_policy.cpp -o "$tmp/network_policy"
 "$tmp/network_policy"
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_secure_sta_record.cpp -o "$tmp/secure_sta_record"
+"$tmp/secure_sta_record"
 python3 tests/test_recovery_scenarios.py
 python3 tests/test_ota_layout.py
 python3 tools/build_field_report.py "$tmp/field.html"

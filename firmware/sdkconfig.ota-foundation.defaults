@@ -4,3 +4,5 @@
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_ota.csv"
 CONFIG_SMART_USB_OTA_FOUNDATION=y
+# CONFIG_NVS_ENCRYPTION is not set
+# Probe defaults OFF; CI enables compile-only on its private configuration.
