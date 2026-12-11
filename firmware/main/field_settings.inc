@@ -43,19 +43,6 @@ static esp_err_t field_settings_read(char *buffer,bool &present) {
     if(err==ESP_OK)present=true;
     return err;
 }
-static void field_brand_apply(const char *saved){
-    cJSON *root=cJSON_Parse(saved);
-    const auto *item=root?cJSON_GetObjectItemCaseSensitive(root,"print-company"):nullptr;
-    smartusb::panel_brand(cJSON_IsString(item)&&item->valuestring[0]?item->valuestring:"SMART USB",lcd_brand);
-    if(root)cJSON_Delete(root);
-}
-static void field_brand_load(){
-    auto *buf=new(std::nothrow) char[FIELD_SETTINGS_MAX+1]{};
-    if(!buf)return;
-    bool present=false;
-    if(field_settings_read(buf,present)==ESP_OK&&present)field_brand_apply(buf);
-    delete[] buf;
-}
 static void field_settings_revision(const char *text,bool present,char (&out)[16]){
     if(!present){strcpy(out,"none");return;}
     uint32_t hash=2166136261u;
@@ -129,7 +116,6 @@ static esp_err_t field_settings_post(httpd_req_t *req){
         if(err==ESP_OK)err=nvs_commit(handle);
         nvs_close(handle);
     }
-    if(err==ESP_OK){field_brand_apply(normalized);refresh_field_led();}
     const auto result=err==ESP_OK?field_settings_response(req,normalized,true):reply(req,"503 Service Unavailable","NVS write/commit failed");
     cJSON_free(normalized);
     return result;

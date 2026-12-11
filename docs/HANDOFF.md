@@ -2,6 +2,10 @@
 
 Aggiornato 2026-12-11 — prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei, 403 admin con fix candidato CI PASS ma non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Prossimo incremento C4 + C5 (piano v1.9). Nessun rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5 e mockup approvato restano baseline.
 
+## Decisione LCD — leggibilità e niente branding (11/12/2026)
+
+Decisione utente successiva, prevalente sulle note storiche: eliminare completamente nome laboratorio e logo dal solo LCD; mantenere stato, messaggio, Wi-Fi (icona + STA/AP/OFF), IP e microSD. Wi-Fi assente non è errore USB. Layout 160x80: header 10px di altezza, titolo 20px (prima 10), IP 15px (prima 10), SD 10px (prima 5). Tutti gli otto titoli verificati nei limiti del font; larghezza IPv4 massima 149px. Rotazione e redraw selettivo preservati. Rimosso accoppiamento LCD con bozza report e relativo codice branding; logo/nome laboratorio nel report e nella pagina web invariati. Aggiornata solo anteprima LCD del mockup. Nessun logo RGB565 da sviluppare. Verifica fisica ancora necessaria (resa, luminosità, orientamento, visibilità). CI del nuovo commit da verificare; nessun flash/merge/eFuse. Prossimo P3 rete persistente e recupero AP, poi OTA.
+
 ## Incremento P2 — LCD, rotazione e branding testuale (11/12/2026)
 
 - Commit 0feae39 + rifinitura successiva. Otto stati da mockup con titoli e colori: AVVIO, USB PRONTA, USB IN PAUSA, ATTENDERE, ARCHIVIAZIONE, SETUP, RIPRISTINO, USB NON PRONTA. Mapping puro con priorità errore/busy e attività archivio reale; ARCHIVIAZIONE solo durante esecuzione FieldTest, RIPRISTINO durante retry di lavoro preparato incompleto (anche profilo HOLD isolato, nessuna nuova procedura di recovery produttiva). Nessuno stato simulato per Hach. Header/stato, IP STA/AP/offline, footer nome laboratorio e SD HOST/FAT/ERR/? (ownership, non monitoraggio salute/spazio SD). Aggiornamento selettivo preservato; stato/colore LED condividono mapping.

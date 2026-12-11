@@ -1,6 +1,7 @@
 #include "device_policy.hpp"
 #include "panel_policy.hpp"
 #include <cstring>
+#include <initializer_list>
 #include <cassert>
 #include <cstdio>
 using namespace smartusb;
@@ -72,6 +73,17 @@ int main(){
     PanelRect rect{3,5,7,9};assert(panel_rect(rect,true));assert(rect.x==150&&rect.y==66);
     assert(panel_rect(rect,true));assert(rect.x==3&&rect.y==5);
     PanelRect bad{159,0,2,1};assert(!panel_rect(bad,false));
-    char brand[16]{};panel_brand("laboratorio-123456789",brand);assert(!strcmp(brand,"LABORATORIO-123"));
+    // All approved titles fit 160x80 with enlarged 20px glyph height.
+    for(const auto m:{PanelMode::STARTUP,PanelMode::ACQUISITION,PanelMode::CONSULTATION,
+        PanelMode::SWITCHING,PanelMode::ARCHIVING,PanelMode::SETUP,PanelMode::RECOVERY,PanelMode::ERROR}){
+        const auto style=panel_style(m);
+        assert(panel_text_width(strlen(style.heading),2,1)<=111);
+        const auto w=panel_text_width(strlen(style.title),3,2);
+        assert(w<=156&&panel_center(strlen(style.title),3,2)+w<=160);
+    }
+    assert(panel_text_width(strlen("255.255.255.255"),3,1)==149);
+    assert(panel_text_width(strlen("WI-FI ASSENTE"),3,1)<=160);
+    assert(!strcmp(panel_address("OFFLINE"),"WI-FI ASSENTE"));
+    assert(!strcmp(panel_address("192.168.4.1"),"192.168.4.1"));
     std::puts("device policy PASS");
 }

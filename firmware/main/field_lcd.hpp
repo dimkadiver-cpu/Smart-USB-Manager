@@ -77,52 +77,48 @@ public:
         (void)rotated;
 #endif
     }
-    void show(PanelMode mode,const char *ip,const char *brand,const char *sd,const char *network){
+    void show(PanelMode mode,const char *ip,const char *sd,const char *network){
 #ifdef CONFIG_SMART_USB_POC_LCD
         if(!ready_)return;
         const auto style=panel_style(mode);
-        char next_ip[sizeof(last_ip_)]{},next_brand[sizeof(last_brand_)]{},next_sd[sizeof(last_sd_)]{},next_network[sizeof(last_network_)]{};
-        snprintf(next_ip,sizeof(next_ip),"%s",ip);
-        panel_brand(brand,next_brand);
+        char next_ip[sizeof(last_ip_)]{},next_sd[sizeof(last_sd_)]{},next_network[sizeof(last_network_)]{};
+        snprintf(next_ip,sizeof(next_ip),"%s",panel_address(ip));
         snprintf(next_sd,sizeof(next_sd),"%s",sd);
         snprintf(next_network,sizeof(next_network),"%s",network);
         const bool changed=!drawn_||last_mode_!=mode;
         if(changed){
-            fill(0,0,160,40,0);
-            text(4,3,style.heading,style.color,1);
-            fill(0,14,160,1,0x4208);
-            const unsigned n=static_cast<unsigned>(strlen(style.title));
-            text((160-n*8)/2,23,style.title,style.color);
+            fill(0,0,160,43,0);
+            text(2,2,style.heading,style.color,2,2,1);
+            // 20-pixel high principal message, all eight titles fit.
+            text(panel_center(strlen(style.title),3,2),18,style.title,style.color,3,4,2);
         }
         if(changed||strcmp(last_network_,next_network)){
-            fill(132,0,28,12,0);
-            text(140,3,next_network,style.color,1);
+            fill(113,0,47,14,0);
+            const bool connected=strcmp(next_network,"OFF")!=0;
+            const uint16_t color=connected?0xffff:0xfb8e;
+            wifi_icon(114,2,color,connected);
+            text(135,2,next_network,color,2,2,1);
         }
         if(changed||strcmp(last_ip_,next_ip)){
-            fill(0,42,160,15,0);
-            const unsigned n=static_cast<unsigned>(strlen(next_ip));
-            text(n<=20?(160-n*8)/2:0,44,next_ip,0xffff);
+            fill(0,43,160,21,0);
+            text(panel_center(strlen(next_ip),3,1),45,next_ip,0xffff,3,3,1);
         }
-        if(changed||strcmp(last_brand_,next_brand)||strcmp(last_sd_,next_sd)){
-            fill(0,59,160,21,0);
-            fill(0,59,160,1,0x4208);
-            text(4,66,next_brand,style.color,1);
-            const unsigned n=static_cast<unsigned>(strlen(next_sd));
-            text(n<=8?156-n*4:124,66,next_sd,style.color,1);
+        if(changed||strcmp(last_sd_,next_sd)){
+            fill(0,64,160,16,0);
+            text(panel_center(strlen(next_sd),2,2),67,next_sd,style.color,2,2,2);
         }
         memcpy(last_ip_,next_ip,sizeof(last_ip_));
-        memcpy(last_brand_,next_brand,sizeof(last_brand_));
         memcpy(last_sd_,next_sd,sizeof(last_sd_));
         memcpy(last_network_,next_network,sizeof(last_network_));
         last_mode_=mode;drawn_=true;
 #else
-        (void)mode;(void)ip;(void)brand;(void)sd;(void)network;
+        (void)mode;(void)ip;(void)sd;(void)network;
 #endif
     }
 private:
     bool ready_=false,pwm_=false;
 #ifdef CONFIG_SMART_USB_POC_LCD
-    char last_ip_[22]{},last_brand_[16]{},last_sd_[12]{},last_network_[5]{};
+    char last_ip_[22]{},last_sd_[12]{},last_network_[5]{};
     bool drawn_=false,rotated_=false;
     PanelMode last_mode_=PanelMode::ERROR;
     void invalidate(){drawn_=false;fill(0,0,160,80,0);}
@@ -160,11 +156,27 @@ private:
         if(c>='A'&&c<='Z')return letters[c-'A'];
         return c=='.'?dot:c=='-'?dash:c=='?'?question:blank;
     }
-    void text(unsigned x,unsigned y,const char *s,uint16_t color,unsigned scale=2){
-        for(;*s&&x+3*scale<=160;++s,x+=4*scale){const auto *g=glyph(*s);
-            for(unsigned row=0;row<5;++row)for(unsigned col=0;col<3;++col)
-                if(g[row]&(4>>col))fill(x+col*scale,y+row*scale,scale,scale,color);
+    void text(unsigned x,unsigned y,const char *s,uint16_t color,unsigned sx,unsigned sy,unsigned gap){
+        for(;*s&&x+3*sx<=160;++s,x+=3*sx+gap){const auto *g=glyph(*s);
+            // Draw contiguous horizontal runs to reduce controller commands.
+            for(unsigned row=0;row<5;++row){
+                unsigned col=0;
+                while(col<3){
+                    if(!(g[row]&(4>>col))){++col;continue;}
+                    const unsigned first=col;
+                    do{++col;}while(col<3&&(g[row]&(4>>col)));
+                    fill(x+first*sx,y+row*sy,(col-first)*sx,sy,color);
+                }
+            }
         }
+    }
+    void wifi_icon(unsigned x,unsigned y,uint16_t color,bool connected){
+        // 13 x 10 bitmap, mirrored by the same rotation as text.
+        constexpr uint16_t rows[10]={0x000,0x1fc,0x603,0x800,0x0f8,0x306,0x000,0x070,0x088,0x020};
+        for(unsigned row=0;row<10;++row)
+            for(unsigned col=0;col<13;++col)
+                if(rows[row]&(1u<<(12-col)))fill(x+col,y+row,1,1,color);
+        if(!connected)for(unsigned i=0;i<10;++i)fill(x+i+1,y+i,2,1,color);
     }
 #endif
 };

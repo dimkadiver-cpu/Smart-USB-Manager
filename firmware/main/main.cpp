@@ -54,7 +54,6 @@ static const char *button_result="NONE";
 static uint64_t setup_until_ms=0;
 static bool device_starting=true;
 static smartusb::PanelWork panel_work=smartusb::PanelWork::NONE;
-static char lcd_brand[16]="SMART USB";
 static std::atomic<uint32_t> button_context{0};
 static esp_netif_t *field_sta=nullptr;
 static esp_netif_t *field_ap=nullptr;
@@ -105,7 +104,7 @@ static void refresh_field_led() {
     // Owner is verified by the coordinator, not inferred from a browser.
     const char *sd=ownership.failed()?"SD ERR":ownership.owner()==Owner::USB_HOST?"SD HOST":ownership.owner()==Owner::FIRMWARE?"SD FAT":"SD ?";
     field_lcd.rotate(device_settings.rotated);
-    field_lcd.show(mode,ip,lcd_brand,sd,network);
+    field_lcd.show(mode,ip,sd,network);
     if(field_lcd.pwm_ready())field_lcd.brightness(display_power.brightness(device_settings,now));
     field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
     field_led.color(style.r,style.g,style.b);
@@ -351,7 +350,6 @@ refresh();setInterval(refresh,2000);
     }
     if (!ok(nvs_flash_init(), "NVS init (no erase)")) return false;
     field_device_load();
-    field_brand_load();
     if (!ok(esp_netif_init(), "netif init") || !ok(esp_event_loop_create_default(), "event loop")) return false;
     field_ap=esp_netif_create_default_wifi_ap();
     if(!field_ap)return false;
@@ -438,7 +436,7 @@ extern "C" void app_main() {
         ESP_LOGE(TAG,"OTA foundation: invalid or unexpected interlock, MSC disabled");
         return;
     }
-    field_lcd.show(smartusb::PanelMode::RECOVERY,"OFFLINE",lcd_brand,"SD ?","OFF");field_led.color(255,110,0);
+    field_lcd.show(smartusb::PanelMode::RECOVERY,"OFFLINE","SD ?","OFF");field_led.color(255,110,0);
     ESP_LOGI(TAG,"OTA foundation: durable HOLD, MSC/network disabled; no release path");
 #else
     const auto token = ownership.begin(Owner::USB_HOST);

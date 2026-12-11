@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <cstddef>
+#include <cstring>
 #include "ownership.hpp"
 
 namespace smartusb {
@@ -43,16 +44,15 @@ inline bool panel_rect(PanelRect &r,bool rotated){
     if(rotated){r.x=160-r.x-r.w;r.y=80-r.y-r.h;}
     return true;
 }
-// Fixed display font: uppercase ASCII; unknown glyphs become '?'.
-// Do not copy raw UTF-8 bytes onto the display or alter source settings.
-inline void panel_brand(const char *s,char (&out)[16]){
-    size_t i=0;
-    for(;s&&*s&&i<15;++s){
-        unsigned char c=static_cast<unsigned char>(*s);
-        if((c&0xc0)==0x80)continue;
-        if(c>='a'&&c<='z')c=static_cast<unsigned char>(c-32);
-        out[i++]=(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c==' '||c=='.'||c=='-'?static_cast<char>(c):'?';
-    }
-    out[i]=0;
+// Exact glyph bounds: 3 columns, 5 rows, explicit horizontal gap.
+inline unsigned panel_text_width(size_t n,unsigned sx,unsigned gap){
+    return n?static_cast<unsigned>(n)*(3*sx+gap)-gap:0;
+}
+inline unsigned panel_center(size_t n,unsigned sx,unsigned gap){
+    const auto w=panel_text_width(n,sx,gap);
+    return w<=160?(160-w)/2:0;
+}
+inline const char *panel_address(const char *ip){
+    return !ip||!ip[0]||!std::strcmp(ip,"OFFLINE")?"WI-FI ASSENTE":ip;
 }
 }
