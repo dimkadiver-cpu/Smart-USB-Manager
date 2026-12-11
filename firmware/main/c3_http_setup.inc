@@ -129,10 +129,10 @@ static esp_err_t c3_root(httpd_req_t *req){
 <p id="state"></p><form id="form"><label>Password amministratore (12-63 byte) <input id="pw" type="password" autocomplete="off" required minlength="12" maxlength="63"></label>
 <button>Conferma</button></form><button id="logout" hidden>Esci</button><p id="result" role="status"></p>
 <script>
-const state=document.getElementById('state'),result=document.getElementById('result'),pw=document.getElementById('pw'),form=document.getElementById('form'),logout=document.getElementById('logout');let csrf='',configured=false;
+const state=document.getElementById('state'),result=document.getElementById('result'),pw=document.getElementById('pw'),form=document.getElementById('form'),logout=document.getElementById('logout');let csrf='',configured=false,pending=null;
 async function challenge(){const r=await fetch('/api/c3/challenge',{headers:{'X-C3-Request':'yes'},cache:'no-store'});if(!r.ok)throw Error('Richiesta non disponibile');return r.json()}
-async function refresh(){try{const j=await challenge();configured=j.configured;state.textContent=configured?'Accesso amministratore':'Imposta la password amministratore';return j}catch(e){result.textContent=e.message;throw e}}
-form.onsubmit=async e=>{e.preventDefault();let password=pw.value;pw.value='';try{const j=await refresh();const r=await fetch(configured?'/api/admin/login':'/api/admin/setup',{method:'POST',headers:{'Content-Type':'text/plain','X-C3-Challenge':j.challenge},body:password});password='';if(!r.ok){result.textContent='Operazione rifiutata ('+r.status+')';return}if(!configured){result.textContent='Password impostata. Accedi con la nuova password.';configured=true;state.textContent='Accesso amministratore';return}const v=await r.json();csrf=v.csrf;logout.hidden=false;result.textContent='Accesso effettuato'}catch(e){result.textContent='Esito non verificato'}finally{password=''}};
+async function refresh(){try{const j=await challenge();pending=j;configured=j.configured;state.textContent=configured?'Accesso amministratore':'Imposta la password amministratore';return j}catch(e){result.textContent=e.message;throw e}}
+form.onsubmit=async e=>{e.preventDefault();let password=pw.value;pw.value='';try{const j=pending||await refresh();pending=null;const r=await fetch(configured?'/api/admin/login':'/api/admin/setup',{method:'POST',headers:{'Content-Type':'text/plain','X-C3-Challenge':j.challenge},body:password});password='';if(!r.ok){result.textContent='Operazione rifiutata ('+r.status+'). Riprova.';return}if(!configured){result.textContent='Password impostata. Accedi con la nuova password.';configured=true;state.textContent='Accesso amministratore';return}const v=await r.json();csrf=v.csrf;logout.hidden=false;result.textContent='Accesso effettuato'}catch(e){result.textContent='Esito non verificato'}finally{password=''}};
 logout.onclick=async()=>{try{const r=await fetch('/api/admin/logout',{method:'POST',headers:{'X-CSRF-Token':csrf}});result.textContent=r.ok?'Sessione terminata':'Esito non verificato'}catch(e){result.textContent='Esito non verificato'}csrf='';logout.hidden=true};
 refresh().catch(()=>{});
 </script></html>)HTML";
@@ -229,6 +229,9 @@ static bool c3_start_setup(){
     if(esp_read_mac(mac,ESP_MAC_WIFI_SOFTAP)!=ESP_OK||!ap_ssid(mac,c3_ap_name))return false;
     if(esp_netif_init()!=ESP_OK||esp_event_loop_create_default()!=ESP_OK)return false;
     field_ap=esp_netif_create_default_wifi_ap();if(!field_ap)return false;
+    esp_netif_ip_info_t ap_info{};
+    if(esp_netif_get_ip_info(field_ap,&ap_info)!=ESP_OK||
+       ap_info.ip.addr!=inet_addr("192.168.4.1"))return false;
     wifi_init_config_t init=WIFI_INIT_CONFIG_DEFAULT();init.nvs_enable=0;
     if(esp_wifi_init(&init)!=ESP_OK||esp_wifi_set_storage(WIFI_STORAGE_RAM)!=ESP_OK||
        esp_wifi_set_mode(WIFI_MODE_AP)!=ESP_OK)return false;
@@ -257,9 +260,6 @@ static bool c3_start_setup(){
         if(!field_lcd.show_factory_setup(c3_ap_name,c3_factory.ap_password)){
             c3_hide_setup();esp_timer_delete(handle);httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
         }
-        if(esp_timer_start_periodic(handle,500000)!=ESP_OK){
-            c3_hide_setup();esp_timer_delete(handle);httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
-        }
     }else field_lcd.show(smartusb::PanelMode::RECOVERY,"192.168.4.1","SD ?","AP");
     const struct {const char *path;httpd_method_t method;esp_err_t (*fn)(httpd_req_t *);} routes[]={
         {"/",HTTP_GET,c3_root},{"/api/c3/challenge",HTTP_GET,c3_challenge},
@@ -269,9 +269,14 @@ static bool c3_start_setup(){
     for(const auto &r:routes){
         httpd_uri_t u{};u.uri=r.path;u.method=r.method;u.handler=r.fn;
         if(httpd_register_uri_handler(server,&u)!=ESP_OK){
-            if(setup_timer){esp_timer_stop(setup_timer);esp_timer_delete(setup_timer);}
+            if(setup_timer)esp_timer_delete(setup_timer);
             c3_hide_setup();httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
         }
+    }
+    if(setup_timer&&esp_timer_start_periodic(setup_timer,500000)!=ESP_OK){
+        // No periodic work was armed; block all requests and hide the secret.
+        c3_rf_ready=false;httpd_stop(server);c3_hide_setup();
+        esp_timer_delete(setup_timer);esp_wifi_stop();return false;
     }
     ESP_LOGI(TAG,"C3 isolated commissioning AP started; no storage or OTA");
     return true;
