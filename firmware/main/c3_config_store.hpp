@@ -1,5 +1,6 @@
 #pragma once
 #include "c3_config_record.hpp"
+#include "c3_smb_record.hpp"
 #include "nvs.h"
 
 namespace smartusb::c3 {
@@ -22,10 +23,18 @@ public:
         if(s==LoadState::VALID&&!decode_network(raw,sizeof(raw),out))s=LoadState::INVALID;
         wipe_secret(raw,sizeof(raw));return s;
     }
+    LoadState smb(SmbProfile &out)const{
+        wipe_secret(&out,sizeof(out));
+        uint8_t raw[smb_size]{};
+        auto s=read("smb_v1",raw);
+        if(s==LoadState::VALID&&!decode_smb(raw,sizeof(raw),out))s=LoadState::INVALID;
+        wipe_secret(raw,sizeof(raw));return s;
+    }
     bool initialize_factory(const FactoryRecord &candidate){
-        FactoryRecord old;StaProfile net;
-        const bool absent=factory(old)==LoadState::ABSENT&&network(net)==LoadState::ABSENT;
-        wipe_secret(&old,sizeof(old));wipe_secret(&net,sizeof(net));
+        FactoryRecord old;StaProfile net;SmbProfile backup;
+        const bool absent=factory(old)==LoadState::ABSENT&&network(net)==LoadState::ABSENT&&
+            smb(backup)==LoadState::ABSENT;
+        wipe_secret(&old,sizeof(old));wipe_secret(&net,sizeof(net));wipe_secret(&backup,sizeof(backup));
         if(!absent||candidate.admin_configured)return false;
         return write_factory(candidate);
     }
@@ -36,6 +45,36 @@ public:
             std::strcmp(old.ap_password,candidate.ap_password)==0;
         wipe_secret(&old,sizeof(old));
         return allowed&&write_factory(candidate);
+    }
+    // Only the authenticated direct-AP adapter may set this proof. A change
+    // of AP PSK is separate from changing admin credentials.
+    bool change_admin(const FactoryRecord &candidate,bool authenticated_ap_proof){
+        if(!authenticated_ap_proof||!candidate.admin_configured)return false;
+        FactoryRecord old;
+        const bool allowed=factory(old)==LoadState::VALID&&old.admin_configured&&
+            std::strcmp(old.ap_password,candidate.ap_password)==0&&
+            std::memcmp(old.salt,candidate.salt,sizeof(old.salt))!=0;
+        wipe_secret(&old,sizeof(old));
+        return allowed&&write_factory(candidate);
+    }
+    bool change_ap(const FactoryRecord &candidate,bool authenticated_ap_proof){
+        if(!authenticated_ap_proof||!candidate.admin_configured)return false;
+        FactoryRecord old;
+        const bool allowed=factory(old)==LoadState::VALID&&old.admin_configured&&
+            std::memcmp(old.salt,candidate.salt,sizeof(old.salt))==0&&
+            std::memcmp(old.digest,candidate.digest,sizeof(old.digest))==0;
+        wipe_secret(&old,sizeof(old));
+        return allowed&&write_factory(candidate);
+    }
+    bool save_smb(const SmbProfile &candidate,bool authenticated_ap_proof){
+        if(!authenticated_ap_proof)return false;
+        FactoryRecord f;SmbProfile previous;
+        const bool ready=factory(f)==LoadState::VALID&&f.admin_configured&&smb(previous)!=LoadState::INVALID;
+        wipe_secret(&f,sizeof(f));wipe_secret(&previous,sizeof(previous));
+        if(!ready)return false;
+        uint8_t raw[smb_size]{};
+        const bool ok=encode_smb(candidate,raw)&&write_checked("smb_v1",raw);
+        wipe_secret(raw,sizeof(raw));return ok;
     }
     bool save_network(const StaProfile &candidate,bool authenticated_sta_proof){
         if(!authenticated_sta_proof)return false;
