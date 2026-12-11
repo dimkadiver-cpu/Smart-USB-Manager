@@ -37,6 +37,9 @@ int main(){
     assert(!allows(Access::LOCAL_PAGE,f));
     f.protected_ap=true;
     assert(allows(classify(Method::POST,"/api/admin/network/trial"),f));
+    assert(allows(classify(Method::POST,"/api/field/smb-config-test"),f));
+    f.field_test=false;
+    assert(!allows(classify(Method::POST,"/api/field/smb-config-test"),f));
     assert(!allows(classify(Method::POST,"/api/admin/network/confirm"),f));
     assert(!allows(Access::SETUP,f));
     f.configured=false;f.factory_setup=true;f.admin_session=false;
