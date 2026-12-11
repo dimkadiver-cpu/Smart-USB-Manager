@@ -1,5 +1,44 @@
 // Field-test transport: existing V9 browser core, no SD writes.
-const field = {revision:null,archiveRevision:null,archiveRequest:0,loading:false,owner:null,originals:new Map()};
+const field = {revision:null,archiveRevision:null,archiveRequest:0,loading:false,owner:null,originals:new Map(),status:null,refreshSeq:0,commanding:false,lastOwner:null,auto:{logger:false,archive:false}};
+const fieldIcons={
+    usb:'<path d="M12 22V4m-3 3 3-3 3 3M12 16l-6-4V9m6 11 6-4v-3"/><circle cx="6" cy="7" r="2"/><rect x="16" y="9" width="4" height="4" rx=".5"/>',
+    wifi:'<path d="M2 8.5a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 3.5a6 6 0 0 1 8 0"/><circle cx="12" cy="19" r="1"/>',
+    sd:'<path d="M7 3h7l5 5v13H5V5zM9 3v6m4-6v6m4-4v4"/><path d="M9 17h6"/>',
+    cloud:'<path d="M7 18a5 5 0 1 1 0-10 6 6 0 0 1 11 2 4 4 0 0 1 0 8"/><path d="m9 15 3 3 5-6"/>',
+    bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',
+    settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.1h-4v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-2.8-2.8.1-.1A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.5-1H3v-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1L7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.5V3h4v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.5 1h.1v4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+    list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    archive:'<rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v13h14V8m-10 4h6"/>',
+    folder:'<path d="M3 5h7l2 2h9v12H3z"/>',
+    file:'<path d="M5 3h9l5 5v13H5zM14 3v6h5M8 12h8m-8 4h8"/>',
+    table:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 15h18M10 9v11"/>',
+    monitor:'<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/>',
+    arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
+    back:'<path d="M19 12H5m6-6-6 6 6 6"/>',
+    down:'<path d="m6 9 6 6 6-6"/>',
+    right:'<path d="m9 6 6 6-6 6"/>',
+    download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
+    refresh:'<path d="M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5m-4 4a8 8 0 0 0 14 5l3-3m0 5v-5h-5"/>',
+    check:'<path d="m5 12 4 4L19 6"/>',
+    alert:'<path d="M12 3 2 21h20L12 3zM12 9v5m0 3h.01"/>',
+    info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
+    lock:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
+    close:'<path d="m6 6 12 12M18 6 6 18"/>',
+    building:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4M8 7h2m4 0h2M8 11h2m4 0h2"/>',
+    flask:'<path d="M9 3h6m-5 0v7l-6 9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2l-6-9V3M7 16h10"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+    server:'<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01m4-11h6m-6 11h6"/>',
+    cpu:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 1v5m6-5v5M9 18v5m6-5v5M1 9h5m-5 6h5m12-6h5m-5 6h5"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+    eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
+    moon:'<path d="M20 15a8.5 8.5 0 0 1-11-11 9 9 0 1 0 11 11Z"/>',
+    power:'<path d="M12 2v10m-5-7a8.5 8.5 0 1 0 10 0"/>',
+    sliders:'<path d="M5 3v18m7-18v18m7-18v18M2 8h6m1 8h6m1-10h6"/>',
+    activity:'<path d="M2 12h5l3-8 4 16 3-8h5"/>',
+    image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-6 4 4 3-3 5 5"/>',
+    play:'<path d="m7 4 13 8-13 8z"/>'
+  };
+  const fieldIcon=(name,size=18)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(fieldIcons[name]||fieldIcons.info)+'</svg>';
 const fieldPanel=document.createElement("section");
 fieldPanel.className="card lab-card";
 fieldPanel.innerHTML='<div class="card-head"><div><h3>Misurazioni dal dispositivo</h3><p class="small muted">Leggi i CSV disponibili durante la consultazione.</p></div></div><p id="field-status" role="status">Connessione…</p><div class="lab-files"><button id="field-load" class="btn primary" disabled>Leggi CSV dal dongle</button><button id="field-export" class="btn secondary">Scarica cumulativo sul PC</button><button id="field-originals" class="btn secondary">Prepara originali corretti</button></div><div id="field-raw-exports" class="lab-files"></div><p id="field-message" class="small muted" role="status"></p>';
@@ -15,7 +54,7 @@ const group=document.querySelector(".status-group");
 group.replaceChildren();
 for(const [id,label] of [["usb","USB"],["wifi","Wi-Fi"],["sd","microSD"],["backup","Backup"]]){
   const el=document.createElement("span");el.className="status neutral";el.id="field-pill-"+id;
-  el.innerHTML='<i class="mode-dot"></i><span><small>'+label+'</small><strong>—</strong></span>';
+  el.innerHTML=fieldIcon(id==="backup"?"cloud":id,17)+'<span><small>'+label+'</small><strong>—</strong></span>';
   group.append(el);
 }
 function fieldPill(id,value,color){
@@ -24,7 +63,7 @@ function fieldPill(id,value,color){
 document.querySelector(".nav-caption").textContent="";
 document.querySelector(".lab-notice strong").textContent="Versione pre-rilascio — operazioni limitate";
 document.querySelector(".lab-notice p").textContent="Usare solo PC e microSD di prova; consultazione TL2310 non validata. Report e download sono locali. Archiviazione e backup operativi non ancora disponibili.";
-const fieldMsg=t=>$("#field-message").textContent=t;
+const fieldMsg=t=>{ $("#field-message").textContent=t;const gate=$("#field-gate-message");if(gate)gate.textContent=t; };
 function testAdminHeaders(){
   const password=$("#field-admin-key").value;
   if(password.length<8||password.length>63)throw Error("Inserire la password AP di prova in Impostazioni");
@@ -75,7 +114,7 @@ $("#archive-test-run").addEventListener("click",async()=>{
     }catch(e){msg.textContent="Esito non confermato: "+e.message;}
     finally{btn.disabled=false;void fieldRefresh();}
 });
-const gear=document.createElement("button");gear.type="button";gear.className="icon-btn";gear.title="Impostazioni";gear.textContent="⚙";gear.style.fontSize="23px";gear.setAttribute("aria-label","Impostazioni");
+const gear=document.createElement("button");gear.type="button";gear.className="icon-btn";gear.title="Impostazioni";gear.innerHTML=fieldIcon("settings",23);gear.setAttribute("aria-label","Impostazioni");
 const actions=document.createElement("div");actions.className="header-actions";actions.append(gear);
 const commands=document.createElement("div");commands.className="lab-files";
 commands.innerHTML='<button id="field-consult" class="btn primary" disabled>Consulta misure (solo PC)</button><button id="field-return" class="btn secondary" disabled>Torna in acquisizione</button>';
@@ -90,9 +129,14 @@ compactHeader.append(modeAction,compactDevice);
 header.querySelector(".brandline").remove();
 fieldPanel.append(commands);
 async function fieldCommand(url,headers){
+  if(field.commanding||field.loading)return;
+  field.commanding=true;
+  $("#field-consult").disabled=true;$("#field-return").disabled=true;
+  $("#field-load").disabled=true;$("#field-archive").disabled=true;
+  fieldSyncView(false);
   try{const r=await fetch(url,{method:"POST",headers,cache:"no-store"});fieldMsg(r.status+" "+await r.text());}
   catch(e){fieldMsg("Esito non confermato: "+e.message);}
-  finally{void fieldRefresh();}
+  finally{field.commanding=false;void fieldRefresh();}
 }
 $("#field-consult").addEventListener("click",()=>{
   try{if(confirm("Solo PC e SD di prova: espulsione sicura Windows già completata? Non usare sul TL2310."))void fieldCommand("/api/consult",{"X-PoC-Host-Ejected":"yes",...testAdminHeaders()});}catch(e){fieldMsg(e.message);}
@@ -201,32 +245,47 @@ async function fieldBytes(entry,revision){
   return data;
 }
 async function fieldRefresh(){
+  const seq=++field.refreshSeq;
   try{
-    const status=await (await fetch("/api/status",{cache:"no-store"})).json();
-    field.owner=status.error?"ERROR":status.owner;
-    const mode={USB_HOST:"Acquisizione USB",FIRMWARE:"Consultazione",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
+    const response=await fetch("/api/status",{cache:"no-store"});
+    if(!response.ok)throw Error("Stato non disponibile");
+    const status=await response.json();
+    if(seq!==field.refreshSeq)return;
+    const owner=status.error?"ERROR":status.owner;
+    if(!["USB_HOST","FIRMWARE","NONE","ERROR"].includes(owner))throw Error("Stato non valido");
+    if(owner!==field.lastOwner){
+      if(field.lastOwner==="FIRMWARE"||owner==="FIRMWARE"){
+        $("#clear").click();$("#archive-clear").click();
+        field.revision=null;field.archiveRevision=null;
+      }
+      field.auto={logger:false,archive:false};field.lastOwner=owner;
+    }
+    field.owner=owner;field.status=status;
+    const mode={USB_HOST:"Acquisizione",FIRMWARE:"Consultazione",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
     document.querySelector(".mode strong").textContent=mode;
     document.querySelector(".mode").className="mode "+({USB_HOST:"green",FIRMWARE:"blue",ERROR:"red",NONE:"amber"}[field.owner]||"neutral");
-    fieldPill("usb",field.owner==="USB_HOST"?"Disponibile":field.owner==="FIRMWARE"?"In pausa":"Non disponibile",field.owner==="USB_HOST"?"green":field.owner==="ERROR"?"red":"amber");
+    fieldPill("usb",field.owner==="USB_HOST"?"Pronta":field.owner==="FIRMWARE"?"In pausa":"Non disponibile",field.owner==="USB_HOST"?"green":field.owner==="ERROR"?"red":"amber");
     fieldPill("wifi",status.sta_connected?"STA connessa":status.ap_active?"Access point":"Assente",status.sta_connected||status.ap_active?"green":"amber");
     fieldPill("sd",status.error?"Errore":field.owner==="FIRMWARE"?"Montata":field.owner==="USB_HOST"?"Host USB":"Non assegnata",status.error?"red":field.owner==="FIRMWARE"?"green":"neutral");
     fieldPill("backup","Non operativo","neutral");
     $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+(status.busy?" · Operazione in corso":"");
     $("#field-technical-status").textContent="Heap libero "+status.heap_free+" B · Rete: "+(status.network_result||"—")+(status.button_ready?" · Pulsante: "+(status.button_result||"—"):"");
     $("#field-archive-unavailable").hidden=false;
-    const ready=field.owner==="FIRMWARE"&&!status.busy;
+    const ready=field.owner==="FIRMWARE"&&!status.busy&&!field.commanding;
     $("#archive-test-run").disabled=!ready||!status.archive_test;
     $("#smb-test-run").disabled=!ready||!status.smb_test||!status.sta_connected;
-    $("#field-consult").disabled=field.owner!=="USB_HOST"||status.busy||!status.experimental_handoff||field.loading;
+    $("#field-consult").disabled=field.owner!=="USB_HOST"||status.busy||!status.experimental_handoff||field.loading||field.commanding;
     modeAction.hidden=field.owner!=="FIRMWARE";
     $("#field-return").textContent=status.busy?"Attendere":"Torna in acquisizione";
     $("#field-return").disabled=!ready||field.loading||!status.experimental_handoff;
     $("#field-load").disabled=!ready||field.loading;$("#field-archive").disabled=!ready||field.loading;
-  }catch(e){field.owner=null;modeAction.hidden=true;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");}
+    fieldSyncView(true);
+  }catch(e){if(seq!==field.refreshSeq)return;field.owner=null;field.status=null;modeAction.hidden=true;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");fieldSyncView(false);}
 }
 $("#field-load").addEventListener("click",async()=>{
-  if(field.loading)return;
-  field.loading=true;$("#field-load").disabled=true;$("#field-archive").disabled=true;
+  if(field.loading||field.commanding||field.owner!=="FIRMWARE"||field.status?.busy)return;
+  field.auto.logger=true;field.loading=true;$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-return").disabled=true;
+  fieldMsg("Lettura CSV…");
   const epoch=state.epoch;
   try{
     const data=await fieldList("logger");
@@ -237,25 +296,31 @@ $("#field-load").addEventListener("click",async()=>{
       incoming.push(new File([bytes],entry.path.split("/").pop(),{type:"text/csv"}));
     }
     if(epoch!==state.epoch)throw Error("Importazione annullata: dati modificati nel frattempo");
-    if(!incoming.length){fieldMsg("Nessun CSV in logger; dati precedenti conservati.");return;}
-    await loadFiles(incoming);field.revision=data.revision;
-    fieldMsg("Lettura dal dongle completata. Controllare l'esito di importazione nel riquadro CSV.");
+    if(field.owner!=="FIRMWARE")throw Error("Consultazione terminata");
+    if(!incoming.length){$("#clear").click();field.revision=data.revision;fieldMsg("Nessun CSV disponibile.");return;}
+    const previous=state.files;
+    await loadFiles(incoming);
+    if(state.files===previous||field.owner!=="FIRMWARE")throw Error($("#message").textContent||"Importazione non confermata");
+    field.revision=data.revision;
+    fieldMsg("CSV caricati.");
   }catch(e){fieldMsg("Lettura interrotta: "+e.message);}
   finally{field.loading=false;void fieldRefresh();}
 });
 $("#field-archive").addEventListener("click",async()=>{
-  if(field.loading)return;field.loading=true;$("#field-load").disabled=true;$("#field-archive").disabled=true;
+  if(field.loading||field.commanding||field.owner!=="FIRMWARE"||field.status?.busy)return;
+  field.auto.archive=true;field.loading=true;$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-return").disabled=true;
+  archiveStatus("Lettura archivio…");
   const epoch=archiveState.epoch;
   try{
     const data=await fieldList("archive");
     const entries=data.entries.map(entry=>({...archiveEntry(entry.path),size:entry.size}));
-    if(epoch!==archiveState.epoch)throw Error("Archivio cambiato nel frattempo");
+    if(epoch!==archiveState.epoch||field.owner!=="FIRMWARE")throw Error("Archivio cambiato nel frattempo");
     // Lazy adapters: existing V9 preview and search read only requested bytes.
     const adapters=entries.map(entry=>({
       name:entry.name,webkitRelativePath:entry.path,size:entry.size,
       async arrayBuffer(){return (await fieldBytes(entry,data.revision)).buffer;}
     }));
-    selectArchiveFiles(adapters);
+    selectArchiveFiles(adapters);field.archiveRevision=data.revision;
     archiveStatus(entries.length+" CSV sul dongle · lettura su richiesta");
   }catch(e){archiveStatus("Lettura interrotta: "+e.message);}
   finally{field.loading=false;void fieldRefresh();}
@@ -351,4 +416,122 @@ gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();});
 $("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
 settingsDialog.addEventListener("close",()=>{gear.focus();});
 document.querySelector(".nav-caption").textContent="Pre-rilascio";
+// Operator workspace: same DOM controls/core, without engineering panels in the work area.
+const measurements=$("#measurements-view"),archiveView=$("#archive-view");
+const reportCard=$("#report-grid").closest("section"),rawCard=$("#raw-files").closest("details");
+const localImport=$("#csv-input").closest("section"),localMessage=$("#message");
+const diagnosticTools=document.createElement("details");diagnosticTools.className="card lab-config";
+diagnosticTools.innerHTML='<summary>Importazioni ed esportazioni di prova</summary><div class="field-diagnostic-tools"></div>';
+technicalPanel.after(diagnosticTools);
+const toolsBox=diagnosticTools.querySelector("div");
+toolsBox.append(localImport,$("#field-export"),$("#field-originals"),$("#field-raw-exports"));
+const archiveLocal=$("#archive-folder").closest(".lab-files");toolsBox.append(archiveLocal);
+const safety=measurements.querySelector(".lab-notice"),archiveSafety=archiveView.querySelector(".lab-notice");
+safety.querySelector("strong").textContent="Consultazione solo PC";
+safety.querySelector("p").textContent="Non usare sul TL2310. Chiusura e backup operativi non ancora disponibili.";
+archiveSafety.querySelector("strong").textContent="Archivio in sola lettura";
+archiveSafety.querySelector("p").textContent="Consultazione solo PC. Chiusura e backup operativi non ancora disponibili.";
+const reportHead=reportCard.querySelector(".card-head"),sectionTitle=reportHead.firstElementChild;
+sectionTitle.classList.add("section-title");
+const titleText=document.createElement("div");titleText.append(...sectionTitle.childNodes);
+sectionTitle.innerHTML=fieldIcon("table");sectionTitle.append(titleText);
+const reportActions=document.createElement("div");reportActions.className="inline-actions";
+const reload=$("#field-load");reload.className="btn quiet";reload.innerHTML=fieldIcon("refresh")+'<span>Rileggi CSV</span>';
+reportActions.append(reload,$("#print-report"));reportHead.append(reportActions);
+$("#print-report").innerHTML=fieldIcon("file")+'<span>Stampa / PDF</span>';
+$("#copy-results").innerHTML=fieldIcon("table")+'<span>Copia risultati</span>';
+$("#copy-table").innerHTML=fieldIcon("table")+'<span>Copia tabella</span>';
+rawCard.querySelector("summary").textContent="CSV originali";
+reportCard.before(localMessage,$("#field-message"));
+toolsBox.append($("#field-status"));fieldPanel.remove();
+const fieldCoreRender=render;
+render=function(){
+  fieldCoreRender();
+  const metrics=[...$("#counts").children];
+  metrics.forEach((metric,i)=>{const pic=document.createElement("div");pic.className="metric-icon";pic.innerHTML=fieldIcon(["list","flask","file"][i],22);metric.prepend(pic);});
+  $("#file-summary").textContent=state.files.length+" CSV disponibili · "+(state.report?.counts.raw??0)+" misure grezze";
+  rawCard.querySelector("summary").textContent="CSV originali ("+state.files.length+")";
+  for(const td of $("#raw-files").querySelectorAll("tr>td:first-child")){const span=document.createElement("span");span.className="file-label";span.innerHTML=fieldIcon("file",19);span.append(document.createTextNode(td.textContent));td.replaceChildren(span);}
+};
+render();
+for(const [id,key,label] of [["tab-measurements","list","Misurazioni"],["tab-archive","archive","Archivio"]])$("#"+id).innerHTML=fieldIcon(key,20)+' '+label;
+$("#field-return").className="btn header-outline";
+document.querySelector(".nav-caption").remove();
+// Group monthly archive entries, retaining the existing lazy reader/search and preview.
+const archiveListCard=$("#archive-files").closest("section"),searchCard=$("#archive-search").closest("section");
+const archiveMonths=document.createElement("div");archiveMonths.className="archive-list";archiveMonths.id="field-months";
+const archiveSummary=document.createElement("div");archiveSummary.className="archive-summary";
+archiveSummary.innerHTML='<span>'+fieldIcon("archive")+' <strong>Archivio mensile</strong></span><span id="field-month-count" class="muted"></span><div class="page-actions archive-actions"><label class="sr-only" for="field-year">Anno</label><select id="field-year"><option value="all">Tutti gli anni</option></select></div>';
+const yearSelect=archiveSummary.querySelector("select");
+const searchMonth=$("#archive-month").closest("label");
+$("#archive-search").insertBefore(searchMonth,$("#archive-search").querySelector("button"));
+$("#archive-status").before(archiveSummary);
+searchCard.after(archiveSummary,$("#archive-status"),archiveMonths);
+archiveListCard.hidden=true;
+const archiveRead=$("#field-archive");archiveRead.className="btn quiet";archiveRead.innerHTML=fieldIcon("refresh")+'<span>Rileggi archivio</span>';
+archiveSummary.querySelector(".archive-actions").append(archiveRead);
+fieldArchive.remove();
+const originalDrawArchive=drawArchiveFiles;
+let openFieldMonths=new Set();
+drawArchiveFiles=function(){
+  originalDrawArchive(); // local core tests/legacy adapter retain its original table
+  const years=[...new Set(archiveState.entries.map(e=>e.month.slice(0,4)))].sort().reverse();
+  const old=yearSelect.value;
+  yearSelect.replaceChildren(new Option("Tutti gli anni","all"),...years.map(y=>new Option(y,y)));
+  yearSelect.value=years.includes(old)?old:"all";
+  const months=[...new Set(archiveState.entries.map(e=>e.month))].sort().reverse().filter(m=>yearSelect.value==="all"||m.startsWith(yearSelect.value));
+  $("#field-month-count").textContent=months.length+" mesi";
+  const selected=new Set([...archiveMonths.querySelectorAll("details[open]")].map(d=>d.dataset.month));
+  if(selected.size)openFieldMonths=selected;
+  const entryActions=e=>'<div class="archive-file-actions"><button class="btn quiet" data-archive-open="'+esc(e.path)+'">'+fieldIcon("eye")+' Apri</button><button class="btn quiet" data-archive-download="'+esc(e.path)+'">'+fieldIcon("download")+' Scarica</button></div>';
+  archiveMonths.innerHTML=months.length?months.map((m,i)=>{
+    const entries=archiveState.entries.filter(e=>e.month===m),cumulative=entries.find(e=>e.kind==="cumulative"),raw=entries.filter(e=>e.kind==="raw");
+    const name=new Intl.DateTimeFormat("it-IT",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(m+"-01T00:00:00Z"));
+    return '<details class="card month-card" data-month="'+esc(m)+'" '+(openFieldMonths.has(m)||!openFieldMonths.size&&i===0?"open":"")+'><summary class="month-toggle"><div class="folder-icon">'+fieldIcon("folder",25)+'</div><div><strong>'+esc(name)+'</strong><small>'+raw.length+' CSV originali · '+(cumulative?"Cumulativo disponibile":"Cumulativo assente")+'</small></div><div class="month-tail"><span class="pill neutral"><i></i>Locale</span>'+fieldIcon("down",20)+'</div></summary><div class="month-body">'+(cumulative?'<div class="monthly-file"><div class="file-type">'+fieldIcon("table",23)+'</div><div class="grow"><strong>'+esc(cumulative.name)+'</strong><small>Cumulativo elaborato</small></div>'+entryActions(cumulative)+'</div>':'<p class="muted small">Nessun cumulativo disponibile.</p>')+'<div class="eyebrow session-label">ORIGINALI</div>'+raw.map(e=>'<div class="session-file"><span class="file-label">'+fieldIcon("file",17)+esc(e.name)+'</span>'+entryActions(e)+'</div>').join("")+'</div></details>';
+  }).join(""):'<div class="card empty-small">'+fieldIcon("archive",28)+'<strong>Nessun archivio disponibile</strong></div>';
+};
+yearSelect.addEventListener("change",drawArchiveFiles);
+archiveMonths.addEventListener("click",e=>{const b=e.target.closest("[data-archive-open],[data-archive-download]");if(!b)return;if(b.dataset.archiveOpen)void openArchivePreview(b.dataset.archiveOpen);else downloadArchive(b.dataset.archiveDownload);});
+drawArchiveFiles();
+// Reuse a single state card in either tab. Its only action is the existing guarded PC consultation.
+const fieldGate=document.createElement("section");fieldGate.className="card hero acquisition-view";fieldGate.id="field-gate";
+fieldGate.innerHTML='<div id="field-gate-icon" class="hero-icon"></div><span id="field-gate-pill" class="pill neutral"><i></i><span></span></span><h2 id="field-gate-title"></h2><p id="field-gate-text"></p><div id="field-gate-action"></div><small id="field-gate-hint"></small><p id="field-gate-message" class="small muted" role="status"></p>';
+fieldGate.querySelector("#field-gate-action").append(commands.querySelector("#field-consult"));
+const workspaces=new Map();
+for(const view of [measurements,archiveView]){
+  const work=document.createElement("div");work.className="field-workspace";work.append(...view.childNodes);view.append(work);workspaces.set(view,work);
+}
+const fieldBell=document.createElement("button");fieldBell.className="icon-btn";fieldBell.type="button";fieldBell.setAttribute("aria-label","Notifiche");fieldBell.setAttribute("aria-expanded","false");fieldBell.innerHTML=fieldIcon("bell",22);actions.prepend(fieldBell);
+const fieldNotices=document.createElement("section");fieldNotices.className="notifications card";fieldNotices.hidden=true;fieldNotices.id="field-notices";document.querySelector("#app").append(fieldNotices);
+fieldBell.addEventListener("click",()=>{fieldNotices.hidden=!fieldNotices.hidden;fieldBell.setAttribute("aria-expanded",String(!fieldNotices.hidden));});
+fieldNotices.addEventListener("click",e=>{if(e.target.closest("button")){fieldNotices.hidden=true;fieldBell.setAttribute("aria-expanded","false");fieldBell.focus();}});
+function fieldSyncView(auto){
+  const archiveActive=!archiveView.hidden,view=archiveActive?archiveView:measurements,owner=field.owner,status=field.status;
+  const consulting=owner==="FIRMWARE";
+  for(const work of workspaces.values())work.hidden=!consulting;
+  view.prepend(fieldGate);fieldGate.hidden=consulting;
+  const acquiring=owner==="USB_HOST"&&!status?.busy&&!field.commanding;
+  const waiting=field.commanding||status?.busy;
+  const color=acquiring?"green":waiting?"amber":owner==="ERROR"?"red":"neutral";
+  const title=waiting?"Attendere":acquiring?(archiveActive?"Archivio in attesa di consultazione":"Acquisizione in corso"):owner==="ERROR"?"Memoria non disponibile":owner===null?"Dispositivo non raggiungibile":"Memoria non assegnata";
+  $("#field-gate-icon").className="hero-icon "+color;$("#field-gate-icon").innerHTML=fieldIcon(acquiring?(archiveActive?"archive":"usb"):waiting?"refresh":"alert",36);
+  $("#field-gate-pill").className="pill "+color;$("#field-gate-pill span").textContent=acquiring?"Acquisizione disponibile":waiting?"Operazione in corso":"Non disponibile";
+  $("#field-gate-title").textContent=title;
+  $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":"Verificare lo stato del dispositivo.";
+  $("#field-gate-action").hidden=!acquiring;
+  $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
+  $("#field-gate-hint").textContent=acquiring?"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"";
+  const notices=[["alert","Consultazione TL2310 non validata","Usare esclusivamente PC e microSD di prova.","amber"],["cloud","Backup non operativo","Chiusura e backup non ancora abilitati.","neutral"]];
+  if(owner===null)notices.unshift(["wifi","Dispositivo non raggiungibile","Verificare la connessione.","red"]);
+  else if(owner==="ERROR")notices.unshift(["sd","Errore memoria","Controllare la microSD.","red"]);
+  else if(!status?.sta_connected&&!status?.ap_active)notices.unshift(["wifi","Rete non confermata","Verificare lo stato di connessione.","amber"]);
+  fieldBell.querySelector(".notification-count")?.remove();const count=document.createElement("span");count.className="notification-count";count.textContent=notices.length;fieldBell.append(count);
+  fieldNotices.innerHTML='<div class="card-head"><h3>Notifiche attive</h3><button class="icon-btn neutral-btn" aria-label="Chiudi notifiche">'+fieldIcon("close")+'</button></div>'+notices.map(([ic,title,text,color])=>'<div class="notice-row"><span class="'+color+'">'+fieldIcon(ic,20)+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>').join("");
+  if(auto&&consulting&&!status?.busy&&!field.loading&&!field.commanding){
+    const scope=archiveActive?"archive":"logger",button=$(archiveActive?"#field-archive":"#field-load");
+    if(!field.auto[scope]&&!button.disabled){field.auto[scope]=true;button.click();}
+  }
+}
+for(const id of ["tab-measurements","tab-archive"])$("#"+id).addEventListener("click",()=>fieldSyncView(true));
+fieldSyncView(false);
 void fieldRefresh();setInterval(fieldRefresh,3000);
