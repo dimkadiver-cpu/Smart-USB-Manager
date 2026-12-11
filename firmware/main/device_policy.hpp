@@ -47,10 +47,17 @@ inline ButtonAction button_action(uint32_t duration_ms) {
     if (duration_ms < 10000) return ButtonAction::RETURN_WITHOUT_ARCHIVE;
     return ButtonAction::SETUP;
 }
+inline ButtonAction c3_setup_button_action(uint32_t duration_ms){
+    if(duration_ms<30)return ButtonAction::NONE;
+    if(duration_ms<3000)return ButtonAction::WAKE;
+    if(duration_ms<5000)return ButtonAction::NONE;
+    return ButtonAction::SETUP;
+}
 // Sample in a dedicated periodic context. Ignore boot-held and noisy presses;
 // a scheduling gap must not turn a short press into a destructive action.
 class ButtonDebouncer {
 public:
+    explicit ButtonDebouncer(bool setup_only=false):setup_only_(setup_only){}
     ButtonAction sample(bool down,uint64_t now) {
         if(!initialized_||now<last_sample_||now-last_sample_>100){
             initialized_=true;armed_=false;stable_down_=down;raw_down_=down;
@@ -68,9 +75,11 @@ public:
         stable_down_=raw_down_;
         if(stable_down_){press_since_=raw_since_;return ButtonAction::NONE;}
         const uint64_t duration=raw_since_>=press_since_?raw_since_-press_since_:0;
-        return button_action(duration>UINT32_MAX?UINT32_MAX:static_cast<uint32_t>(duration));
+        const auto ms=duration>UINT32_MAX?UINT32_MAX:static_cast<uint32_t>(duration);
+        return setup_only_?c3_setup_button_action(ms):button_action(ms);
     }
 private:
+    bool setup_only_=false;
     bool initialized_=false,armed_=false,stable_down_=false,raw_down_=false;
     uint64_t last_sample_=0,raw_since_=0,press_since_=0;
 };
