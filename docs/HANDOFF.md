@@ -1,5 +1,10 @@
 # Handoff — Smart USB Manager
 
+## Ripartenza corrente — credenziali integrate nella schermata SETUP esistente (11/12/2026)
+
+- Decisione utente: nessuna nona schermata LCD. `show_factory_setup` riusa PanelMode::SETUP con intestazione CONFIGURAZIONE, colore/LED viola, icona e footer SD/SETUP già approvati. Solo durante il primo setup visualizza WIFI AP + IP nella riga rete, SSID e PWD nell'area centrale. PSK 12 caratteri su una riga, supporto 24 hex storico su due; nessun segreto nello snapshot. Alla scadenza ridisegna SETUP normale senza PSK; dopo configurazione admin passa a RIPRISTINO (HOLD del profilo isolato). Altri stati e layout report/web invariati. Test geometrici 160x80 aggiunti; leggibilità e transizioni fisiche non ancora provate.
+- SPEC 04 v1.1 aggiornata. Ultimo commit codice/test [a4f678b](https://github.com/dimkadiver-cpu/Smart-USB-Manager/commit/a4f678bf3d22a891e7059deb6b981cb8c3342ee2). CI [48889658752](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/48889658752) in_progress al controllo. Prossimo STA/trial persistente, AP off e recupero. Nessun flash, eFuse o merge.
+
 ## Ripartenza corrente — credenziali c3 semplificate (11/12/2026)
 
 - Decisione utente approvata: PSK AP iniziale 12 caratteri casuali (alfabeto di 32 simboli maiuscoli/numerici non ambigui; 60 bit = 12 × 5), admin scelto dall'utente 8–63 byte, SSID SmartUSB-XXXXXX dagli ultimi 3 byte MAC. Non assumere unicità globale: verificare collisioni locali, estendere suffisso se necessario. SPEC 04 v1.1 e piano allineati.
