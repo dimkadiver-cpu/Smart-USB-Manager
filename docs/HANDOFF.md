@@ -1,5 +1,12 @@
 # Handoff — Smart USB Manager
 
+## Ripartenza corrente — decisioni operative c3 approvate (11/12/2026)
+
+**Prevale sulle sezioni sottostanti per il profilo c3.** [SPEC 04 v1.0](specs/04-local-network-deployment.md) e [piano c3](plans/2026-12-11-c3-local-network-implementation.md) aggiornati. Operatore senza password admin dalla LAN autorizzata per consultazione, elaborazione, archiviazione e ritorno USB; admin per configurazione/manutenzione/OTA, segreti solo via AP. Controlli server, CSRF anche operatore, ownership e integrità invariati. AP WPA2 con SSID univoco e password casuale su LCD in primo setup; DHCP/IP LCD, trial 300 s, AP off dopo conferma STA persistita, riconnessione e recovery fisico 5 s senza erase. OTA manuale firmato A/B e configurazione preservata, stesso BIN per tutte le sedi.
+
+- Conflitto verificato nel codice: device_policy.hpp oggi 3–<10 s RETURN_WITHOUT_ARCHIVE, >=10 s SETUP. Proposta c3 da confermare prima di cambiare la funzione fisica: <3 s wake, 3–<5 s no-op, >=5 s recovery AP, ritorno senza archivio via GUI. Definire recupero password dimenticata senza AP aperto o perdita dati; non blocca le fasi software iniziali.
+- Prossimo: C3.0 inventario route/regressione → C3.1 profilo/factory NVS → C3.2 separazione operatore/admin; poi rete/LCD, UI e OTA integrato. Nessun firmware modificato, nessuna nuova CI o prova fisica. Branch feature/firmware-foundation, nessun merge. C2 storico già flashato, KEY0 permanente da preservare; migrazione USB mirata dopo gate software. Gate 1–3 PARTIAL, 4 BLOCKED, 5 NOT-RUN. Autorizzazione IT HTTP/LAN e compatibilità di ciascuna sede ancora da verificare.
+
 ## Ripartenza corrente — semplificazione LAN e replica multi-sede (11/12/2026)
 
 **Prevale sulle sezioni c2 sotto.** Utente ha approvato HTTP locale con AP protetto, password admin, SSID/password già disponibili, DHCP/IP su LCD, un solo BIN per tutte le sedi, OTA firmato A/B e rollback; HTTPS/CA/certificati e HMAC obbligatori eliminati dal nuovo profilo. [SPEC 04](specs/04-local-network-deployment.md) contiene limiti, piano e gate. Non eliminare le protezioni USB/FAT né le funzioni già implementate. HTTP non garantisce riservatezza end-to-end; segreti modificabili solo su AP, autorizzazione IT e LAN controllata. Nessun merge.
