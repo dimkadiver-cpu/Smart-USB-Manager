@@ -1,6 +1,53 @@
 # Handoff — Smart USB Manager
 
-Aggiornato 2026-12-11 — prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei, 403 admin con fix candidato CI PASS ma non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Prossimo incremento C4 + C5 (piano v1.9). Nessun rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5 e mockup approvato restano baseline.
+Aggiornato 2026-12-11 — sviluppo C4/P3 avanzato, prossima priorità P4 OTA firmato. Prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei; fix 403 candidato CI PASS, non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Nessun rilascio, flash nuovo, eFuse o merge. SPEC 01 v1.7, SPEC 02 v0.5, SPEC 03 v0.2, piano v1.9 e mockup approvato restano baseline.
+
+## Ripartenza — stato consolidato e prossimi passi (11/12/2026)
+
+Questa sezione prevale sulle note storiche sottostanti. Non ripetere fasi già sviluppate; verificare i risultati effettivi prima di dichiarare un gate superato.
+
+### Repository e CI
+
+- Branch di lavoro `feature/firmware-foundation`, ultimo commit software `4020b9745edfbe999ff58a858d9693f51850bbac` (separazione UI operatore/diagnostica). `main` resta `efc0c28621a97066eb03a7086a0629c2b0926341`. Il commit di questo handoff aggiorna solo documentazione. Prima di riprendere verificare HEAD e CI.
+- CI di 4020b97: Report Manager core PASS (48766328780); firmware 48766328697: native-tests: PASS; smb-compile-only: PASS; esp32s3: in_progress. Non equiparare test statici/browser-core a collaudo browser integrato su hardware.
+- CI complete PASS: HTTPS isolato ddf0a5f (48763631575), persistenza STA isolata 468a08a (48764130194), pannello HTTPS isolato 09e1b14 (48765073714). In precedenza storage 324aa11 (48761763346), rete 7203a8e (48761175019), LCD 10e758b (48759455095). Queste sono compilazioni/test software, non verifiche fisiche di cifratura, TLS, DHCP o consumo.
+- Documenti di riferimento: `docs/specs/01-smart-usb-manager.md`, `02-report-manager.md`, `03-ota-migration.md` nella stessa directory; `docs/plans/2026-12-02-smart-usb-manager-implementation.md`, `docs/plans/2026-12-11-c4-c5-ota-implementation.md`; `docs/mockups/smart-usb-manager.html`; checklist e gate già presenti.
+
+### Stato per fase
+
+| Fase | Stato effettivo | Residuo |
+|---|---|---|
+| P0 | Fix admin 403, regressioni native e UI errori predisposte | Verifica AP fisico, IPv4 mapped, password errata/STA rifiutati |
+| P1 | Layout OTA candidato due slot 3 MiB, modello manutenzione e HOLD persistente isolati | Integrarli nel coordinatore operativo; expected slot/hash, stato boot e release effettivo |
+| P2 | LCD 8 stati, font più grandi, Wi-Fi STA/AP/OFF, IP, SD, rotazione; LED/PWM e pulsante | Collaudo fisico; nessun branding sul LCD |
+| P3 | Retry/DHCP, trial reversibile; secure_cfg, HTTPS/admin, salvataggio e caricamento STA, GUI di prova sviluppati e compilati | Provisioning autorizzato, integrazione unica, prova reale, recupero AP e spegnimento automatico; niente credenziali produttive in PoC |
+| P4 | Fondazione predisposta; upload firmato e rollback NON ancora implementati | Priorità immediata |
+| P5 | Non avviato | Build integrata, migrazione USB e prove hardware |
+| Report Manager | Core V9 e layout stampa V8 approvati/test software; UI operatore riordinata | Collegare chiusura sessione, correzioni ID autorizzate e persistenza operativa; collaudo CSV reali |
+| Hach / archivio / SMB | Prima acquisizione confermata; commutazione solo PC sperimentale; archivio/SMB isolati FieldTest | Rilascio host sicuro dimostrabile, archiviazione reale, backup verificato e gestione errori |
+
+### Decisioni utente vincolanti
+
+- Interfaccia definitiva del mockup: due tab Misurazioni/Archivio, impostazioni mediante ingranaggio, nessun accumulo di pannelli temporanei nelle pagine operatore. Test sintetici, RAM e dettagli tecnici in unica categoria Diagnostica e collaudo durante sviluppo; rimuovere/disabilitare percorsi sperimentali dalla build operativa, non soltanto nasconderli. Separazione UI attuale non è autorizzazione server. Conservare un avviso pre-rilascio e protezioni finché necessari. Integrare HTTPS/admin nella UI unica, non introdurre una seconda amministrazione definitiva. Nessuna funzione falsa o stato simulato.
+- LCD 160×80: scritte grandi, stato/messaggio/IP/SD, icona Wi-Fi e STA/AP/OFF, niente nome laboratorio o logo sul display. Logo e intestazione report invariati; non modificare stampa V8.
+- Consumi: attenuazione LCD, luminosità LED, redraw selettivo già implementati; AP off subordinato al recupero protetto e alla verifica STA. CPU dinamica esclusa per ora. Non introdurre nuove funzionalità.
+- Obiettivo una sola migrazione USB programmata, quindi aggiornamenti OTA. Non garantire assenza di ulteriori accessi fisici: prima validare rollback, recupero e alimentazione.
+
+### Ordine di lavoro residuo
+
+1. **P4 OTA firmato, isolato in HOLD**: leggere SPEC 03/piano. Verificare API e Kconfig ESP-IDF 5.5.4 per firma RSA-PSS senza Secure Boot hardware e rollback nativo. CI con chiave temporanea distinta dalla chiave di rilascio, niente segreti/artefatti fidati pubblicati. Upload BIN autenticato HTTPS, streaming limitato, compatibilità chip/progetto/layout/schema, SHA-256 per audit e firma nativa obbligatoria. Slot inattivo, cancel/abort, selezione boot solo dopo conferma esplicita, expected slot/hash persistente prima della selezione, stato dopo reset, bootstrap A VALID, B PENDING_VERIFY, conferma remota autenticata o rollback. Nessun MSC/FAT esposto in manutenzione, niente reboot automatico senza gate. Test errori/race/reset e CI. Non saltare interlock perché si è nel probe.
+2. **Integrazione generale P1–P4**: mantenere unico coordinatore e un solo pannello admin. Separare manutenzione da ownership; completare storage protetto, provisioning, autenticazione, accesso STA, recupero AP anche in caso di guasto server e spegnimento AP solo con prova effettiva. Verificare memoria/stack TLS, SMB, LCD, build con tutti i componenti. Collegare UI definitiva senza bypass delle protezioni. Non dichiarare una funzione completata solo perché esiste un adapter isolato.
+3. **Preparare P5 / migrazione USB**: inventario SHA commit/BIN, layout reale, backup flash e dati con hash, eFuse sola lettura, procedura di ripristino; approvazione separata prima di provisioning eFuse irreversibile o flash. Niente erase-flash globale; preservare NVS/SD, verificare spazio secure_cfg, inizializzare otadata secondo contratto. Nessuna credenziale reale in Git, sdkconfig PoC, log o HTTP. Verifica PC con dati sacrificabili e accesso locale protetto.
+4. **Validare OTA A/B e rollback su hardware** prima di usare aggiornamenti remoti come canale affidabile. Verificare persistenza, TLS trust, raggiungibilità LAN, reset durante upload/boot, firma errata e ripristino. Continuare con aggiornamenti via rete solo dopo esito dimostrato.
+5. **Completare workflow Hach**: gate critico consultazione sicura e ritorno acquisizione; verificare fine scrittura/flush/rilascio host con procedura ripetibile e confronto indipendente CSV/conteggi/hash su dati sacrificabili. Se non dimostrato, lasciare bloccata la consultazione Hach; non usare il popup PC come prova. Integrare archiviazione sessione reale, cumulativo mensile idempotente, backup SMB autorizzato con verifica lettura, pulizia opzionale solo dopo evidenza. Collaudare report e configurazione dopo riavvio, pulsante/LCD/LED/consumi.
+6. **Chiusura**: correggere anomalie, rimuovere funzioni di prova dalla build di rilascio, rieseguire regressioni e gate. Merge su main solo dopo autorizzazione esplicita e verifica requisiti.
+
+### Blocchi e limiti correnti
+
+- Il profilo OTA_FOUNDATION/HTTPS_PROBE non è una build operativa: HOLD, niente USB/SD; non flasharlo sul TL2310. Firma, upload e rollback sono ancora da implementare. L'AP resta attivo; HTTPS probe richiede secure_cfg e materiale già provisionato, nessuna procedura reale eseguita.
+- Nessuna nuova prova fisica dopo acquisizione iniziale. Il 403 non è ancora verificato sul dispositivo, non è dimostrato rilascio host Hach, né successo STA/SMB reale. Niente numeri percentuali come criteri di accettazione: contano gate e test.
+- Prima della produzione verificare threat model con IT, certificato attendibile/SAN corretto, disponibilità rete, accessi e backup. Cifratura HMAC NVS non equivale a protezione contro firmware locale ostile senza Secure Boot hardware.
+- Nessuna autorizzazione a flash, eFuse o merge deriva dal semplice OK a proseguire sviluppo o aggiornare HANDOFF.
 
 ## Decisione UI — struttura operatore e diagnostica separata (11/12/2026)
 
