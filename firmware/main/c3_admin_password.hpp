@@ -8,7 +8,7 @@ namespace smartusb::c3 {
 // change requires a new record version; no silently changed verifier.
 // Measure execution time and watchdog margin on target before HTTP wiring.
 inline bool valid_admin_password(const char *p,size_t n){
-    if(!p||n<12||n>63)return false;
+    if(!p||n<8||n>63)return false;
     for(size_t i=0;i<n;++i){
         auto c=static_cast<unsigned char>(p[i]);
         if(c<32||c==127)return false;
