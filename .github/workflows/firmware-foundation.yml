@@ -199,7 +199,7 @@ jobs:
             extra=(-D SMARTUSB_SMB_TEST=ON -D SMARTUSB_MDNS_TEST=ON -D "EXTRA_COMPONENT_DIRS=$keys/libsmb2;$keys/esp-protocols/components/mdns" -D 'COMPONENTS=main;libsmb2;mdns')
           fi
           if [ '${{ matrix.profile }}' = c3-foundation ]; then
-            defaults="$defaults;sdkconfig.ota-c3-foundation.defaults"
+            defaults="$defaults;sdkconfig.ota-c3-foundation.defaults;sdkconfig.ota-c3-setup.defaults"
           fi
           contract=ota-l1-c1
           if [ '${{ matrix.profile }}' = c3-foundation ]; then contract=ota-l1-c3f; fi
@@ -229,6 +229,12 @@ jobs:
           fi
           if [ '${{ matrix.profile }}' = c3-foundation ]; then
             grep -Fx 'CONFIG_SMART_USB_C3_FOUNDATION=y' sdkconfig.ci-signed-probe
+            grep -Fx 'CONFIG_SMART_USB_C3_HTTP_SETUP=y' sdkconfig.ci-signed-probe
+            grep -Fx 'CONFIG_SMART_USB_POC_LCD=y' sdkconfig.ci-signed-probe
+            xtensa-esp32s3-elf-nm build-signed-probe/smart_usb_manager.elf > "$keys/c3-symbols"
+            for symbol in bootloader_random_enable esp_wifi_start httpd_start; do
+              grep -E "[[:space:]][Tt][[:space:]]${symbol}$" "$keys/c3-symbols"
+            done
             grep -Fx 'CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288' sdkconfig.ci-signed-probe
             for flag in SMART_USB_OTA_INTEGRATED SMART_USB_SECURE_STORE_PROBE SMART_USB_HTTPS_PROBE; do
               if grep -Fx "CONFIG_${flag}=y" sdkconfig.ci-signed-probe; then exit 1; fi
