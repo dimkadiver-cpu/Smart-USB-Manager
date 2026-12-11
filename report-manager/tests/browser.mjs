@@ -16,7 +16,26 @@ const csv=[["TL2310"],["Numero di serie","SYNTHETIC"],["Location:","TEST"],["Ver
 const test=async function(csv,fieldMode){
  const assert=(cond,msg)=>{if(!cond)throw Error(msg);};
  const done=document.createElement("pre");done.id="browser-test-result";document.body.append(done);
+ const startupFetch=globalThis.fetch;
+ async function until(fn){for(let i=0;i<200;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error("field action timeout");}
  try{
+  // The field bundle now correctly hides the entire workspace until a
+  // confirmed consultation. Exercise the visible DOM with a read-only
+  // fixture before the shared analytical/UI checks; do not bypass visibility.
+  if(fieldMode){
+    globalThis.fetch=async (url,options={})=>{
+      const json=v=>new Response(JSON.stringify(v),{headers:{"Content-Type":"application/json"}});
+      if(url==="/api/status")return json({owner:"FIRMWARE",busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true});
+      if(url==="/api/field/list?scope=logger"||url==="/api/field/list?scope=archive"){
+        assert(new Headers(options.headers).get("X-Field-Read")==="yes","fixture read header");
+        return json({revision:"startup-fixture",entries:[]});
+      }
+      throw Error("Unexpected startup fixture request "+url);
+    };
+    await fieldRefresh();
+    await until(()=>!field.loading&&!$("#field-load").disabled&&field.revision==="startup-fixture");
+    assert(!$("#measurements-view .field-workspace").hidden&&$("#field-gate").hidden,"initial consultation visible");
+  }
   $("#test-settings").click();
   await loadFiles([new File([csv],"synthetic.csv")]);
   assert(state.report.counts.raw===5,"raw count");assert(state.report.counts.anomalies===2,"anomalies");
@@ -25,7 +44,14 @@ const test=async function(csv,fieldMode){
   const pick=$("#report-body [data-pick]");assert(pick.options[0].textContent==="9.5 · 01/01/2026 08:00:00","compact candidate label");assert(pick.options[0].title==="synthetic.csv:6","source tooltip retained");assert(!pick.parentElement.textContent.includes("synthetic.csv"),"source hidden from visible duplicate selector");pick.selectedIndex=0;pick.dispatchEvent(new Event("change",{bubbles:true}));assert(state.report.rows[0].display==="9.50","manual duplicate");
   const include=$("#report-body [data-include]");include.click();assert(state.report.counts.included===1,"exclusion");
   selectColumn(1);assert(rangeText().includes("<0.10"),"copy range");
-  const cell=$("#report-body [data-cell='2,0']");cell.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));const input=cell.querySelector("input");input.value="002";input.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));assert(state.report.rows.some(r=>r.id==="002"&&r.valid),"ID edit");
+  const cell=$("#report-body [data-cell='2,0']");cell.dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));const input=cell.querySelector("input");assert(input.getClientRects().length>0&&document.activeElement===input,"ID editor is visible and focused");input.value="002";
+  if(fieldMode){await fieldRefresh();assert(document.activeElement===input&&input.value==="002","status polling preserves active ID editor");}
+  input.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));assert(state.report.rows.some(r=>r.id==="002"&&r.valid),"ID edit");
+  const editedRow=state.report.rows.findIndex(r=>r.id==="002");
+  $("#report-body [data-cell='"+editedRow+",0']").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
+  const cancelledEditor=$("#report-body .cell-editor");assert(document.activeElement===cancelledEditor,"escape editor focused");cancelledEditor.value="CANCELLED";
+  cancelledEditor.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+  assert(state.report.rows.some(r=>r.id==="002"&&r.valid)&&!state.report.rows.some(r=>r.id==="CANCELLED"),"Escape preserves committed ID");
   $("#report-operator").value="TEST";$("#report-operator").dispatchEvent(new Event("input"));renderPrint();assert($("#print-area").textContent.includes("TEST"),"print operator");assert($("#print-area").textContent.includes("COLLAUDO"),"print label");assert(!$("#print-preview").hidden&&$("#app").inert,"preview opens");assert($("#print-area .print-header h1").textContent==="Torbidità","header title");assert(JSON.stringify([...$("#print-area .print-table tbody").rows].map(tr=>[tr.cells[1].textContent,tr.cells[2].textContent]))===JSON.stringify(finalRows(state.report).map(row=>[row.id,row.ntu])),"print final rows only and exact values");assert([...$("#print-area .print-table tbody").rows].some(tr=>tr.cells[2].textContent==="<0.10"),"print LOQ exact");$("#close-print").click();assert($("#print-preview").hidden&&!$("#app").inert,"preview closes");
   $("#raw-files [data-raw]").click();assert($("#raw-preview").textContent.includes("Commento:"),"raw inspection");
   await loadFiles([new File(["bad"],"invalid.csv")]);assert(state.files.length===1&&$("#message").textContent.includes("rifiutata"),"atomic invalid import");
@@ -89,6 +115,7 @@ const test=async function(csv,fieldMode){
   const archiveCsv=CUMULATIVE_HEADER.join(";")+"\r\n31/12/2025;09:00:00;0001;<0.100;DN;01/01/2026;LAB;T\r\n31/12/2025;09:01:00;0001;0.1200;DN;01/01/2026;LAB;T\r\n";
   function archivedFile(name,path,content){const f=new File([content],name);Object.defineProperty(f,"webkitRelativePath",{value:path});return f;}
   $("#tab-archive").click();assert(!$("#archive-view").hidden&&$("#measurements-view").hidden,"archive tab");
+  if(fieldMode)await until(()=>!field.loading&&!$("#field-archive").disabled&&field.archiveRevision==="startup-fixture");
   selectArchiveFiles([archivedFile("2026-01.csv","Backup/2026/01/2026-01.csv",archiveCsv),archivedFile("Report.csv","Backup/2026/01/Originali/Report.csv",csv)]);
   assert($("#archive-files").rows.length===2,"archive list");
   $("#archive-id").value="0001";await runArchiveSearch();assert($("#archive-results").rows.length===2,"all historic matches");assert($("#archive-results").rows[0].cells[3].textContent==="<0.100","historic precision retained");
@@ -106,7 +133,7 @@ const test=async function(csv,fieldMode){
     globalThis.confirm=()=>true;
     globalThis.fetch=async (url,options={})=>{
       const headers=new Headers(options.headers);
-      if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000});
+      if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true});
       assert(headers.get("X-Field-Read")==="yes","explicit read header");
       if(url==="/api/field/settings"){
         if(options.method==="POST"){
@@ -126,7 +153,6 @@ const test=async function(csv,fieldMode){
       }
       throw Error("Unexpected request "+url);
     };
-    async function until(fn){for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error("field action timeout");}
     try{
       gear.click();assert(settingsDialog.open,"single settings dialog opens");$("#field-settings-close").click();assert(!settingsDialog.open,"settings dialog closes");
       await fieldRefresh();assert($("#field-load").disabled,"USB owner denies read control");
@@ -135,7 +161,18 @@ const test=async function(csv,fieldMode){
       remoteOwner="FIRMWARE";await fieldRefresh();await until(()=>!field.loading&&!$("#field-load").disabled);
       assert($("#field-gate").hidden&&!$("#measurements-view .field-workspace").hidden,"consultation workspace");
       assert(!$("#field-load").disabled,"consultation enables read");assert(state.files.length===1&&state.files[0].fileKey==="test.csv"&&state.report.counts.raw===5,"device CSV import");
-      const record=state.files[0].records[2];state.edits.set(record.key,{recordKey:record.key,id:"FIXED",ntu:"3.0"});render();
+      const record=state.files[0].records[2];
+      const rowIndex=state.report.rows.findIndex(r=>r.selected.recordKey===record.key);
+      assert(rowIndex>=0,"device record row");
+      $("#report-body [data-cell='"+rowIndex+",0']").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
+      const deviceEditor=$("#report-body .cell-editor");assert(document.activeElement===deviceEditor,"device ID editor focused");
+      deviceEditor.value="FIXED";deviceEditor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+      assert(state.edits.get(record.key)?.id==="FIXED"&&state.report.rows.some(r=>r.id==="FIXED"),"ID edit on automatic device import");
+      const correctedIndex=state.report.rows.findIndex(r=>r.id==="FIXED");
+      $("#report-body [data-cell='"+correctedIndex+",1']").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
+      const ntuEditor=$("#report-body .cell-editor");assert(document.activeElement===ntuEditor,"device NTU editor focused");
+      ntuEditor.value="3.0";ntuEditor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+      assert(state.edits.get(record.key)?.ntu==="3.0","NTU edit on device import");
       const copies=await fieldPrepareOriginals();assert(copies.length===1&&copies[0].count===1,"all original copies prepared");
       const corrected=parseTl2310(new TextDecoder().decode(copies[0].bytes),"test.csv");assert(corrected.records[2].sampleId==="FIXED"&&corrected.records[2].resultRaw===record.resultRaw,"raw ID correction does not change NTU");
       resetEdits();render();
@@ -151,6 +188,7 @@ const test=async function(csv,fieldMode){
   }
   done.textContent="BROWSER_TEST_PASS";
  }catch(e){done.textContent="BROWSER_TEST_FAIL "+e.message;}
+ finally{globalThis.fetch=startupFetch;}
 };
 const html=readFileSync(page,"utf8").replace("</script>",()=>"\nawait ("+test.toString()+")("+JSON.stringify(csv)+","+JSON.stringify(fieldMode)+");\n</script>");
 writeFileSync(page,html);
