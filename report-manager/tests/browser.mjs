@@ -126,6 +126,7 @@ const test=async function(csv,fieldMode){
   $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
   if(fieldMode){
     let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0;
+    let deviceRev="device-1",deviceValues={valid:true,lcd_pwm:true,auto_refresh:true,led_ready:true,lcd_ready:true,lcd_normal:100,lcd_dim:20,timeout_seconds:60,power_save:false,led_enabled:true,led_brightness:2,rotated:false};
     const archivePath="Backup/2026/01/2026-01.csv",loggerPath="logger/test.csv";
     const entries={logger:[{path:loggerPath,size:new TextEncoder().encode(csv).length}],archive:[{path:archivePath,size:new TextEncoder().encode(archiveCsv).length}]};
     const json=(v,headers={})=>new Response(JSON.stringify(v),{headers:{"Content-Type":"application/json",...headers}});
@@ -142,6 +143,15 @@ const test=async function(csv,fieldMode){
           settingsValue=JSON.parse(options.body);settingsRev="saved";return json(settingsValue,{"X-Config-Revision":settingsRev});
         }
         return json(settingsValue,{"X-Config-Revision":settingsRev});
+      }
+      if(url==="/api/field/device-settings"){
+        assert(headers.get("X-Test-Admin")==="test-password","device admin header");
+        if(options.method==="POST"){
+          assert(headers.get("X-Field-Write")==="device-settings","explicit device save");
+          if(headers.get("X-Config-Revision")!==deviceRev)return new Response("stale",{status:409});
+          deviceValues={...deviceValues,...JSON.parse(options.body)};deviceRev="device-saved";
+        }
+        return json({...deviceValues,revision:deviceRev});
       }
       if(remoteOwner!=="FIRMWARE")return new Response("ownership",{status:409});
       if(url.startsWith("/api/field/list?scope="))return json({revision:remoteRev,entries:entries[url.split("=")[1]]});
@@ -160,6 +170,19 @@ const test=async function(csv,fieldMode){
       assert(!networkNotice.hidden&&draftPanel.hidden&&networkPanel.hidden,"network production notice without test controls");
       categoryButtons[1].click();assert(!instrumentSettings.hidden&&!draftPanel.hidden&&instrumentSettings.contains($("#print-instrument")),"instrument and shared draft");
       categoryButtons[3].click();assert(!devicePanel.hidden&&draftPanel.hidden,"separate device save");
+      assert($("#dev-fields").disabled&&$("#dev-store").disabled,"device controls require real revision");
+      $("#field-admin-key").value="test-password";
+      $("#dev-load").click();await until(()=>!deviceBusy);
+      assert(!$("#dev-fields").disabled&&!$("#dev-store").disabled&&$("#dev-normal").value==="100","device config loaded");
+      $("#dev-normal").value="65";$("#dev-rotation").value="180";$("#dev-save").checked=true;
+      $("#dev-led").value="7";$("#dev-normal").dispatchEvent(new Event("input",{bubbles:true}));
+      assert($("#dev-preview-level").textContent==="65%"&&$("#dev-lcd-preview").style.transform==="rotate(180deg)","preview follows draft");
+      $("#dev-store").click();await until(()=>!deviceBusy);
+      assert(deviceValues.lcd_normal===65&&deviceValues.rotated&&deviceValues.power_save&&deviceValues.led_brightness===7,"device save with existing API");
+      deviceRev="external";$("#dev-store").click();await until(()=>!deviceBusy);
+      assert($("#dev-fields").disabled&&$("#dev-store").disabled&&$("#dev-msg").textContent.includes("409"),"device stale revision fails closed");
+      $("#dev-load").click();await until(()=>!deviceBusy);
+      assert(!$("#dev-store").disabled&&$("#dev-normal").value==="65","device recovery reload");
       categoryButtons[4].click();assert(brandingSettings.contains($("#print-company"))&&brandingSettings.contains($("#print-logo"))&&!draftPanel.hidden,"branding preserves controls");
       categoryButtons[5].click();assert(!backupSettings.hidden&&smbPanel.hidden&&draftPanel.hidden,"backup availability explicit");
       categoryButtons[6].click();assert(reportSettings.contains($("#qc10"))&&reportSettings.contains($("#print-signature"))&&!draftPanel.hidden,"report fields and shared draft");

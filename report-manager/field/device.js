@@ -352,12 +352,31 @@ settingsDialog.setAttribute("aria-label","Impostazioni Smart USB Manager");
 settingsDialog.style.cssText="margin:auto;color:var(--text);padding:0;max-width:calc(100vw - 24px)";
 settingsDialog.innerHTML='<div class="dialog-head"><div><div class="eyebrow">AMMINISTRAZIONE</div><h2>Impostazioni</h2></div><button class="icon-btn neutral-btn" id="field-settings-close" type="button" aria-label="Chiudi">'+fieldIcon("close",23)+'</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot"><span class="small muted">Pre-rilascio: usare solo credenziali di prova. Salvataggi separati per report e display; nessun salvataggio globale.</span></div>';
 document.body.append(settingsDialog);
-const style=document.createElement("style");style.textContent="#field-settings-dialog:not([open]){display:none!important}#field-settings-dialog::backdrop{background:#192c40aa}#field-settings-dialog [hidden]{display:none!important}#field-settings-dialog .settings-grid{min-height:0}#field-settings-dialog .settings-form{min-width:0}#field-settings-dialog .field-settings-section{display:grid;gap:12px}#field-settings-dialog .lab-fields{grid-template-columns:repeat(2,minmax(0,1fr))}#field-settings-dialog .lab-fields input,#field-settings-dialog .lab-fields select{min-width:0;max-width:100%}#field-settings-dialog .lab-files{flex-wrap:wrap}@media(max-width:700px){#field-settings-dialog .settings-grid{display:block}#field-settings-dialog .settings-nav{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}}@media(max-width:480px){#field-settings-dialog .lab-fields{grid-template-columns:minmax(0,1fr)}}";
+const style=document.createElement("style");style.textContent="#field-settings-dialog:not([open]){display:none!important}#field-settings-dialog::backdrop{background:#192c40aa}#field-settings-dialog [hidden]{display:none!important}#field-settings-dialog .settings-grid{min-height:0}#field-settings-dialog .settings-form{min-width:0}#field-settings-dialog .field-settings-section{display:grid;gap:12px}#field-settings-dialog .lab-fields{grid-template-columns:repeat(2,minmax(0,1fr))}#field-settings-dialog .lab-fields input,#field-settings-dialog .lab-fields select{min-width:0;max-width:100%}#field-settings-dialog .lab-files{flex-wrap:wrap}#field-settings-dialog .display-preview{max-width:100%;overflow:hidden}#field-settings-dialog .dongle{max-width:100%}#field-settings-dialog .lcd{width:min(208px,48vw)}#field-settings-dialog .device-shell{min-width:0}@media(max-width:700px){#field-settings-dialog .settings-grid{display:block}#field-settings-dialog .settings-nav{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}}@media(max-width:480px){#field-settings-dialog .lab-fields{grid-template-columns:minmax(0,1fr)}}";
 document.head.append(style);
 const analytic=$("#lab-settings").closest("details"),print=$("#print-company").closest("details");
-const devicePanel=document.createElement("section");devicePanel.className="card lab-config";
-devicePanel.innerHTML='<div style="padding:14px;display:grid;gap:12px"><h3>Display e LED</h3><p class="small muted">Luminosità, risparmio energetico, rotazione e LED di stato.</p><form id="device-form"><div class="lab-fields"><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità ridotta (%)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Timeout (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label><input id="dev-save" type="checkbox">Risparmio LCD</label><label><input id="dev-led-on" type="checkbox">LED attivo</label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label><label>Rotazione LCD<select id="dev-rotation"><option value="0">0°</option><option value="180">180°</option></select></label></div><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva</button></div></form><p id="dev-msg" role="status"></p></div>';
-let deviceRevision=null,deviceBusy=false;
+const devicePanel=document.createElement("section");devicePanel.className="field-settings-section";
+devicePanel.innerHTML='<h3>Display e LED</h3><p class="small muted">Anteprima grafica della configurazione, non lettura del display fisico.</p><div class="display-preview"><div class="dongle"><div class="metal"></div><div class="device-shell"><div id="dev-lcd-preview" class="lcd" style="--lcd-accent:var(--lcd-neutral);--lcd-brightness:1"><div class="lcd-head"><span>ANTEPRIMA</span><span>LCD</span></div><div class="lcd-title">160 × 80</div><div class="lcd-address" id="dev-preview-level">Caricare</div><div class="lcd-foot">Configurazione</div></div><span id="dev-led-preview" class="device-led neutral" style="opacity:0"></span></div></div><small id="dev-preview-note">Caricare la configurazione dal dispositivo.</small></div><form id="device-form"><fieldset id="dev-fields" disabled style="border:0;margin:0;padding:0;min-width:0"><div class="lab-fields"><label><span><input id="dev-save" type="checkbox"> Risparmio energetico LCD</span></label><label>Timeout display (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità ridotta (%)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Rotazione LCD<select id="dev-rotation"><option value="0">0°</option><option value="180">180°</option></select></label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label><label><span><input id="dev-led-on" type="checkbox"> LED di stato attivo</span></label></div></fieldset><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica configurazione</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva configurazione display</button></div></form><p id="dev-msg" role="status">Caricare prima la configurazione corrente.</p>';
+let deviceRevision=null,deviceBusy=false,deviceCapabilities=null;
+function devicePreview(){
+  const lcd=$("#dev-lcd-preview"),led=$("#dev-led-preview");
+  if(!deviceRevision||!deviceCapabilities){
+    lcd.style.setProperty("--lcd-brightness","1");lcd.style.transform="";led.style.opacity="0";
+    $("#dev-preview-level").textContent="Caricare";
+    $("#dev-preview-note").textContent="Configurazione non confermata.";
+    return;
+  }
+  const cap=deviceCapabilities;
+  const validNumber=(id)=>$("#"+id).value!==""&&$("#"+id).validity.valid;
+  const level=cap.lcd&&validNumber("dev-normal")?Number($("#dev-normal").value):null;
+  lcd.style.setProperty("--lcd-brightness",String(level===null?1:level/100));
+  lcd.style.transform=cap.rotation&&$("#dev-rotation").value==="180"?"rotate(180deg)":"";
+  const ledLevel=cap.led&&$("#dev-led-on").checked&&validNumber("dev-led")?Number($("#dev-led").value)/31:0;
+  led.style.opacity=String(ledLevel);
+  $("#dev-preview-level").textContent=level===null?"LCD non disp.":level+"%";
+  $("#dev-preview-note").textContent="Luminosità normale e rotazione indicative; LED neutro. Il risparmio energetico non è simulato.";
+}
+$("#device-form").addEventListener("input",devicePreview);
 function deviceApply(s){
   if(typeof s.revision!=="string"||!s.valid)throw Error("Configurazione non valida");
   const lcd=Boolean(s.lcd_pwm&&s.auto_refresh),led=Boolean(s.led_ready);
@@ -365,12 +384,16 @@ function deviceApply(s){
   $("#dev-save").checked=s.power_save;$("#dev-led-on").checked=s.led_enabled;$("#dev-rotation").value=s.rotated?"180":"0";$("#dev-rotation").disabled=!s.lcd_ready;
   for(const id of ["dev-normal","dev-dim","dev-timeout","dev-save"])$("#"+id).disabled=!lcd;
   for(const id of ["dev-led","dev-led-on"])$("#"+id).disabled=!led;
+  deviceCapabilities={lcd,led,rotation:Boolean(s.lcd_ready)};
   deviceRevision=s.revision;
+  devicePreview();
   $("#dev-msg").textContent="LCD PWM: "+(lcd?"disponibile":"non disponibile")+" · LED: "+(led?"disponibile":"non disponibile")+" · verifica fisica necessaria";
 }
 async function deviceRequest(save){
   if(deviceBusy||save&&!deviceRevision)return;
+  if(save&&!$("#device-form").reportValidity())return;
   deviceBusy=true;$("#dev-store").disabled=true;$("#dev-load").disabled=true;
+  $("#dev-fields").disabled=true;
   try{
     const headers={"X-Field-Read":"yes",...testAdminHeaders()};
     const options={cache:"no-store",headers};
@@ -380,8 +403,8 @@ async function deviceRequest(save){
     if(!res.ok)throw Error(res.status+" "+await res.text());
     deviceApply(await res.json());
     if(save)$("#dev-msg").textContent="Salvataggio confermato dal dispositivo. Verificare display e riavvio.";
-  }catch(e){deviceRevision=null;$("#dev-msg").textContent="Esito non confermato: "+e.message;}
-  finally{deviceBusy=false;$("#dev-load").disabled=false;$("#dev-store").disabled=!deviceRevision;}
+  }catch(e){deviceRevision=null;deviceCapabilities=null;devicePreview();$("#dev-msg").textContent="Esito non confermato: "+e.message;}
+  finally{deviceBusy=false;$("#dev-load").disabled=false;$("#dev-store").disabled=!deviceRevision;$("#dev-fields").disabled=!deviceRevision;devicePreview();}
 }
 devicePanel.querySelector("#dev-load").addEventListener("click",()=>void deviceRequest(false));
 devicePanel.querySelector("#device-form").addEventListener("submit",e=>{e.preventDefault();void deviceRequest(true);});
