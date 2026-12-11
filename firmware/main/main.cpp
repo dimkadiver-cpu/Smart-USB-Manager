@@ -5,6 +5,9 @@
 #include <new>
 #include "esp_random.h"
 #include "sdkconfig.h"
+#if defined(CONFIG_PARTITION_TABLE_CUSTOM) && !defined(CONFIG_SMART_USB_OTA_FOUNDATION)
+#error "Custom OTA layout requires isolated foundation profile until release adapter is implemented"
+#endif
 #include "ownership.hpp"
 #include "field_led.hpp"
 #include "field_lcd.hpp"

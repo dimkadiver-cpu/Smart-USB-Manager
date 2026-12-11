@@ -2,6 +2,14 @@
 import csv
 from pathlib import Path
 import unittest
+import sys
+
+COMPILED = Path(sys.argv.pop(1)) if len(sys.argv) > 1 and not sys.argv[1].startswith('-') else None
+
+def number(s):
+    if s[-1:].lower() == 'k': return int(s[:-1], 0) * 1024
+    if s[-1:].lower() == 'm': return int(s[:-1], 0) * 1024 * 1024
+    return int(s, 0)
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
@@ -16,7 +24,7 @@ EXPECTED = {
 
 class LayoutTests(unittest.TestCase):
     def test_exact_contract(self):
-        with (ROOT / "partitions_ota.csv").open(newline="", encoding="utf-8") as f:
+        with (COMPILED or ROOT / "partitions_ota.csv").open(newline="", encoding="utf-8") as f:
             rows = list(csv.reader(line for line in f if line.strip()
                                    and not line.lstrip().startswith("#")))
         actual = {}
@@ -25,7 +33,7 @@ class LayoutTests(unittest.TestCase):
             name, kind, subtype, offset, size, flags = map(str.strip, row)
             self.assertNotIn(name, actual)
             self.assertEqual(flags, "")
-            actual[name] = (kind, subtype, int(offset, 0), int(size, 0))
+            actual[name] = (kind, subtype, number(offset), number(size))
         self.assertEqual(actual, EXPECTED)
         previous_end = 0x9000  # bootloader and partition table reserved
         for kind, _, start, size in sorted(actual.values(), key=lambda p: p[2]):

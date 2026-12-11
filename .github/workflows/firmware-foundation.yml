@@ -51,6 +51,14 @@ jobs:
             for symbol in esp_wifi_start httpd_start esp_vfs_fat_sdmmc_mount; do
               grep -E "[[:space:]][Tt][[:space:]]${symbol}$" /tmp/smart-usb-symbols.txt
             done
+            # Isolated layout/interlock build; no upload or flash artifact.
+            idf.py -B build-ota-foundation -D SDKCONFIG=sdkconfig.ci-ota-foundation -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.ota-foundation.defaults' build
+            grep -Fx 'CONFIG_PARTITION_TABLE_CUSTOM=y' sdkconfig.ci-ota-foundation
+            grep -Fx 'CONFIG_SMART_USB_OTA_FOUNDATION=y' sdkconfig.ci-ota-foundation
+            python "$IDF_PATH/components/partition_table/gen_esp32part.py" build-ota-foundation/partition_table/partition-table.bin /tmp/ota-layout.csv
+            cat /tmp/ota-layout.csv
+            python tests/test_ota_layout.py /tmp/ota-layout.csv
+            idf.py -B build-ota-foundation -D SDKCONFIG=sdkconfig.ci-ota-foundation size
             echo "RESOLVED DEPENDENCIES:"
             cat dependencies.lock
             git diff --exit-code -- dependencies.lock
