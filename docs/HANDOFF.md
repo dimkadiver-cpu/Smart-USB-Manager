@@ -1,5 +1,11 @@
 # Handoff — Smart USB Manager
 
+## Ripartenza corrente — C3.0 inventario e modello di autorizzazione (11/12/2026)
+
+- [Inventario route](plans/2026-12-11-c3-route-inventory.md) completato da sorgente per HTTP legacy, HTTPS c2 e UI; resta da confermare baseline fisica/CI e adapter runtime. Individuate dipendenze Kconfig TLS/HMAC, cookie Secure, recovery AP automatico legacy e guardie storage/OTA.
+- Modello puro `firmware/main/c3_access_policy.hpp` e test `firmware/tests/test_c3_access_policy.cpp` integrati in run.sh. Ultimo commit codice/test [e9429a3](https://github.com/dimkadiver-cpu/Smart-USB-Manager/commit/e9429a37702a5d6b02dcb1a8fd3bcd463704d931). CI [48881159076](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/48881159076) in_progress al controllo; non dichiarare PASS. Modello non collegato al server. Route sconosciute/legacy TLS negate; tutte le mutazioni OTA STA admin; consult/return e archiviazione/SMB FieldTest ancora admin + eleggibilità test, nessun bypass per operatore. Operatore produttivo da integrare dopo guardie specifiche.
+- Prossimo: verificare CI e correggere eventuali regressioni; C3.1 profilo separato e record NVS factory, poi adapter HTTP e test integrazione. Non abilitare flag c2/PoC come scorciatoia. Nessun nuovo profilo compilabile c3, nessuna modifica al runtime, flash, eFuse o merge. Gate fisici invariati; nessuna prova hardware.
+
 ## Ripartenza corrente — decisioni operative c3 approvate (11/12/2026)
 
 **Prevale sulle sezioni sottostanti per il profilo c3.** [SPEC 04 v1.0](specs/04-local-network-deployment.md) e [piano c3](plans/2026-12-11-c3-local-network-implementation.md) aggiornati. Operatore senza password admin dalla LAN autorizzata per consultazione, elaborazione, archiviazione e ritorno USB; admin per configurazione/manutenzione/OTA, segreti solo via AP. Controlli server, CSRF anche operatore, ownership e integrità invariati. AP WPA2 con SSID univoco e password casuale su LCD in primo setup; DHCP/IP LCD, trial 300 s, AP off dopo conferma STA persistita, riconnessione e recovery fisico 5 s senza erase. OTA manuale firmato A/B e configurazione preservata, stesso BIN per tutte le sedi.
