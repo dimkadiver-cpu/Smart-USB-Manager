@@ -2,6 +2,10 @@
 
 Aggiornato 2026-12-11 — sviluppo C4/P3 avanzato, prossima priorità P4 OTA firmato. Prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei; fix 403 candidato CI PASS, non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Nessun rilascio, flash nuovo, eFuse o merge. SPEC 01 v1.7, SPEC 02 v0.5, SPEC 03 v0.2, piano v1.9 e mockup approvato restano baseline.
 
+## Integrazione UI approvata nel firmware — header compatto (11/12/2026)
+
+Dopo approvazione utente, riportata la testata compatta del mockup nella UI field: rimozione brandline/logo/nome laboratorio, stato e indicatori a sinistra, azione prima di strumento/ingranaggio, wrapper sticky comune con tab, responsive. Ritorno visibile solo in FIRMWARE, Attendere se busy; disabilitazione/guardie PC-only, owner, busy, loading, autenticazione e conferma invariate; nessuna archiviazione reale aggiunta o finta. Non introdotto campanello con notifiche simulate: backend notifiche operative resta da integrare. La UI non contiene il riquadro Flusso operativo. Conservati template di collaudo browser locale, motore V9, stampa V8, dati e firmware USB/storage. Il generatore condivide ora anche il CSS final-header-layout e rigenera la fotografia tecnica allineata. Test statici e sintassi bundle; CI e resa browser da verificare. La UI progettuale resta riferimento definitivo; non rimuovere avvisi PC-only dal firmware finché il gate Hach è bloccato. Nessun flash, eFuse o merge.
+
 ## Decisione UI — header compatto (11/12/2026)
 
 Aggiornamento utente: eliminare interamente il riquadro Flusso operativo (quattro passaggi). La scheda acquisizione occupa tutta la larghezza disponibile. Nella testata desktop il comando contestuale (Archivia e torna in acquisizione / Torna in acquisizione / stato operazione) va subito dopo Backup e prima di Strumento; dinamica e azioni invariate. Su mobile resta il wrap responsivo. Solo mockup progettuale; verifica sintattica effettuata, collaudo visivo da fare.

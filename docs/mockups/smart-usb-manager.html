@@ -50,7 +50,7 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
 .compact-device{display:flex;align-items:center;gap:10px;margin-left:auto}
 .compact-header .device-name{display:grid;white-space:nowrap;padding-left:15px}
 .compact-header .header-actions{flex:none}
-.compact-header .mode-action{margin-left:0}
+.compact-header .mode-action{margin-left:0}.compact-header .mode-action[hidden]{display:none!important}
 .compact-header .mode-action .btn{white-space:normal;text-align:center}
 @media(min-width:1051px){.compact-header .status-group{flex:1 1 350px}.compact-header .mode-action{flex:0 0 auto}}
 @media(max-width:1050px){.compact-header{gap:12px}.compact-header .status-group{gap:12px;padding-left:12px}.compact-header .mode-action{flex:0 0 auto}}

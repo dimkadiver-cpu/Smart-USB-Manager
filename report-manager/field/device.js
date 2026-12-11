@@ -9,7 +9,7 @@ fieldArchive.className="lab-files";
 fieldArchive.innerHTML='<button id="field-archive" class="btn primary" disabled>Leggi archivio dal dongle</button>';
 $("#archive-view").prepend(fieldArchive);
 document.title="Smart USB Manager — Torbidità";
-document.querySelector(".brand-sub").textContent="Report Manager";
+document.querySelector(".mode small").textContent="STATO OPERATIVO";
 document.querySelector(".mode strong").textContent="Connessione…";
 const group=document.querySelector(".status-group");
 group.replaceChildren();
@@ -76,10 +76,19 @@ $("#archive-test-run").addEventListener("click",async()=>{
     finally{btn.disabled=false;void fieldRefresh();}
 });
 const gear=document.createElement("button");gear.type="button";gear.className="icon-btn";gear.title="Impostazioni";gear.textContent="⚙";gear.style.fontSize="23px";gear.setAttribute("aria-label","Impostazioni");
-const actions=document.createElement("div");actions.className="header-actions";actions.append(gear);document.querySelector(".brandline").append(actions);
+const actions=document.createElement("div");actions.className="header-actions";actions.append(gear);
 const commands=document.createElement("div");commands.className="lab-files";
 commands.innerHTML='<button id="field-consult" class="btn primary" disabled>Consulta misure (solo PC)</button><button id="field-return" class="btn secondary" disabled>Torna in acquisizione</button>';
-const modeAction=document.createElement("div");modeAction.className="mode-action";modeAction.append(commands.querySelector("#field-return"));document.querySelector(".statusline").append(modeAction);fieldPanel.append(commands);
+const modeAction=document.createElement("div");modeAction.className="mode-action";modeAction.hidden=true;modeAction.append(commands.querySelector("#field-return"));
+const header=document.querySelector(".topbar"),nav=document.querySelector(".navwrap");
+const compactTop=document.createElement("div");compactTop.className="compact-top";
+header.before(compactTop);compactTop.append(header,nav);
+const compactHeader=header.querySelector(".statusline");compactHeader.className="compact-header";
+const compactDevice=document.createElement("div");compactDevice.className="compact-device";
+compactDevice.append(header.querySelector(".device-name"),actions);
+compactHeader.append(modeAction,compactDevice);
+header.querySelector(".brandline").remove();
+fieldPanel.append(commands);
 async function fieldCommand(url,headers){
   try{const r=await fetch(url,{method:"POST",headers,cache:"no-store"});fieldMsg(r.status+" "+await r.text());}
   catch(e){fieldMsg("Esito non confermato: "+e.message);}
@@ -209,9 +218,11 @@ async function fieldRefresh(){
     $("#archive-test-run").disabled=!ready||!status.archive_test;
     $("#smb-test-run").disabled=!ready||!status.smb_test||!status.sta_connected;
     $("#field-consult").disabled=field.owner!=="USB_HOST"||status.busy||!status.experimental_handoff||field.loading;
+    modeAction.hidden=field.owner!=="FIRMWARE";
+    $("#field-return").textContent=status.busy?"Attendere":"Torna in acquisizione";
     $("#field-return").disabled=!ready||field.loading||!status.experimental_handoff;
     $("#field-load").disabled=!ready||field.loading;$("#field-archive").disabled=!ready||field.loading;
-  }catch(e){field.owner=null;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");}
+  }catch(e){field.owner=null;modeAction.hidden=true;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");}
 }
 $("#field-load").addEventListener("click",async()=>{
   if(field.loading)return;

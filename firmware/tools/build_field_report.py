@@ -10,8 +10,10 @@ def read(name):
     return (ROOT / name).read_text(encoding="utf-8")
 
 def render(preview=False):
-    style = re.search(r"<style>[\s\S]*?</style>", read("docs/mockups/smart-usb-manager.html"))
-    assert style, "missing approved CSS"
+    mockup = read("docs/mockups/smart-usb-manager.html")
+    style = re.search(r"<style>[\s\S]*?</style>", mockup)
+    compact = re.search(r'<style id="final-header-layout">[\s\S]*?</style>', mockup)
+    assert style and compact, "missing approved CSS or compact header layout"
     paths = [
         "report-manager/src/tl2310.mjs", "report-manager/src/report.mjs",
         "report-manager/src/cumulative.mjs", "report-manager/src/archive.mjs",
@@ -33,7 +35,7 @@ def render(preview=False):
     template = read("report-manager/collab/template.html")
     for marker in ("<!-- MOCKUP_STYLE -->", "<!-- CORE_SCRIPT -->"):
         assert template.count(marker) == 1
-    return template.replace("<!-- MOCKUP_STYLE -->", style.group()).replace(
+    return template.replace("<!-- MOCKUP_STYLE -->", style.group() + "\n" + compact.group()).replace(
         "<!-- CORE_SCRIPT -->", '<script type="module">\n' + "\n".join(parts) + "\n</script>")
 
 def main():
