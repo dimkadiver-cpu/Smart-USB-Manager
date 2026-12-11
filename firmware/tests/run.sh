@@ -29,6 +29,8 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/ota_boot_record"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_access_policy.cpp -o "$tmp/c3_access_policy"
 "$tmp/c3_access_policy"
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_config_record.cpp -o "$tmp/c3_config_record"
+"$tmp/c3_config_record"
 python3 tests/test_secure_admin_page.py
 python3 tests/test_operator_ui.py
 python3 tests/test_recovery_scenarios.py
