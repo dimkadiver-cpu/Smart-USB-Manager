@@ -4,7 +4,7 @@
 #include <new>
 #include "esp_image_format.h"
 #include "esp_app_desc.h"
-#include "interlock_nvs.hpp"
+#include "ota_expected_nvs.hpp"
 
 namespace smartusb {
 namespace {
@@ -47,6 +47,29 @@ bool digest_partition(const esp_partition_t *p,size_t length,uint8_t (&digest)[3
     mbedtls_sha256_free(&ctx);delete[] buf;return ok;
 }
 }
+uint8_t ota_slot_index(const esp_partition_t *p){
+    if(!slot(p))return 0xff;
+    return p->subtype==ESP_PARTITION_SUBTYPE_APP_OTA_0?0:1;
+}
+const esp_partition_t *ota_partition(uint8_t index){
+    if(index>1)return nullptr;
+    const auto *p=esp_partition_find_first(ESP_PARTITION_TYPE_APP,
+        index==0?ESP_PARTITION_SUBTYPE_APP_OTA_0:ESP_PARTITION_SUBTYPE_APP_OTA_1,nullptr);
+    return ota_slot_index(p)==index?p:nullptr;
+}
+bool ota_signed_contract(const esp_partition_t *p){return slot(p)&&contract(p);}
+bool ota_inspect_image(const esp_partition_t *p,size_t expected_length,VerifiedOtaImage &out){
+    out={};
+    if(!slot(p)||(expected_length&&!valid_ota_size(expected_length)))return false;
+    esp_partition_pos_t pos{};pos.offset=p->address;pos.size=expected_length?expected_length:p->size;
+    esp_image_metadata_t meta{};
+    if(esp_image_verify(ESP_IMAGE_VERIFY,&pos,&meta)!=ESP_OK||
+       !valid_ota_size(meta.image_len)||(expected_length&&meta.image_len!=expected_length)||
+       !contract(p))return false;
+    VerifiedOtaImage image;
+    if(!digest_partition(p,meta.image_len,image.sha256))return false;
+    image.slot=ota_slot_index(p);image.length=meta.image_len;out=image;return true;
+}
 OtaStage::~OtaStage(){if(open_)esp_ota_abort(handle_);clear();}
 void OtaStage::clear(){
     if(hash_open_){mbedtls_sha256_free(&hash_);hash_open_=false;}
@@ -67,6 +90,8 @@ bool OtaStage::context(uint32_t token,const MaintenanceFacts &facts) const{
 bool OtaStage::begin(uint32_t token,const MaintenanceFacts &facts,size_t length,uint64_t now){
     if(open_||token_||!quiescent(facts)||InterlockNvs::read()!=BootInterlock::HOLD||
        !valid_ota_size(length))return false;
+    ExpectedImage previous;
+    if(ExpectedImageNvs::read(previous)!=ExpectedState::ABSENT)return false;
     const auto *target=inactive();
     if(!target||!maintenance_.start_receive(token,facts))return false;
     token_=token;target_=target;
@@ -94,15 +119,10 @@ bool OtaStage::finish(uint32_t token,const MaintenanceFacts &facts,uint64_t now)
     const auto err=esp_ota_end(handle_);open_=false;handle_=0;
     if(err!=ESP_OK)return abort_receive();
     // Verify within exact uploaded extent, not the rest of the inactive slot.
-    esp_partition_pos_t pos{};pos.offset=target_->address;pos.size=budget_.length();
-    esp_image_metadata_t meta{};
-    uint8_t actual[32]{};
-    if(esp_image_verify(ESP_IMAGE_VERIFY,&pos,&meta)!=ESP_OK||
-       meta.image_len!=budget_.length()||!contract(target_)||
-       !digest_partition(target_,budget_.length(),actual)||
-       std::memcmp(uploaded,actual,32)!=0)return abort_receive();
-    result_.slot=target_->subtype==ESP_PARTITION_SUBTYPE_APP_OTA_0?0:1;
-    result_.length=budget_.length();std::memcpy(result_.sha256,actual,32);
+    VerifiedOtaImage actual;
+    if(!ota_inspect_image(target_,budget_.length(),actual)||
+       std::memcmp(uploaded,actual.sha256,32)!=0)return abort_receive();
+    result_=actual;
     mbedtls_sha256_free(&hash_);hash_open_=false;budget_.reset();
     if(!maintenance_.verify(token,true)){clear();maintenance_.fault();return false;}
     return true;

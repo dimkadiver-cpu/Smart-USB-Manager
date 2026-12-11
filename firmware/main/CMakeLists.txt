@@ -2,7 +2,7 @@ set(smb_requires "")
 if("$ENV{SMARTUSB_SMB_TEST_ENABLED}" STREQUAL "1")
     set(smb_requires libsmb2)
 endif()
-idf_component_register(SRCS "main.cpp" "ota_stage.cpp"
+idf_component_register(SRCS "main.cpp" "ota_stage.cpp" "ota_boot.cpp"
     INCLUDE_DIRS "."
     REQUIRES esp_driver_sdmmc sdmmc fatfs esp_wifi esp_netif esp_event esp_http_server nvs_flash esp_timer esp_system heap freertos esp_hw_support esp_driver_gpio esp_driver_ledc lwip json nvs_sec_provider efuse esp_https_server mbedtls app_update bootloader_support esp_partition esp_app_format ${smb_requires})
 if("$ENV{SMARTUSB_SMB_TEST_ENABLED}" STREQUAL "1")

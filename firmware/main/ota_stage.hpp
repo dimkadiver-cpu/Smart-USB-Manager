@@ -15,6 +15,10 @@ struct VerifiedOtaImage {
     size_t length=0;
     uint8_t sha256[32]{};
 };
+uint8_t ota_slot_index(const esp_partition_t *p);
+const esp_partition_t *ota_partition(uint8_t slot);
+bool ota_signed_contract(const esp_partition_t *p);
+bool ota_inspect_image(const esp_partition_t *p,size_t expected_length,VerifiedOtaImage &out);
 class OtaStage {
 public:
     explicit OtaStage(Maintenance &maintenance):maintenance_(maintenance){}

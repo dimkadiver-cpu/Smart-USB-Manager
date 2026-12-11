@@ -73,6 +73,18 @@ public:
         state_ = MaintenanceState::COMMITTED;
         return true;
     }
+    // First-slot bootstrap is distinct from an uploaded image; caller must
+    // verify A and an absent native state before selecting it.
+    bool bootstrap_commit(uint32_t token, const MaintenanceFacts &f, bool durable_expected,
+                          bool boot_selected) {
+        if (!matches(token, MaintenanceState::HOLD) || !quiescent(f)) return false;
+        if (!durable_expected || !boot_selected) {
+            state_ = MaintenanceState::ERROR;
+            return false;
+        }
+        state_ = MaintenanceState::COMMITTED;
+        return true;
+    }
     bool cancel(uint32_t token, bool ota_aborted) {
         if (!token || token != generation_ ||
             (state_ != MaintenanceState::HOLD && state_ != MaintenanceState::RECEIVING &&

@@ -1,0 +1,111 @@
+#include "ota_boot.hpp"
+#ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
+#include <algorithm>
+#include <cstring>
+namespace smartusb {
+namespace {
+bool held(const MaintenanceFacts &f){
+    return InterlockNvs::read()==BootInterlock::HOLD&&f.owner==Owner::NONE&&
+        !f.busy&&!f.fault&&!f.unfinished_work&&f.host_release_verified&&f.msc_stopped&&f.fat_unmounted;
+}
+NativeOtaState native_state(const esp_partition_t *p){
+    if(ota_slot_index(p)>1)return NativeOtaState::UNKNOWN;
+    esp_ota_img_states_t state{};
+    const auto err=esp_ota_get_state_partition(p,&state);
+    if(err==ESP_ERR_NOT_FOUND)return NativeOtaState::ABSENT;
+    if(err!=ESP_OK)return NativeOtaState::UNKNOWN;
+    switch(state){
+        case ESP_OTA_IMG_NEW:return NativeOtaState::NEW;
+        case ESP_OTA_IMG_PENDING_VERIFY:return NativeOtaState::PENDING_VERIFY;
+        case ESP_OTA_IMG_VALID:return NativeOtaState::VALID;
+        case ESP_OTA_IMG_INVALID:return NativeOtaState::INVALID;
+        case ESP_OTA_IMG_ABORTED:return NativeOtaState::ABORTED;
+        default:return NativeOtaState::UNKNOWN;
+    }
+}
+ExpectedImage expected_from(const VerifiedOtaImage &v,ExpectedKind kind){
+    ExpectedImage e;e.kind=kind;e.slot=v.slot;e.length=static_cast<uint32_t>(v.length);
+    std::copy_n(v.sha256,32,e.sha256.begin());return e;
+}
+bool matches(const ExpectedImage &e,const VerifiedOtaImage &v){
+    return e.slot==v.slot&&e.length==v.length&&std::memcmp(e.sha256.data(),v.sha256,32)==0;
+}
+}
+OtaBootSnapshot ota_boot_snapshot(){
+    OtaBootSnapshot s;
+    if(InterlockNvs::read()!=BootInterlock::HOLD)return s;
+    const auto *running=esp_ota_get_running_partition();
+    const auto *boot=esp_ota_get_boot_partition();
+    s.observed.running=ota_slot_index(running);s.observed.selected=ota_slot_index(boot);
+    s.observed.running_state=native_state(running);
+    s.observed.running_contract=ota_signed_contract(running);
+    s.record_state=ExpectedImageNvs::read(s.expected);
+    if(s.record_state==ExpectedState::VALID){
+        const auto *target=ota_partition(s.expected.slot);
+        s.observed.expected_state=native_state(target);
+        if(s.expected.slot==s.observed.running||s.expected.slot==s.observed.selected){
+            VerifiedOtaImage image;
+            s.observed.expected_matches=ota_inspect_image(target,s.expected.length,image)&&matches(s.expected,image);
+        }
+        if(s.observed.running_state==NativeOtaState::PENDING_VERIFY&&s.expected.kind==ExpectedKind::UPDATE)
+            s.observed.rollback_possible=esp_ota_check_rollback_is_possible();
+    }
+    s.disposition=reconcile_boot(s.record_state,s.expected,s.observed);
+    return s;
+}
+bool ota_select_bootstrap(Maintenance &maintenance,uint32_t token,const MaintenanceFacts &facts){
+    if(!held(facts)||!token||maintenance.generation()!=token||maintenance.state()!=MaintenanceState::HOLD||
+       ota_boot_snapshot().disposition!=BootDisposition::BOOTSTRAP_REQUIRED)return false;
+    const auto *running=esp_ota_get_running_partition();
+    VerifiedOtaImage image;
+    if(!ota_inspect_image(running,0,image)||image.slot!=0)return false;
+    const auto expected=expected_from(image,ExpectedKind::BOOTSTRAP);
+    const bool persisted=ExpectedImageNvs::write_new(expected);
+    const bool selected=persisted&&esp_ota_set_boot_partition(running)==ESP_OK;
+    return maintenance.bootstrap_commit(token,facts,persisted,selected);
+}
+bool ota_select_update(Maintenance &maintenance,const OtaStage &stage,uint32_t token,const MaintenanceFacts &facts){
+    if(!held(facts)||!token||maintenance.generation()!=token||maintenance.state()!=MaintenanceState::VERIFIED||
+       ota_boot_snapshot().disposition!=BootDisposition::READY)return false;
+    const auto *v=stage.verified();
+    if(!v||v->slot==ota_slot_index(esp_ota_get_running_partition()))return false;
+    const auto expected=expected_from(*v,ExpectedKind::UPDATE);
+    const auto *target=ota_partition(v->slot);
+    VerifiedOtaImage current;
+    if(!ota_inspect_image(target,v->length,current)||!matches(expected,current)){maintenance.fault();return false;}
+    const bool persisted=ExpectedImageNvs::write_new(expected);
+    const bool selected=persisted&&esp_ota_set_boot_partition(target)==ESP_OK;
+    return maintenance.commit(token,facts,persisted,selected);
+}
+bool ota_confirm_running(Maintenance &maintenance,const MaintenanceFacts &facts,bool self_tests_ok,bool authenticated_reconnect){
+    if(!held(facts)||!self_tests_ok||!authenticated_reconnect||maintenance.state()!=MaintenanceState::PENDING_VERIFY)return false;
+    const auto d=ota_boot_snapshot().disposition;
+    if(d!=BootDisposition::PENDING_BOOTSTRAP&&d!=BootDisposition::PENDING_UPDATE)return false;
+    const bool native_ok=esp_ota_mark_app_valid_cancel_rollback()==ESP_OK&&
+        ota_boot_snapshot().disposition==BootDisposition::CONFIRMED;
+    return maintenance.confirm(true,true,native_ok);
+}
+bool ota_acknowledge(Maintenance &maintenance,const MaintenanceFacts &facts){
+    if(!held(facts)||(maintenance.state()!=MaintenanceState::HOLD&&maintenance.state()!=MaintenanceState::VALID&&
+       maintenance.state()!=MaintenanceState::ROLLED_BACK))return false;
+    const auto s=ota_boot_snapshot();
+    if(s.record_state!=ExpectedState::VALID||
+       (s.disposition!=BootDisposition::CONFIRMED&&s.disposition!=BootDisposition::ROLLED_BACK&&
+        s.disposition!=BootDisposition::INTERRUPTED))return false;
+    if(!ExpectedImageNvs::erase_matching(s.expected)){maintenance.fault();return false;}
+    // No implicit release. A new boot/session in HOLD is required before
+    // another update when the in-memory state is VALID or ROLLED_BACK.
+    return true;
+}
+bool ota_reboot_allowed(const MaintenanceFacts &facts){
+    return held(facts)&&ota_boot_snapshot().disposition==BootDisposition::REBOOT_SELECTED;
+}
+bool ota_rollback_pending(Maintenance &maintenance,const MaintenanceFacts &facts){
+    if(!held(facts)||native_state(esp_ota_get_running_partition())!=NativeOtaState::PENDING_VERIFY||
+       !esp_ota_check_rollback_is_possible()){maintenance.fault();return false;}
+    // A successful call does not return. Do not retry a failing rollback.
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+    maintenance.fault();return false;
+}
+}
+#endif

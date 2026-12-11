@@ -37,6 +37,9 @@
 #include "nvs_flash.h"
 #ifdef CONFIG_SMART_USB_OTA_FOUNDATION
 #include "interlock_nvs.hpp"
+#ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
+#include "ota_boot.hpp"
+#endif
 #ifdef CONFIG_SMART_USB_SECURE_STORE_PROBE
 #include "secure_sta_store.hpp"
 #endif
@@ -457,6 +460,10 @@ extern "C" void app_main() {
     }
     field_lcd.show(smartusb::PanelMode::RECOVERY,"OFFLINE","SD ?","OFF");field_led.color(255,110,0);
     ESP_LOGI(TAG,"OTA foundation: durable HOLD, MSC/network disabled; no release path");
+#ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
+    const auto ota_snapshot=smartusb::ota_boot_snapshot();
+    ESP_LOGI(TAG,"Signed HOLD boot disposition=%d",static_cast<int>(ota_snapshot.disposition));
+#endif
 #ifdef CONFIG_SMART_USB_SECURE_STORE_PROBE
     static smartusb::SecureStaStore secure_store;
     const auto secure_result=secure_store.open(CONFIG_SMART_USB_HMAC_KEY_ID);
