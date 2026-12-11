@@ -162,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [isolated, integrated]
+        profile: [isolated, integrated, c3-foundation]
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
     timeout-minutes: 30
@@ -183,7 +183,9 @@ jobs:
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$keys/wrong.pem" 2>/dev/null
           openssl pkey -in "$keys/wrong.pem" -pubout -out "$keys/wrong-public.pem"
           printf 'CONFIG_SECURE_BOOT_SIGNING_KEY="%s"\n' "$keys/sign.pem" > sdkconfig.ci-signed-key.defaults
+          if [ '${{ matrix.profile }}' != c3-foundation ]; then
           printf '%s\n' 'CONFIG_SMART_USB_SECURE_STORE_PROBE=y' 'CONFIG_SMART_USB_HTTPS_PROBE=y' >> sdkconfig.ci-signed-key.defaults
+          fi
           cp dependencies.lock "$keys/baseline.lock"
           defaults='sdkconfig.defaults;sdkconfig.ota-foundation.defaults;sdkconfig.ota-signed-probe.defaults'
           extra=()
@@ -196,7 +198,11 @@ jobs:
             defaults="$defaults;sdkconfig.ota-integrated.defaults"
             extra=(-D SMARTUSB_SMB_TEST=ON -D SMARTUSB_MDNS_TEST=ON -D "EXTRA_COMPONENT_DIRS=$keys/libsmb2;$keys/esp-protocols/components/mdns" -D 'COMPONENTS=main;libsmb2;mdns')
           fi
+          if [ '${{ matrix.profile }}' = c3-foundation ]; then
+            defaults="$defaults;sdkconfig.ota-c3-foundation.defaults"
+          fi
           contract=ota-l1-c1
+          if [ '${{ matrix.profile }}' = c3-foundation ]; then contract=ota-l1-c3f; fi
           if [ '${{ matrix.profile }}' = integrated ]; then contract=ota-l1-c2; fi
           idf.py -B build-signed-probe -D "PROJECT_VER=$contract-${GITHUB_SHA:0:12}" -D SDKCONFIG=sdkconfig.ci-signed-probe -D "SDKCONFIG_DEFAULTS=$defaults;sdkconfig.ci-signed-key.defaults" "${extra[@]}" build
           if [ '${{ matrix.profile }}' = integrated ]; then
@@ -221,7 +227,18 @@ jobs:
           else
             grep -Fx '# CONFIG_SMART_USB_OTA_INTEGRATED is not set' sdkconfig.ci-signed-probe
           fi
-          for flag in SMART_USB_OTA_FOUNDATION SMART_USB_SIGNED_OTA_PROBE SMART_USB_SECURE_STORE_PROBE SMART_USB_HTTPS_PROBE SECURE_SIGNED_APPS_NO_SECURE_BOOT SECURE_SIGNED_APPS_RSA_SCHEME SECURE_SIGNED_ON_UPDATE SECURE_SIGNED_APPS SECURE_BOOT_BUILD_SIGNED_BINARIES BOOTLOADER_APP_ROLLBACK_ENABLE; do
+          if [ '${{ matrix.profile }}' = c3-foundation ]; then
+            grep -Fx 'CONFIG_SMART_USB_C3_FOUNDATION=y' sdkconfig.ci-signed-probe
+            grep -Fx 'CONFIG_ESP_MAIN_TASK_STACK_SIZE=12288' sdkconfig.ci-signed-probe
+            for flag in SMART_USB_OTA_INTEGRATED SMART_USB_SECURE_STORE_PROBE SMART_USB_HTTPS_PROBE; do
+              if grep -Fx "CONFIG_${flag}=y" sdkconfig.ci-signed-probe; then exit 1; fi
+            done
+          else
+            for flag in SMART_USB_SECURE_STORE_PROBE SMART_USB_HTTPS_PROBE; do
+              grep -Fx "CONFIG_${flag}=y" sdkconfig.ci-signed-probe
+            done
+          fi
+          for flag in SMART_USB_OTA_FOUNDATION SMART_USB_SIGNED_OTA_PROBE SECURE_SIGNED_APPS_NO_SECURE_BOOT SECURE_SIGNED_APPS_RSA_SCHEME SECURE_SIGNED_ON_UPDATE SECURE_SIGNED_APPS SECURE_BOOT_BUILD_SIGNED_BINARIES BOOTLOADER_APP_ROLLBACK_ENABLE; do
             grep -Fx "CONFIG_${flag}=y" sdkconfig.ci-signed-probe
           done
           for flag in SECURE_BOOT BOOTLOADER_APP_ANTI_ROLLBACK NVS_ENCRYPTION; do
