@@ -8,7 +8,9 @@ namespace smartusb::c3 {
 // Canonical, versioned factory record. No ABI padding or implicit defaults.
 // NVS is deliberately not encrypted in c3. No eFuse or secure_cfg access.
 constexpr size_t ap_random_bytes=12;
-constexpr size_t ap_password_chars=2*ap_random_bytes;
+constexpr size_t ap_password_chars=12;
+inline constexpr char ap_alphabet[]="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+static_assert(sizeof(ap_alphabet)==33);
 constexpr size_t admin_salt_bytes=16, admin_digest_bytes=32;
 constexpr uint32_t admin_kdf_rounds=120000; // candidate; measure on target
 struct FactoryRecord {
@@ -35,21 +37,22 @@ inline constexpr char hex_digit(unsigned v){return "0123456789abcdef"[v&15];}
 inline bool factory_from_random(const uint8_t (&random)[ap_random_bytes],FactoryRecord &out){
     wipe_secret(&out,sizeof(out));
     if(!nonzero(random,sizeof(random)))return false;
-    for(size_t i=0;i<sizeof(random);++i){
-        out.ap_password[2*i]=hex_digit(random[i]>>4);
-        out.ap_password[2*i+1]=hex_digit(random[i]);
-    }
+    // 32 unambiguous characters: each independent uniform byte supplies
+    // five unbiased bits. Twelve characters provide 60 random bits.
+    for(size_t i=0;i<ap_password_chars;++i)
+        out.ap_password[i]=ap_alphabet[random[i]&31u];
     return valid_factory(out);
 }
-// Use all six MAC bytes (no four-character collision assumption).
+// Use the last three MAC bytes for a shorter visible name. Not globally
+// collision-free; check duplicate SSIDs at deployment.
 inline bool ap_ssid(const uint8_t (&mac)[6],char (&out)[22]){
     std::memset(out,0,sizeof(out));
     if(!nonzero(mac,sizeof(mac))||(mac[0]&1))return false;
     constexpr char prefix[]="SmartUSB-";
     std::memcpy(out,prefix,sizeof(prefix)-1);
-    for(size_t i=0;i<sizeof(mac);++i){
-        out[9+2*i]=hex_digit(mac[i]>>4);
-        out[10+2*i]=hex_digit(mac[i]);
+    for(size_t i=0;i<3;++i){
+        out[9+2*i]=hex_digit(mac[3+i]>>4);
+        out[10+2*i]=hex_digit(mac[3+i]);
     }
     return true;
 }
