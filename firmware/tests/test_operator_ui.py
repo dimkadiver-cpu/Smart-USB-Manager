@@ -1,6 +1,6 @@
 from pathlib import Path
 src = Path("..", "report-manager", "field", "device.js").read_text()
-assert '["Diagnostica e collaudo",[technicalPanel,networkPanel,archiveTestPanel,smbPanel]]' in src
+assert '["Sistema e diagnostica","cpu",[technicalPanel,networkPanel,archiveTestPanel,smbPanel]]' in src
 assert 'technicalPanel.querySelector(".lab-files").append($("#test-settings"))' in src
 assert 'authBar.append(keyLabel)' in src
 assert 'fieldPill("backup","Non operativo","neutral")' in src
@@ -8,7 +8,12 @@ assert 'Solo PC e SD di prova: espulsione sicura Windows già completata? Non us
 assert 'consultazione TL2310 non validata' in src
 assert 'field.owner!=="USB_HOST"||status.busy||!status.experimental_handoff||field.loading' in src
 assert 'X-PoC-Host-Ejected' in src and 'X-Test-Admin' in src
-assert '["Report e QC",[analytic,draftPanel]]' in src
+assert '["Report Manager","table",[reportSettings]]' in src
+assert 'reportSettings.append(analytic)' in src
+assert 'draftPanel.hidden=![1,4,6].includes(index)' in src
+assert 'settingsDialog.querySelector(".settings-form").append(draftPanel)' in src
+assert '["Rete e connessione","wifi",[networkNotice]]' in src
+assert '["Backup SMB","cloud",[backupSettings]]' in src
 assert 'field-technical-status' in src
 print("PASS operator UI separation contract (static)")
 
