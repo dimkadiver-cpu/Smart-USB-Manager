@@ -77,22 +77,26 @@ public:
         (void)rotated;
 #endif
     }
-    void show(PanelMode mode,const char *ip,const char *brand,const char *sd){
+    void show(PanelMode mode,const char *ip,const char *brand,const char *sd,const char *network){
 #ifdef CONFIG_SMART_USB_POC_LCD
         if(!ready_)return;
         const auto style=panel_style(mode);
-        char next_ip[sizeof(last_ip_)]{},next_brand[sizeof(last_brand_)]{},next_sd[sizeof(last_sd_)]{};
+        char next_ip[sizeof(last_ip_)]{},next_brand[sizeof(last_brand_)]{},next_sd[sizeof(last_sd_)]{},next_network[sizeof(last_network_)]{};
         snprintf(next_ip,sizeof(next_ip),"%s",ip);
         panel_brand(brand,next_brand);
         snprintf(next_sd,sizeof(next_sd),"%s",sd);
+        snprintf(next_network,sizeof(next_network),"%s",network);
         const bool changed=!drawn_||last_mode_!=mode;
         if(changed){
             fill(0,0,160,40,0);
             text(4,3,style.heading,style.color,1);
-            // Connection marker: actual IP present; OFFLINE is not an error by itself.
             fill(0,14,160,1,0x4208);
             const unsigned n=static_cast<unsigned>(strlen(style.title));
             text((160-n*8)/2,23,style.title,style.color);
+        }
+        if(changed||strcmp(last_network_,next_network)){
+            fill(132,0,28,12,0);
+            text(140,3,next_network,style.color,1);
         }
         if(changed||strcmp(last_ip_,next_ip)){
             fill(0,42,160,15,0);
@@ -109,15 +113,16 @@ public:
         memcpy(last_ip_,next_ip,sizeof(last_ip_));
         memcpy(last_brand_,next_brand,sizeof(last_brand_));
         memcpy(last_sd_,next_sd,sizeof(last_sd_));
+        memcpy(last_network_,next_network,sizeof(last_network_));
         last_mode_=mode;drawn_=true;
 #else
-        (void)mode;(void)ip;(void)brand;(void)sd;
+        (void)mode;(void)ip;(void)brand;(void)sd;(void)network;
 #endif
     }
 private:
     bool ready_=false,pwm_=false;
 #ifdef CONFIG_SMART_USB_POC_LCD
-    char last_ip_[22]{},last_brand_[16]{},last_sd_[12]{};
+    char last_ip_[22]{},last_brand_[16]{},last_sd_[12]{},last_network_[5]{};
     bool drawn_=false,rotated_=false;
     PanelMode last_mode_=PanelMode::ERROR;
     void invalidate(){drawn_=false;fill(0,0,160,80,0);}

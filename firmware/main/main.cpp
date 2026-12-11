@@ -74,24 +74,25 @@ static bool field_sta_connected(){
     esp_netif_ip_info_t info{};
     return field_sta&&esp_wifi_sta_get_ap_info(&ap)==ESP_OK&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK&&info.ip.addr;
 }
-static void field_ip(char (&out)[16]){
+static const char *field_ip(char (&out)[16]){
     esp_netif_ip_info_t info{};
     if(field_sta_connected()&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK&&info.ip.addr){
-        snprintf(out,sizeof(out),IPSTR,IP2STR(&info.ip));return;
+        snprintf(out,sizeof(out),IPSTR,IP2STR(&info.ip));return "STA";
     }
-    if(field_ap&&esp_netif_get_ip_info(field_ap,&info)==ESP_OK&&info.ip.addr){
-        snprintf(out,sizeof(out),IPSTR,IP2STR(&info.ip));return;
+    if(field_ap&&esp_netif_is_netif_up(field_ap)&&esp_netif_get_ip_info(field_ap,&info)==ESP_OK&&info.ip.addr){
+        snprintf(out,sizeof(out),IPSTR,IP2STR(&info.ip));return "AP";
     }
-    strcpy(out,"OFFLINE");
+    strcpy(out,"OFFLINE");return "OFF";
 }
 static void refresh_field_led() {
-    char ip[16];field_ip(ip);
+    char ip[16];const char *network=field_ip(ip);
     const uint64_t now=static_cast<uint64_t>(esp_timer_get_time()/1000);
-    const bool setup=setup_until_ms>now&&!ownership.failed()&&!ownership.busy();
-    if(setup&&field_ap){
+    const bool setup=setup_until_ms>now&&!ownership.failed()&&!ownership.busy()&&field_ap&&esp_netif_is_netif_up(field_ap);
+    if(setup){
         esp_netif_ip_info_t ap_info{};
-        if(esp_netif_get_ip_info(field_ap,&ap_info)==ESP_OK&&ap_info.ip.addr)
-            snprintf(ip,sizeof(ip),IPSTR,IP2STR(&ap_info.ip));
+        if(esp_netif_get_ip_info(field_ap,&ap_info)==ESP_OK&&ap_info.ip.addr){
+            snprintf(ip,sizeof(ip),IPSTR,IP2STR(&ap_info.ip));network="AP";
+        }
     }
     const auto mode=smartusb::panel_mode({ownership.owner(),ownership.failed(),ownership.busy(),device_starting,setup,panel_work});
     const auto style=smartusb::panel_style(mode);
@@ -102,9 +103,9 @@ static void refresh_field_led() {
         display_power.activity(now);
     }
     // Owner is verified by the coordinator, not inferred from a browser.
-    const char *sd=ownership.failed()?"SD ERR":ownership.owner()!=Owner::NONE?"SD OK":"SD ?";
+    const char *sd=ownership.failed()?"SD ERR":ownership.owner()==Owner::USB_HOST?"SD HOST":ownership.owner()==Owner::FIRMWARE?"SD FAT":"SD ?";
     field_lcd.rotate(device_settings.rotated);
-    field_lcd.show(mode,ip,lcd_brand,sd);
+    field_lcd.show(mode,ip,lcd_brand,sd,network);
     if(field_lcd.pwm_ready())field_lcd.brightness(display_power.brightness(device_settings,now));
     field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
     field_led.color(style.r,style.g,style.b);
@@ -217,7 +218,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
         static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
         static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<int>(esp_reset_reason()), ip, field_sta_connected()?"true":"false",archive_test,smb_test,lcd_test,
-        button_ready.load()?"true":"false",button_result,setup_until_ms>static_cast<uint64_t>(esp_timer_get_time()/1000)&&!ownership.failed()&&!ownership.busy()?"true":"false",
+        button_ready.load()?"true":"false",button_result,setup_until_ms>static_cast<uint64_t>(esp_timer_get_time()/1000)&&!ownership.failed()&&!ownership.busy()&&field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",
 #ifdef CONFIG_SMART_USB_POC_HANDOFF
         "true"
 #else
@@ -437,7 +438,7 @@ extern "C" void app_main() {
         ESP_LOGE(TAG,"OTA foundation: invalid or unexpected interlock, MSC disabled");
         return;
     }
-    field_lcd.show(smartusb::PanelMode::RECOVERY,"OFFLINE",lcd_brand,"SD ?");field_led.color(255,110,0);
+    field_lcd.show(smartusb::PanelMode::RECOVERY,"OFFLINE",lcd_brand,"SD ?","OFF");field_led.color(255,110,0);
     ESP_LOGI(TAG,"OTA foundation: durable HOLD, MSC/network disabled; no release path");
 #else
     const auto token = ownership.begin(Owner::USB_HOST);
