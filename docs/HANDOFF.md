@@ -2,6 +2,11 @@
 
 Aggiornato 2026-12-11 — prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei, 403 admin con fix candidato CI PASS ma non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Prossimo incremento C4 + C5 (piano v1.9). Nessun rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5 e mockup approvato restano baseline.
 
+## Incremento P3 — pannello HTTPS isolato (11/12/2026)
+
+- Aggiunta pagina / e JS same-origin /admin.js nel solo HTTPS_PROBE: login, stato/IP, conto alla rovescia, trial SSID/password/hostname, conferma dalla pagina STA, annullamento, logout. Nessuna password nel DOM dopo invio, nessuna persistenza browser, nessuna risorsa esterna; CSP, no-store, no-referrer. Status/root/script verificano indirizzo locale e Host; mutazioni conservano Origin/CSRF. Annullamento ripristina RAM precedente senza scrivere credenziali. Prova e conferma rimangono esplicite; AP off ancora disabilitato. GUI isolata, non modifica report manager o stampa.
+- Test statico DOM/contratto route/sintassi JS in run.sh. Non equivale a test browser TLS reale. 468a08a e ddf0a5f: native e SMB PASS; ESP32S3 in corso alla verifica. Nessun flash, eFuse, merge, né utilizzo produttivo; HTTPS probe richiede provisioning autorizzato e certificato fidato. Prossimo P4: OTA firmato in HOLD, verifica slot e rollback; non collegare ancora MSC.
+
 ## Incremento P3 — provisioning STA autenticato isolato (11/12/2026)
 
 - Nel solo HTTPS_PROBE (HOLD, no MSC/FAT) collegati SecureStaStore, trial STA, ripristino precedente e commit protetto. Boot carica profilo cifrato se valido, AP mantenuto; driver Wi-Fi NVS disabilitata anche nel PoC. Trial via POST autenticato + CSRF/Origin, 120 s; DHCP non salva: conserva precedente fino a conferma HTTPS autenticata dal socket destinato all'IP STA attuale, peer nella subnet STA distinta da AP, associazione SSID ed epoch IP nuovo. Questo è controllo socket/subnet, non prova hardware dell'ingresso; verificare da PC su LAN. Richiede certificato fidato con SAN degli IP AP e STA (IP STA riservato per probe), nessun bypass TLS; AP e STA hanno cookie host-only separati, nuovo login STA richiesto. Sessione singola. Commit blob cifrato con readback, errore incerto segnalato senza promessa rollback flash. Timeout ripristina RAM precedente e non scrive flash.

@@ -3,6 +3,7 @@
 #include "esp_https_server.h"
 #include "mbedtls/sha256.h"
 #include "admin_session.hpp"
+#include "secure_admin_page.hpp"
 static smartusb::AdminSession probe_session;
 static uint8_t probe_admin_digest[32]{};
 static uint8_t probe_cert[4096]{},probe_key[4096]{};
@@ -30,7 +31,7 @@ static bool probe_ipv4(const sockaddr_storage &s,socklen_t n,uint32_t &out){
 #endif
     return false;
 }
-static bool probe_socket(httpd_req_t *req,bool require_sta){
+static bool probe_socket(httpd_req_t *req,bool require_sta,bool require_origin=true){
     sockaddr_storage local{},peer{};socklen_t n=sizeof(local),pn=sizeof(peer);
     const int fd=httpd_req_to_sockfd(req);
     uint32_t dst=0,src=0;
@@ -51,7 +52,7 @@ static bool probe_socket(httpd_req_t *req,bool require_sta){
     char host[16]{},origin[32]{};
     snprintf(host,sizeof(host),IPSTR,IP2STR(&ip));
     snprintf(origin,sizeof(origin),"https://%s",host);
-    return probe_header(req,"Host",host)&&probe_header(req,"Origin",origin);
+    return probe_header(req,"Host",host)&&(!require_origin||probe_header(req,"Origin",origin));
 }
 static bool probe_cookie(httpd_req_t *req,char (&token)[65]){
     // One exact cookie only, never accept a substring or duplicate cookie.
@@ -173,17 +174,25 @@ static esp_err_t probe_confirm(httpd_req_t *req){
     network_result="PERSISTED";
     return probe_reply(req,"200 OK","STA configuration persisted and read back. AP retained.");
 }
+static esp_err_t probe_cancel(httpd_req_t *req){
+    if(req->content_len||!probe_mutation(req,false))return probe_reject(req,"403 Forbidden","Cancel rejected");
+    if(!network_trial||!network_secure_trial||ownership.busy())return probe_reject(req,"409 Conflict","No active trial");
+    if(!field_network_restore())return probe_reject(req,"503 Service Unavailable","Restore failed; inspect device");
+    return probe_reply(req,"200 OK","Trial canceled; previous RAM configuration restored");
+}
 static esp_err_t probe_status(httpd_req_t *req){
     char token[65]{};
-    bool valid=probe_cookie(req,token)&&probe_session.authorized(token,64,probe_now());
+    bool valid=probe_socket(req,false,false)&&probe_cookie(req,token)&&probe_session.authorized(token,64,probe_now());
     smartusb::wipe_secret(token,sizeof(token));
     if(!valid)return probe_reply(req,"403 Forbidden","Authentication required");
     esp_netif_ip_info_t info{};char ip[16]="";
     if(field_network_connected()&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK)
         snprintf(ip,sizeof(ip),IPSTR,IP2STR(&info.ip));
     char body[256]{};
-    snprintf(body,sizeof(body),"{\"sta_ip\":\"%s\",\"result\":\"%s\",\"trial\":%s,\"ap_retained\":true,\"msc\":false}",
-        ip,network_result,network_trial?"true":"false");
+    const auto now=probe_now();
+    const unsigned remaining=network_trial&&now<network_trial_deadline?static_cast<unsigned>((network_trial_deadline-now+999)/1000):0;
+    snprintf(body,sizeof(body),"{\"sta_ip\":\"%s\",\"result\":\"%s\",\"trial\":%s,\"ap_retained\":%s,\"remaining_s\":%u,\"msc\":false}",
+        ip,network_result,network_trial?"true":"false",field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",remaining);
     httpd_resp_set_type(req,"application/json");httpd_resp_set_hdr(req,"Cache-Control","no-store");
     return httpd_resp_sendstr(req,body);
 }
@@ -199,8 +208,20 @@ static esp_err_t probe_logout(httpd_req_t *req){
     return probe_reply(req,"200 OK","Logged out");
 }
 static esp_err_t probe_root(httpd_req_t *req){
-    // No browser script, no open CORS, no provisioning, no unprotected secrets.
-    return probe_reply(req,"200 OK","Smart USB Manager HTTPS maintenance probe. Authenticated status only.");
+    if(!probe_socket(req,false,false))return probe_reply(req,"403 Forbidden","Local test address required");
+    httpd_resp_set_hdr(req,"Cache-Control","no-store");
+    httpd_resp_set_hdr(req,"X-Content-Type-Options","nosniff");
+    httpd_resp_set_hdr(req,"Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
+    httpd_resp_set_hdr(req,"Referrer-Policy","no-referrer");
+    httpd_resp_set_type(req,"text/html; charset=utf-8");
+    return httpd_resp_sendstr(req,smartusb::secure_admin_html);
+}
+static esp_err_t probe_script(httpd_req_t *req){
+    if(!probe_socket(req,false,false))return probe_reply(req,"403 Forbidden","Local test address required");
+    httpd_resp_set_hdr(req,"Cache-Control","no-store");
+    httpd_resp_set_hdr(req,"X-Content-Type-Options","nosniff");
+    httpd_resp_set_type(req,"application/javascript; charset=utf-8");
+    return httpd_resp_sendstr(req,smartusb::secure_admin_js);
 }
 static bool probe_read(nvs_handle_t h,const char *key,uint8_t *buf,size_t cap,size_t &len){
     len=cap;
@@ -268,14 +289,15 @@ static bool start_https_probe(smartusb::SecureStaStore &store){
     httpd_ssl_config_t ssl=HTTPD_SSL_CONFIG_DEFAULT();
     ssl.servercert=probe_cert;ssl.servercert_len=probe_cert_len;
     ssl.prvtkey_pem=probe_key;ssl.prvtkey_len=probe_key_len;
-    ssl.httpd.max_open_sockets=2;ssl.httpd.max_uri_handlers=8;
+    ssl.httpd.max_open_sockets=2;ssl.httpd.max_uri_handlers=10;
     ssl.httpd.stack_size=12288;ssl.session_tickets=false;ssl.tls_handshake_timeout_ms=5000;
     httpd_handle_t server=nullptr;
     if(httpd_ssl_start(&server,&ssl)!=ESP_OK){esp_wifi_stop();return false;}
     const struct {const char *path;httpd_method_t method;esp_err_t(*fn)(httpd_req_t*);} routes[]={
-        {"/",HTTP_GET,probe_root},{"/api/admin/login",HTTP_POST,probe_login},
+        {"/",HTTP_GET,probe_root},{"/admin.js",HTTP_GET,probe_script},{"/api/admin/login",HTTP_POST,probe_login},
         {"/api/admin/status",HTTP_GET,probe_status},{"/api/admin/logout",HTTP_POST,probe_logout},
-        {"/api/admin/network/trial",HTTP_POST,probe_trial},{"/api/admin/network/confirm",HTTP_POST,probe_confirm}
+        {"/api/admin/network/trial",HTTP_POST,probe_trial},{"/api/admin/network/confirm",HTTP_POST,probe_confirm},
+        {"/api/admin/network/cancel",HTTP_POST,probe_cancel}
     };
     for(const auto &r:routes){
         httpd_uri_t u{};u.uri=r.path;u.method=r.method;u.handler=r.fn;
