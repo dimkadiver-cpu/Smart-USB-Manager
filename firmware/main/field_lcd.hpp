@@ -121,6 +121,28 @@ public:
         (void)mode;(void)ip;(void)sd;(void)network;
 #endif
     }
+    // Only the isolated commissioning adapter calls this. The generated
+    // initial secret is 24 lowercase hex chars; never approximate its case.
+    bool show_factory_setup(const char *ssid,const char *password){
+#ifdef CONFIG_SMART_USB_POC_LCD
+        if(!ready_||!ssid||!password||strlen(ssid)!=21||strlen(password)!=24)return false;
+        for(size_t i=0;i<24;++i)
+            if(!((password[i]>='0'&&password[i]<='9')||(password[i]>='a'&&password[i]<='f')))return false;
+        char first[13]{},second[13]{};
+        memcpy(first,password,12);memcpy(second,password+12,12);
+        invalidate();
+        text(5,2,"WIFI SETUP",0xffff,2,2,1);
+        text(5,16,ssid,0xffff,2,2,1);
+        text(5,30,"PASSWORD",0xffff,2,2,1);
+        text(5,43,first,0xffff,3,2,1);
+        text(5,55,second,0xffff,3,2,1);
+        text(5,69,"192.168.4.1",0xffff,2,2,1);
+        memset(first,0,sizeof(first));memset(second,0,sizeof(second));
+        return true;
+#else
+        (void)ssid;(void)password;return false;
+#endif
+    }
 private:
     bool ready_=false,pwm_=false;
 #ifdef CONFIG_SMART_USB_POC_LCD
@@ -158,6 +180,14 @@ private:
         static constexpr uint8_t digits[10][5]={{7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},{7,4,7,1,7},{7,4,7,5,7},{7,1,2,2,2},{7,5,7,5,7},{7,5,7,1,7}};
         static constexpr uint8_t letters[26][5]={{2,5,7,5,5},{6,5,6,5,6},{7,4,4,4,7},{6,5,5,5,6},{7,4,6,4,7},{7,4,6,4,4},{7,4,5,5,7},{5,5,7,5,5},{7,2,2,2,7},{1,1,1,5,7},{5,5,6,5,5},{4,4,4,4,7},{5,7,7,5,5},{5,7,7,7,5},{7,5,5,5,7},{6,5,6,4,4},{7,5,5,7,1},{6,5,6,5,5},{7,4,7,1,7},{7,2,2,2,2},{5,5,5,5,7},{5,5,5,5,2},{5,5,7,7,5},{5,5,2,5,5},{5,5,2,2,2},{7,1,2,4,7}};
         static constexpr uint8_t blank[]={0,0,0,0,0},dot[]={0,0,0,0,2},dash[]={0,0,7,0,0},question[]={7,1,3,0,2};
+        // Exact lowercase letters needed by SmartUSB- and generated hex PSK.
+        static constexpr uint8_t lower_a[]={0,6,1,7,7},lower_b[]={4,4,6,5,6},
+            lower_c[]={0,0,3,4,3},lower_d[]={1,1,3,5,3},
+            lower_e[]={0,2,5,6,3},lower_f[]={3,4,6,4,4},
+            lower_m[]={0,0,7,7,5},lower_r[]={0,0,6,4,4},lower_t[]={2,7,2,2,1};
+        switch(c){case 'a':return lower_a;case 'b':return lower_b;case 'c':return lower_c;
+            case 'd':return lower_d;case 'e':return lower_e;case 'f':return lower_f;
+            case 'm':return lower_m;case 'r':return lower_r;case 't':return lower_t;default:break;}
         if(c>='0'&&c<='9')return digits[c-'0'];
         if(c>='A'&&c<='Z')return letters[c-'A'];
         return c=='.'?dot:c=='-'?dash:c=='?'?question:blank;
