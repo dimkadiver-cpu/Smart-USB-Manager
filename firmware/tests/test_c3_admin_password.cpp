@@ -9,6 +9,8 @@ int main(){
     uint8_t salt[admin_salt_bytes]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
     assert(!verify_admin(f,password,sizeof(password)-1));
     assert(!set_admin_digest(f,"short",5,salt));
+    assert(!valid_admin_password("1234567",7));
+    assert(valid_admin_password("12345678",8));
     assert(set_admin_digest(f,password,sizeof(password)-1,salt));
     assert(verify_admin(f,password,sizeof(password)-1));
     assert(!verify_admin(f,"fixture passwore",16));
@@ -19,4 +21,7 @@ int main(){
     assert(set_admin_digest(f,"new password 123",16,salt));
     assert(!verify_admin(f,password,sizeof(password)-1));
     assert(verify_admin(f,"new password 123",16));
+    salt[0]=100;
+    assert(set_admin_digest(f,"test1234",8,salt));
+    assert(verify_admin(f,"test1234",8));
 }
