@@ -246,4 +246,15 @@ jobs:
             echo "Tampered image unexpectedly accepted"; exit 1
           fi
           echo "PASS host signature checks: matching key, wrong key and corrupted image; signed bytes=$size"
+          if [ '${{ matrix.profile }}' = integrated ]; then
+            python tools/verify_p5_candidate.py --build build-signed-probe --config sdkconfig.ci-signed-probe --public-key "$keys/public.pem"
+            # Disposable synthetic credentials, no device operations. Exercise the
+            # same offline provisioning tool used at the local P5 gate.
+            openssl rand -out "$keys/hmac-fixture.bin" 32
+            openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=P5 fixture' -addext 'subjectAltName=IP:192.168.4.1,IP:192.168.10.2' -keyout "$keys/tls.pem" -out "$keys/cert.pem" > /dev/null 2>&1
+            python tools/prepare_secure_cfg.py --hmac-key "$keys/hmac-fixture.bin" --cert "$keys/cert.pem" --tls-key "$keys/tls.pem" --sta-ip 192.168.10.2 --output "$keys/provisioned"
+            test "$(stat -c %s "$keys/provisioned/secure_cfg.bin")" -eq 65536
+            test -s "$keys/provisioned/credentials.txt"
+            echo "PASS offline candidate and encrypted NVS preparation tools (synthetic only)"
+          fi
           git diff --exit-code -- dependencies.lock
