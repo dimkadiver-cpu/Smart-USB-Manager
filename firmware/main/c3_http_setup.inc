@@ -10,7 +10,7 @@ static smartusb::c3::FactoryRecord c3_factory;
 static smartusb::c3::PreAuth c3_preauth;
 static smartusb::AdminSession c3_admin;
 static char c3_ap_name[22]{};
-static bool c3_rf_ready=false;
+static std::atomic<bool> c3_rf_ready{false};
 static bool c3_show_secret=false;
 static uint64_t c3_display_until=0;
 static std::atomic<bool> c3_tick_pending{false};
@@ -270,7 +270,7 @@ static bool c3_start_setup(){
         httpd_uri_t u{};u.uri=r.path;u.method=r.method;u.handler=r.fn;
         if(httpd_register_uri_handler(server,&u)!=ESP_OK){
             if(setup_timer)esp_timer_delete(setup_timer);
-            c3_hide_setup();httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
+            c3_rf_ready=false;httpd_stop(server);c3_hide_setup();esp_wifi_stop();return false;
         }
     }
     if(setup_timer&&esp_timer_start_periodic(setup_timer,500000)!=ESP_OK){
