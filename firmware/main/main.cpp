@@ -36,7 +36,8 @@
 #include "esp_http_server.h"
 #include "nvs_flash.h"
 #ifdef CONFIG_SMART_USB_C3_FOUNDATION
-#include "c3_config_store.hpp"
+#include "c3_factory_setup.hpp"
+#include "c3_admin_password.hpp"
 #endif
 #ifdef CONFIG_SMART_USB_OTA_FOUNDATION
 #include "interlock_nvs.hpp"
@@ -524,10 +525,13 @@ extern "C" void app_main() {
     smartusb::StaProfile sta;
     const auto factory_state=c3_store.factory(factory);
     const auto sta_state=c3_store.network(sta);
+    smartusb::c3::SmbProfile smb;
+    const auto smb_state=c3_store.smb(smb);
+    smartusb::wipe_secret(&smb,sizeof(smb));
     smartusb::wipe_secret(&factory,sizeof(factory));
     smartusb::wipe_secret(&sta,sizeof(sta));
-    ESP_LOGI(TAG,"C3 foundation: record state factory=%d STA=%d; no runtime enabled",
-             static_cast<int>(factory_state),static_cast<int>(sta_state));
+    ESP_LOGI(TAG,"C3 foundation: record state factory=%d STA=%d SMB=%d; no runtime enabled",
+             static_cast<int>(factory_state),static_cast<int>(sta_state),static_cast<int>(smb_state));
     field_lcd.show(smartusb::PanelMode::RECOVERY,"OFFLINE","SD ?","OFF");
     field_led.color(255,110,0);
     return;
