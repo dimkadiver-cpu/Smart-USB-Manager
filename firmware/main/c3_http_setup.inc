@@ -135,20 +135,71 @@ static void c3_hide_setup(){
 }
 static esp_err_t c3_root(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);
-    if(!smartusb::c3::allows(smartusb::c3::Access::LOCAL_PAGE,f))return c3_reject(req,"403 Forbidden","Local AP required");
+    if(!smartusb::c3::allows(smartusb::c3::Access::LOCAL_PAGE,f))return c3_reject(req,"403 Forbidden","Local interface required");
     // Minimal commissioning UI only; the approved operator mockup is untouched.
     static constexpr char page[]=R"HTML(<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Smart USB - Configurazione di prova</title><h1>Configurazione Smart USB</h1>
-<p>Collaudo AP isolato. USB, rete aziendale e aggiornamenti disabilitati.</p>
+<p>Collaudo rete isolato. USB, archivio e aggiornamenti disabilitati.</p>
 <p id="state"></p><form id="form"><label>Password amministratore (8-63 byte) <input id="pw" type="password" autocomplete="off" required minlength="8" maxlength="63"></label>
-<button>Conferma</button></form><button id="logout" hidden>Esci</button><p id="result" role="status"></p>
+<button>Conferma</button></form><button id="logout" hidden>Esci</button>
+<section id="network" hidden><h2>Rete Wi-Fi</h2><p id="networkState" role="status"></p>
+<form id="networkForm" hidden>
+<label>SSID <input id="ssid" required maxlength="32"></label>
+<label>Password Wi-Fi <input id="wifiPassword" type="password" autocomplete="off" required minlength="8" maxlength="63"></label>
+<label>Hostname <input id="hostname" required maxlength="31" pattern="[A-Za-z0-9-]+" placeholder="Nome univoco nella sede"></label>
+<button>Prova connessione (300 s)</button></form>
+<button id="cancelTrial" hidden>Annulla prova</button><button id="confirmSta" hidden>Conferma rete e chiudi AP</button>
+<p><a id="staLink" hidden rel="noreferrer">Apri indirizzo IP aziendale e accedi nuovamente</a></p>
+</section><p id="result" role="status"></p>
 <script>
-const state=document.getElementById('state'),result=document.getElementById('result'),pw=document.getElementById('pw'),form=document.getElementById('form'),logout=document.getElementById('logout');let csrf='',configured=false,pending=null;
-async function challenge(){const r=await fetch('/api/c3/challenge',{headers:{'X-C3-Request':'yes'},cache:'no-store'});if(!r.ok)throw Error('Richiesta non disponibile');return r.json()}
-async function refresh(){try{const j=await challenge();pending=j;configured=j.configured;state.textContent=configured?'Accesso amministratore':'Imposta la password amministratore';return j}catch(e){result.textContent=e.message;throw e}}
-form.onsubmit=async e=>{e.preventDefault();let password=pw.value;pw.value='';try{const j=pending||await refresh();pending=null;const r=await fetch(configured?'/api/admin/login':'/api/admin/setup',{method:'POST',headers:{'Content-Type':'text/plain','X-C3-Challenge':j.challenge},body:password});password='';if(!r.ok){result.textContent='Operazione rifiutata ('+r.status+'). Riprova.';return}if(!configured){result.textContent='Password impostata. Accedi con la nuova password.';configured=true;state.textContent='Accesso amministratore';return}const v=await r.json();csrf=v.csrf;logout.hidden=false;result.textContent='Accesso effettuato'}catch(e){result.textContent='Esito non verificato'}finally{password=''}};
-logout.onclick=async()=>{try{const r=await fetch('/api/admin/logout',{method:'POST',headers:{'X-CSRF-Token':csrf}});result.textContent=r.ok?'Sessione terminata':'Esito non verificato'}catch(e){result.textContent='Esito non verificato'}csrf='';logout.hidden=true};
-refresh().catch(()=>{});
+const $=id=>document.getElementById(id);
+const state=$('state'),result=$('result'),pw=$('pw'),form=$('form'),logout=$('logout');
+let csrf='',configured=false,pending=null,pendingAt=0,pollBusy=false,commandBusy=false;
+async function challenge(){
+ const r=await fetch('/api/c3/challenge',{headers:{'X-C3-Request':'yes'},cache:'no-store'});
+ if(!r.ok)throw Error('Richiesta non disponibile');return r.json()
+}
+async function refresh(){try{const j=await challenge();pending=j;pendingAt=Date.now();configured=j.configured;state.textContent=configured?'Accesso amministratore':'Imposta la password amministratore';return j}catch(e){result.textContent=e.message;throw e}}
+function clearSession(){csrf='';logout.hidden=true;$('network').hidden=true}
+async function status(){
+ if(!csrf||pollBusy||commandBusy)return;
+ pollBusy=true;
+ try{
+  const r=await fetch('/api/admin/status',{cache:'no-store'});
+  if(!r.ok){clearSession();result.textContent='Sessione terminata. Accedi nuovamente.';return}
+  const j=await r.json();$('network').hidden=false;
+  $('networkState').textContent=j.result+(j.sta_ip?' · IP '+j.sta_ip:'')+(j.trial?' · '+Math.ceil(j.remaining_ms/1000)+' s rimanenti':'');
+  $('networkForm').hidden=j.via_sta||j.trial;
+  $('cancelTrial').hidden=j.via_sta||!j.trial;
+  $('confirmSta').hidden=!j.via_sta||(!j.trial&&!j.ap_active);
+  const link=$('staLink');link.hidden=j.via_sta||!j.sta_ip;
+  if(!link.hidden&&/^(\d{1,3}\.){3}\d{1,3}$/.test(j.sta_ip))link.href='http://'+j.sta_ip+'/';
+  else link.removeAttribute('href');
+ }catch(e){$('networkState').textContent='Connessione non verificata'}finally{pollBusy=false}
+}
+form.onsubmit=async e=>{
+ e.preventDefault();if(commandBusy)return;commandBusy=true;let password=pw.value;pw.value='';
+ try{const j=pending&&Date.now()-pendingAt<50000?pending:await refresh();pending=null;configured=j.configured;
+  const r=await fetch(configured?'/api/admin/login':'/api/admin/setup',{method:'POST',headers:{'Content-Type':'text/plain','X-C3-Challenge':j.challenge},body:password});password='';
+  if(!r.ok){result.textContent='Operazione rifiutata ('+r.status+'). Riprova.';return}
+  if(!configured){result.textContent='Password impostata. Accedi con la nuova password.';configured=true;state.textContent='Accesso amministratore';return}
+  const v=await r.json();csrf=v.csrf;logout.hidden=false;result.textContent='Accesso effettuato';
+ }catch(e){result.textContent='Esito non verificato'}finally{password='';commandBusy=false;status()}
+};
+async function networkCommand(path,body){
+ if(commandBusy||!csrf)return;commandBusy=true;
+ try{const headers={'X-CSRF-Token':csrf};if(body!==undefined)headers['Content-Type']='application/json';
+  const r=await fetch('/api/admin/network/'+path,{method:'POST',headers,body});
+  result.textContent=r.ok?await r.text():'Operazione rifiutata ('+r.status+')';
+ }catch(e){result.textContent='Esito non verificato: controlla lo stato o accedi nuovamente'}finally{commandBusy=false;status()}
+}
+$('networkForm').onsubmit=e=>{
+ e.preventDefault();const p=$('wifiPassword');const data=JSON.stringify({ssid:$('ssid').value,password:p.value,hostname:$('hostname').value});p.value='';networkCommand('trial',data)
+};
+$('cancelTrial').onclick=()=>networkCommand('cancel');
+$('confirmSta').onclick=()=>networkCommand('confirm');
+logout.onclick=async()=>{try{const r=await fetch('/api/admin/logout',{method:'POST',headers:{'X-CSRF-Token':csrf}});result.textContent=r.ok?'Sessione terminata':'Esito non verificato'}catch(e){result.textContent='Esito non verificato'}clearSession()};
+refresh().catch(()=>{});setInterval(status,2000);
 </script></html>)HTML";
     // No persistent browser storage or third party resources.
     httpd_resp_set_hdr(req,"Content-Security-Policy","default-src 'none'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'");
