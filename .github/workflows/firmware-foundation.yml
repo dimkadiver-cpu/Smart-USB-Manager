@@ -267,6 +267,16 @@ jobs:
             echo "Tampered image unexpectedly accepted"; exit 1
           fi
           echo "PASS host signature checks: matching key, wrong key and corrupted image; signed bytes=$size"
+          if [ '${{ matrix.profile }}' = c3-foundation ]; then
+            mb="$IDF_PATH/components/mbedtls/mbedtls"
+            cmake -S "$mb" -B "$keys/mbed-host" -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF -DMBEDTLS_FATAL_WARNINGS=OFF
+            cmake --build "$keys/mbed-host" --parallel 2 --target mbedcrypto
+            c++ -std=c++17 -Wall -Wextra -Werror -I main -I "$mb/include" tests/test_c3_admin_password.cpp "$keys/mbed-host/library/libmbedcrypto.a" -o "$keys/test-c3-admin"
+            actual="$("$keys/test-c3-admin")"
+            expected="$(python -c 'import hashlib; print(hashlib.pbkdf2_hmac("sha256", b"fixture password", bytes(range(1,17)), 120000).hex())')"
+            test "$actual" = "$expected"
+            echo "PASS c3 PBKDF2 reference comparison"
+          fi
           if [ '${{ matrix.profile }}' = integrated ]; then
             python tools/verify_p5_candidate.py --build build-signed-probe --config sdkconfig.ci-signed-probe --public-key "$keys/public.pem"
             # Disposable synthetic credentials, no device operations. Exercise the
