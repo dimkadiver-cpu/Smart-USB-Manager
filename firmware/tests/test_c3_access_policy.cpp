@@ -41,6 +41,9 @@ int main(){
     f.field_test=false;
     assert(!allows(classify(Method::POST,"/api/field/smb-config-test"),f));
     assert(!allows(classify(Method::POST,"/api/admin/network/confirm"),f));
+    for(const auto &r:routes)
+        if(r.method==Method::POST&&std::strncmp(r.path,"/api/admin/firmware/",20)==0)
+            assert(!allows(r.access,f));
     assert(!allows(Access::SETUP,f));
     f.configured=false;f.factory_setup=true;f.admin_session=false;
     assert(allows(classify(Method::POST,"/api/admin/setup"),f));
