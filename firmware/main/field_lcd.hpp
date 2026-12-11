@@ -6,6 +6,7 @@
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "device_policy.hpp"
+#include "panel_policy.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -27,7 +28,7 @@ public:
         cmd(0x01);pause(150);cmd(0x11);pause(120);
         const uint8_t format=0x05,orientation=0x68;
         cmd(0x3a,&format,1);cmd(0x36,&orientation,1);cmd(0x21);cmd(0x13);cmd(0x29);pause(20);
-        ready_=true;header_drawn_=false;last_state_[0]=last_ip_[0]=0;
+        ready_=true;drawn_=false;rotated_=false;
         fill(0,0,160,80,0);
         gpio_set_level(GPIO_NUM_38,0); // Active-low backlight: keep illuminated after init.
 #endif
@@ -67,33 +68,59 @@ public:
 #endif
     }
     bool pwm_ready()const{return pwm_;}
-    void show(const char *state,const char *ip){
+    bool ready()const{return ready_;}
+    void rotate(bool rotated){
+#ifdef CONFIG_SMART_USB_POC_LCD
+        if(!ready_||rotated_==rotated)return;
+        rotated_=rotated;invalidate();
+#else
+        (void)rotated;
+#endif
+    }
+    void show(PanelMode mode,const char *ip,const char *brand,const char *sd){
 #ifdef CONFIG_SMART_USB_POC_LCD
         if(!ready_)return;
-        char next_state[sizeof(last_state_)]{},next_ip[sizeof(last_ip_)]{};
-        snprintf(next_state,sizeof(next_state),"%s",state);
+        const auto style=panel_style(mode);
+        char next_ip[sizeof(last_ip_)]{},next_brand[sizeof(last_brand_)]{},next_sd[sizeof(last_sd_)]{};
         snprintf(next_ip,sizeof(next_ip),"%s",ip);
-        // Keep the approved base panel intact; redraw only changed fields.
-        if(!header_drawn_){text(4,4,"SMART USB",0xffff);header_drawn_=true;}
-        if(strcmp(last_state_,next_state)!=0){
-            fill(0,24,160,14,0);
-            memcpy(last_state_,next_state,sizeof(last_state_));
-            text(4,26,last_state_,0x07ff);
+        panel_brand(brand,next_brand);
+        snprintf(next_sd,sizeof(next_sd),"%s",sd);
+        const bool changed=!drawn_||last_mode_!=mode;
+        if(changed){
+            fill(0,0,160,40,0);
+            text(4,3,style.heading,style.color,1);
+            // Connection marker: actual IP present; OFFLINE is not an error by itself.
+            fill(0,14,160,1,0x4208);
+            const unsigned n=static_cast<unsigned>(strlen(style.title));
+            text((160-n*8)/2,23,style.title,style.color);
         }
-        if(strcmp(last_ip_,next_ip)!=0){
-            fill(0,48,160,14,0);
-            memcpy(last_ip_,next_ip,sizeof(last_ip_));
-            text(4,50,last_ip_,0xffff);
+        if(changed||strcmp(last_ip_,next_ip)){
+            fill(0,42,160,15,0);
+            const unsigned n=static_cast<unsigned>(strlen(next_ip));
+            text(n<=20?(160-n*8)/2:0,44,next_ip,0xffff);
         }
+        if(changed||strcmp(last_brand_,next_brand)||strcmp(last_sd_,next_sd)){
+            fill(0,59,160,21,0);
+            fill(0,59,160,1,0x4208);
+            text(4,66,next_brand,style.color,1);
+            const unsigned n=static_cast<unsigned>(strlen(next_sd));
+            text(n<=8?156-n*4:124,66,next_sd,style.color,1);
+        }
+        memcpy(last_ip_,next_ip,sizeof(last_ip_));
+        memcpy(last_brand_,next_brand,sizeof(last_brand_));
+        memcpy(last_sd_,next_sd,sizeof(last_sd_));
+        last_mode_=mode;drawn_=true;
 #else
-        (void)state;(void)ip;
+        (void)mode;(void)ip;(void)brand;(void)sd;
 #endif
     }
 private:
     bool ready_=false,pwm_=false;
 #ifdef CONFIG_SMART_USB_POC_LCD
-    char last_state_[22]{},last_ip_[22]{};
-    bool header_drawn_=false;
+    char last_ip_[22]{},last_brand_[16]{},last_sd_[12]{};
+    bool drawn_=false,rotated_=false;
+    PanelMode last_mode_=PanelMode::ERROR;
+    void invalidate(){drawn_=false;fill(0,0,160,80,0);}
     uint8_t last_brightness_=100;
     static void pause(unsigned ms){vTaskDelay(pdMS_TO_TICKS(ms));}
     static void send(uint8_t v){
@@ -103,8 +130,10 @@ private:
         gpio_set_level(GPIO_NUM_4,0);gpio_set_level(GPIO_NUM_2,0);send(v);
         gpio_set_level(GPIO_NUM_2,1);for(unsigned i=0;i<n;++i)send(p[i]);gpio_set_level(GPIO_NUM_4,1);
     }
-    static void fill(unsigned x,unsigned y,unsigned w,unsigned h,uint16_t color){
-        if(!w||!h||x+w>160||y+h>80)return;
+    void fill(unsigned x,unsigned y,unsigned w,unsigned h,uint16_t color){
+        PanelRect rect{x,y,w,h};
+        if(!panel_rect(rect,rotated_))return;
+        x=rect.x;y=rect.y;w=rect.w;h=rect.h;
         // Candidate landscape offsets for 80x160 ST7735S mini panel.
         unsigned x0=x+1,x1=x0+w-1,y0=y+26,y1=y0+h-1;
         const uint8_t a[]={static_cast<uint8_t>(x0>>8),static_cast<uint8_t>(x0),static_cast<uint8_t>(x1>>8),static_cast<uint8_t>(x1)};
@@ -121,15 +150,15 @@ private:
         // Original 3x5 glyphs, each row a 3-bit mask; ASCII digits/uppercase.
         static constexpr uint8_t digits[10][5]={{7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},{7,4,7,1,7},{7,4,7,5,7},{7,1,2,2,2},{7,5,7,5,7},{7,5,7,1,7}};
         static constexpr uint8_t letters[26][5]={{2,5,7,5,5},{6,5,6,5,6},{7,4,4,4,7},{6,5,5,5,6},{7,4,6,4,7},{7,4,6,4,4},{7,4,5,5,7},{5,5,7,5,5},{7,2,2,2,7},{1,1,1,5,7},{5,5,6,5,5},{4,4,4,4,7},{5,7,7,5,5},{5,7,7,7,5},{7,5,5,5,7},{6,5,6,4,4},{7,5,5,7,1},{6,5,6,5,5},{7,4,7,1,7},{7,2,2,2,2},{5,5,5,5,7},{5,5,5,5,2},{5,5,7,7,5},{5,5,2,5,5},{5,5,2,2,2},{7,1,2,4,7}};
-        static constexpr uint8_t blank[]={0,0,0,0,0},dot[]={0,0,0,0,2},dash[]={0,0,7,0,0};
+        static constexpr uint8_t blank[]={0,0,0,0,0},dot[]={0,0,0,0,2},dash[]={0,0,7,0,0},question[]={7,1,3,0,2};
         if(c>='0'&&c<='9')return digits[c-'0'];
         if(c>='A'&&c<='Z')return letters[c-'A'];
-        return c=='.'?dot:c=='-'?dash:blank;
+        return c=='.'?dot:c=='-'?dash:c=='?'?question:blank;
     }
-    static void text(unsigned x,unsigned y,const char *s,uint16_t color){
-        for(;*s&&x+6<=160;++s,x+=8){const auto *g=glyph(*s);
+    void text(unsigned x,unsigned y,const char *s,uint16_t color,unsigned scale=2){
+        for(;*s&&x+3*scale<=160;++s,x+=4*scale){const auto *g=glyph(*s);
             for(unsigned row=0;row<5;++row)for(unsigned col=0;col<3;++col)
-                if(g[row]&(4>>col))fill(x+col*2,y+row*2,2,2,color);
+                if(g[row]&(4>>col))fill(x+col*scale,y+row*scale,scale,scale,color);
         }
     }
 #endif

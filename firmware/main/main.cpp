@@ -52,6 +52,9 @@ static std::atomic<bool> device_work_queued{false};
 static std::atomic<bool> button_ready{false};
 static const char *button_result="NONE";
 static uint64_t setup_until_ms=0;
+static bool device_starting=true;
+static smartusb::PanelWork panel_work=smartusb::PanelWork::NONE;
+static char lcd_brand[16]="SMART USB";
 static std::atomic<uint32_t> button_context{0};
 static esp_netif_t *field_sta=nullptr;
 static esp_netif_t *field_ap=nullptr;
@@ -90,22 +93,21 @@ static void refresh_field_led() {
         if(esp_netif_get_ip_info(field_ap,&ap_info)==ESP_OK&&ap_info.ip.addr)
             snprintf(ip,sizeof(ip),IPSTR,IP2STR(&ap_info.ip));
     }
-    const char *state=ownership.failed()?"ERRORE":ownership.busy()?"ATTENDERE":setup?"SETUP":owner_name();
-    static char last_state[22]{},last_ip[16]{};
-    if(strcmp(last_state,state)||strcmp(last_ip,ip)){
-        snprintf(last_state,sizeof(last_state),"%s",state);
-        snprintf(last_ip,sizeof(last_ip),"%s",ip);
+    const auto mode=smartusb::panel_mode({ownership.owner(),ownership.failed(),ownership.busy(),device_starting,setup,panel_work});
+    const auto style=smartusb::panel_style(mode);
+    static auto last_mode=smartusb::PanelMode::ERROR;
+    static char last_ip[16]{};
+    if(last_mode!=mode||strcmp(last_ip,ip)){
+        last_mode=mode;snprintf(last_ip,sizeof(last_ip),"%s",ip);
         display_power.activity(now);
     }
-    field_lcd.show(state,ip);
+    // Owner is verified by the coordinator, not inferred from a browser.
+    const char *sd=ownership.failed()?"SD ERR":ownership.owner()!=Owner::NONE?"SD OK":"SD ?";
+    field_lcd.rotate(device_settings.rotated);
+    field_lcd.show(mode,ip,lcd_brand,sd);
     if(field_lcd.pwm_ready())field_lcd.brightness(display_power.brightness(device_settings,now));
     field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
-    if(ownership.busy()&&!ownership.failed()){field_led.color(255,110,0);return;}
-    if(ownership.failed()){field_led.color(255,0,0);return;}
-    if(setup){field_led.color(180,0,255);return;}
-    if(ownership.owner()==Owner::USB_HOST){field_led.color(0,255,0);return;}
-    if(ownership.owner()==Owner::FIRMWARE){field_led.color(0,0,255);return;}
-    field_led.color(255,110,0);
+    field_led.color(style.r,style.g,style.b);
 }
 static bool ok(esp_err_t result, const char *step) {
     if (result != ESP_OK) {
@@ -348,6 +350,7 @@ refresh();setInterval(refresh,2000);
     }
     if (!ok(nvs_flash_init(), "NVS init (no erase)")) return false;
     field_device_load();
+    field_brand_load();
     if (!ok(esp_netif_init(), "netif init") || !ok(esp_event_loop_create_default(), "event loop")) return false;
     field_ap=esp_netif_create_default_wifi_ap();
     if(!field_ap)return false;
@@ -434,12 +437,13 @@ extern "C" void app_main() {
         ESP_LOGE(TAG,"OTA foundation: invalid or unexpected interlock, MSC disabled");
         return;
     }
-    field_lcd.show("MANUTENZIONE","OFFLINE");field_led.color(255,110,0);
+    field_lcd.show(smartusb::PanelMode::RECOVERY,"OFFLINE",lcd_brand,"SD ?");field_led.color(255,110,0);
     ESP_LOGI(TAG,"OTA foundation: durable HOLD, MSC/network disabled; no release path");
 #else
     const auto token = ownership.begin(Owner::USB_HOST);
     const bool success = start_usb();
     ownership.complete(token, success ? Owner::USB_HOST : Owner::NONE, success);
+    device_starting=false;
     refresh_field_led();
     ESP_LOGI(TAG, "Initial storage owner: %s", owner_name());
     // Wi-Fi failure never forces FAT access or interrupts healthy acquisition.

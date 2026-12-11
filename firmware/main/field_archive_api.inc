@@ -22,10 +22,18 @@ static esp_err_t field_archive_test_handler(httpd_req_t *req){
         *month=root?cJSON_GetObjectItemCaseSensitive(root,"month"):nullptr,
         *payload=root?cJSON_GetObjectItemCaseSensitive(root,"payload"):nullptr;
     const char *result="INVALID_REQUEST";
-    if(cJSON_IsObject(root)&&cJSON_GetArraySize(root)==3&&cJSON_IsString(job)&&cJSON_IsString(month)&&cJSON_IsString(payload))
+    if(cJSON_IsObject(root)&&cJSON_GetArraySize(root)==3&&cJSON_IsString(job)&&cJSON_IsString(month)&&cJSON_IsString(payload)){
+        // Display recovery only when retrying a prepared, unfinished job.
+        panel_work=smartusb::archive_test::valid_job(job->valuestring)&&
+            smartusb::archive_test::regular(std::string("/sd/FieldTest/work/")+job->valuestring+"/ready")&&
+            smartusb::archive_test::absent(std::string("/sd/FieldTest/work/")+job->valuestring+"/done")?
+            smartusb::PanelWork::RECOVERY:smartusb::PanelWork::ARCHIVE;
+        refresh_field_led();
         result=smartusb::archive_test::run("/sd/FieldTest",job->valuestring,month->valuestring,payload->valuestring);
+        panel_work=smartusb::PanelWork::NONE;
+    }
     if(root)cJSON_Delete(root);
-    ownership.end_io();
+    ownership.end_io();refresh_field_led();
     if(off!=req->content_len)return ESP_FAIL;
     return reply(req,(!strcmp(result,"DONE")||!strcmp(result,"ALREADY_DONE"))?"200 OK":"409 Conflict",result);
 #endif

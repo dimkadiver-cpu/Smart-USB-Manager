@@ -1,4 +1,6 @@
 #include "device_policy.hpp"
+#include "panel_policy.hpp"
+#include <cstring>
 #include <cassert>
 #include <cstdio>
 using namespace smartusb;
@@ -57,5 +59,19 @@ int main(){
     assert(sample_until(b,false,13260,13320)==ButtonAction::SETUP);
     assert(sample_until(b,true,13330,13390)==ButtonAction::NONE);
     assert(sample_until(b,false,24000,24100)==ButtonAction::NONE);
+    PanelFacts f;f.startup=true;assert(panel_mode(f)==PanelMode::STARTUP);
+    f.startup=false;f.owner=Owner::USB_HOST;assert(panel_mode(f)==PanelMode::ACQUISITION);
+    f.owner=Owner::FIRMWARE;assert(panel_mode(f)==PanelMode::CONSULTATION);
+    f.setup=true;assert(panel_mode(f)==PanelMode::SETUP);
+    f.busy=true;assert(panel_mode(f)==PanelMode::SWITCHING);
+    f.work=PanelWork::ARCHIVE;assert(panel_mode(f)==PanelMode::ARCHIVING);
+    f.work=PanelWork::RECOVERY;assert(panel_mode(f)==PanelMode::RECOVERY);
+    f.fault=true;assert(panel_mode(f)==PanelMode::ERROR);
+    f={};assert(panel_mode(f)==PanelMode::ERROR);
+    assert(!strcmp(panel_style(PanelMode::ACQUISITION).title,"USB PRONTA"));
+    PanelRect rect{3,5,7,9};assert(panel_rect(rect,true));assert(rect.x==150&&rect.y==66);
+    assert(panel_rect(rect,true));assert(rect.x==3&&rect.y==5);
+    PanelRect bad{159,0,2,1};assert(!panel_rect(bad,false));
+    char brand[16]{};panel_brand("laboratorio-123456789",brand);assert(!strcmp(brand,"LABORATORIO-123"));
     std::puts("device policy PASS");
 }

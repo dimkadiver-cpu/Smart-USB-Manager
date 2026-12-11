@@ -276,13 +276,13 @@ const style=document.createElement("style");style.textContent="#field-settings-d
 document.head.append(style);
 const analytic=$("#lab-settings").closest("details"),print=$("#print-company").closest("details");
 const devicePanel=document.createElement("section");devicePanel.className="card lab-config";
-devicePanel.innerHTML='<div style="padding:14px;display:grid;gap:12px"><h3>Display e LED — collaudo</h3><p class="small muted">Impostazioni non segrete; richiede password AP di prova. Rotazione e branding ancora aperti. Il pulsante fisico è sperimentale; verificare disponibilità nella diagnostica.</p><form id="device-form"><div class="lab-fields"><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità ridotta (%)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Timeout (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label><input id="dev-save" type="checkbox">Risparmio LCD</label><label><input id="dev-led-on" type="checkbox">LED attivo</label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label></div><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva</button></div></form><p id="dev-msg" role="status"></p></div>';
+devicePanel.innerHTML='<div style="padding:14px;display:grid;gap:12px"><h3>Display e LED — collaudo</h3><p class="small muted">Impostazioni non segrete; richiede password AP di prova. Rotazione 0°/180°. Il nome laboratorio deriva dalla bozza report salvata. Logo immagine ancora aperto. Pulsante fisico sperimentale.</p><form id="device-form"><div class="lab-fields"><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità ridotta (%)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Timeout (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label><input id="dev-save" type="checkbox">Risparmio LCD</label><label><input id="dev-led-on" type="checkbox">LED attivo</label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label><label>Rotazione LCD<select id="dev-rotation"><option value="0">0°</option><option value="180">180°</option></select></label></div><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva</button></div></form><p id="dev-msg" role="status"></p></div>';
 let deviceRevision=null,deviceBusy=false;
 function deviceApply(s){
   if(typeof s.revision!=="string"||!s.valid)throw Error("Configurazione non valida");
   const lcd=Boolean(s.lcd_pwm&&s.auto_refresh),led=Boolean(s.led_ready);
   for(const [id,key] of [["dev-normal","lcd_normal"],["dev-dim","lcd_dim"],["dev-timeout","timeout_seconds"],["dev-led","led_brightness"]])$("#"+id).value=s[key];
-  $("#dev-save").checked=s.power_save;$("#dev-led-on").checked=s.led_enabled;
+  $("#dev-save").checked=s.power_save;$("#dev-led-on").checked=s.led_enabled;$("#dev-rotation").value=s.rotated?"180":"0";$("#dev-rotation").disabled=!s.lcd_ready;
   for(const id of ["dev-normal","dev-dim","dev-timeout","dev-save"])$("#"+id).disabled=!lcd;
   for(const id of ["dev-led","dev-led-on"])$("#"+id).disabled=!led;
   deviceRevision=s.revision;
@@ -295,7 +295,7 @@ async function deviceRequest(save){
     const headers={"X-Field-Read":"yes",...testAdminHeaders()};
     const options={cache:"no-store",headers};
     if(save){options.method="POST";Object.assign(headers,{"X-Field-Write":"device-settings","X-Config-Revision":deviceRevision,"Content-Type":"application/json"});
-      options.body=JSON.stringify({lcd_normal:Number($("#dev-normal").value),lcd_dim:Number($("#dev-dim").value),timeout_seconds:Number($("#dev-timeout").value),power_save:$("#dev-save").checked,led_enabled:$("#dev-led-on").checked,led_brightness:Number($("#dev-led").value)});}
+      options.body=JSON.stringify({lcd_normal:Number($("#dev-normal").value),lcd_dim:Number($("#dev-dim").value),timeout_seconds:Number($("#dev-timeout").value),power_save:$("#dev-save").checked,led_enabled:$("#dev-led-on").checked,led_brightness:Number($("#dev-led").value),rotated:$("#dev-rotation").value==="180"});}
     const res=await fetch("/api/field/device-settings",options);
     if(!res.ok)throw Error(res.status+" "+await res.text());
     deviceApply(await res.json());
