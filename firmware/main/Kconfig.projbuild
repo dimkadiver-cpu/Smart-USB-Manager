@@ -100,6 +100,13 @@ menu "Smart USB Manager - laboratory PoC"
             Isolated c3f build for schema and NVS adapter checks.
             No factory credential generation, no network, no USB, no writes on boot.
             Never distribute as the integrated c3 firmware.
+    config SMART_USB_C3_HTTP_SETUP
+        bool "Isolated C3 AP commissioning test (no MSC or OTA)"
+        depends on SMART_USB_C3_FOUNDATION && SMART_USB_POC_LCD
+        default n
+        help
+            Enable real factory NVS initialization and AP-only HTTP setup.
+            No STA, storage release or OTA endpoints. Do not distribute.
     config SMART_USB_HMAC_KEY_ID
         int "Existing authorized HMAC key slot"
         depends on SMART_USB_SECURE_STORE_PROBE
