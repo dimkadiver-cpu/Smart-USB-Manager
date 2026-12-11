@@ -9,3 +9,7 @@
 /build-field/
 /build-smb-probe/
 /sdkconfig.local.old
+
+/build-signed-probe/
+/build-p5/
+/sdkconfig.p5*
