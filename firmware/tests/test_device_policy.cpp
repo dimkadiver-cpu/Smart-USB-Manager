@@ -77,13 +77,20 @@ int main(){
     for(const auto m:{PanelMode::STARTUP,PanelMode::ACQUISITION,PanelMode::CONSULTATION,
         PanelMode::SWITCHING,PanelMode::ARCHIVING,PanelMode::SETUP,PanelMode::RECOVERY,PanelMode::ERROR}){
         const auto style=panel_style(m);
-        assert(panel_text_width(strlen(style.heading),2,1)<=111);
+        assert(5+panel_text_width(strlen(style.heading),2,1)<=113);
         const auto w=panel_text_width(strlen(style.title),3,2);
         assert(w<=156&&panel_center(strlen(style.title),3,2)+w<=160);
+        assert(5+panel_text_width(strlen("SD HOST"),1,1)+4+panel_text_width(strlen(style.title),1,1)<=155);
     }
     assert(panel_text_width(strlen("255.255.255.255"),3,1)==149);
     assert(panel_text_width(strlen("WI-FI ASSENTE"),3,1)<=160);
-    assert(!strcmp(panel_address("OFFLINE"),"WI-FI ASSENTE"));
+    assert(!strcmp(panel_address("OFFLINE"),"OFFLINE"));
     assert(!strcmp(panel_address("192.168.4.1"),"192.168.4.1"));
+    for(const char *ip:{"1.1.1.1","192.168.4.1","192.168.1.210","255.255.255.255","OFFLINE"}){
+        const auto font=panel_ip_font(strlen(ip));
+        const auto w=panel_text_width(strlen(ip),font.sx,font.gap);
+        assert(w<=150&&font.sy==5&&panel_center(strlen(ip),font.sx,font.gap)+w<=155);
+        assert(font.sx==6||panel_text_width(strlen(ip),font.sx+1,1)>150);
+    }
     std::puts("device policy PASS");
 }

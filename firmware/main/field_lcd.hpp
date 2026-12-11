@@ -87,25 +87,31 @@ public:
         snprintf(next_network,sizeof(next_network),"%s",network);
         const bool changed=!drawn_||last_mode_!=mode;
         if(changed){
-            fill(0,0,160,43,0);
-            text(2,2,style.heading,style.color,2,2,1);
-            // 20-pixel high principal message, all eight titles fit.
-            text(panel_center(strlen(style.title),3,2),18,style.title,style.color,3,4,2);
+            fill(0,0,160,14,0);
+            text(5,2,style.heading,style.color,2,2,1);
         }
         if(changed||strcmp(last_network_,next_network)){
             fill(113,0,47,14,0);
+            fill(0,15,160,15,0);
             const bool connected=strcmp(next_network,"OFF")!=0;
             const uint16_t color=connected?0xffff:0xfb8e;
-            wifi_icon(114,2,color,connected);
-            text(135,2,next_network,color,2,2,1);
+            wifi_icon(142,2,color,connected);
+            char label[12]{};
+            snprintf(label,sizeof(label),"WIFI %s",next_network);
+            text(5,17,label,color,2,2,1);
         }
         if(changed||strcmp(last_ip_,next_ip)){
-            fill(0,43,160,21,0);
-            text(panel_center(strlen(next_ip),3,1),45,next_ip,0xffff,3,3,1);
+            fill(0,31,160,30,0);
+            const auto font=panel_ip_font(strlen(next_ip));
+            text(panel_center(strlen(next_ip),font.sx,font.gap),33,next_ip,
+                strcmp(next_ip,"OFFLINE")==0?0xfb8e:0xffff,font.sx,font.sy,font.gap);
         }
         if(changed||strcmp(last_sd_,next_sd)){
-            fill(0,64,160,16,0);
-            text(panel_center(strlen(next_sd),2,2),67,next_sd,style.color,2,2,2);
+            fill(0,61,160,19,0);
+            fill(5,61,150,1,0x39e7);
+            text(5,66,next_sd,style.color,1,2,1);
+            const auto w=panel_text_width(strlen(style.title),1,1);
+            text(155-w,66,style.title,style.color,1,2,1);
         }
         memcpy(last_ip_,next_ip,sizeof(last_ip_));
         memcpy(last_sd_,next_sd,sizeof(last_sd_));
