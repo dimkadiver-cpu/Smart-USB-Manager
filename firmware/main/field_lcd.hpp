@@ -121,23 +121,33 @@ public:
         (void)mode;(void)ip;(void)sd;(void)network;
 #endif
     }
-    // Only the isolated commissioning adapter calls this. The generated
-    // initial secret is 24 lowercase hex chars; never approximate its case.
+    // Initial generated password is 12 unambiguous uppercase characters.
+    // Previously persisted 24-char lowercase hex credentials remain usable.
     bool show_factory_setup(const char *ssid,const char *password){
 #ifdef CONFIG_SMART_USB_POC_LCD
-        if(!ready_||!ssid||!password||strlen(ssid)!=21||strlen(password)!=24)return false;
-        for(size_t i=0;i<24;++i)
-            if(!((password[i]>='0'&&password[i]<='9')||(password[i]>='a'&&password[i]<='f')))return false;
-        char first[13]{},second[13]{};
-        memcpy(first,password,12);memcpy(second,password+12,12);
+        if(!ready_||!ssid||!password||strlen(ssid)!=15)return false;
+        const size_t n=strlen(password);
+        if(n!=12&&n!=24)return false;
+        constexpr char alphabet[]="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        for(size_t i=0;i<n;++i){
+            const char ch=password[i];
+            if(n==12?!strchr(alphabet,ch):
+                !((ch>='0'&&ch<='9')||(ch>='a'&&ch<='f')))return false;
+        }
         invalidate();
         text(5,2,"WIFI SETUP",0xffff,2,2,1);
-        text(5,16,ssid,0xffff,2,2,1);
-        text(5,30,"PASSWORD",0xffff,2,2,1);
-        text(5,43,first,0xffff,3,2,1);
-        text(5,55,second,0xffff,3,2,1);
+        text(panel_center(strlen(ssid),2,1),17,ssid,0xffff,2,2,1);
+        text(5,32,"PASSWORD",0xffff,2,2,1);
+        if(n==12){
+            text(panel_center(n,3,1),47,password,0xffff,3,3,1);
+        }else{
+            char first[13]{},second[13]{};
+            memcpy(first,password,12);memcpy(second,password+12,12);
+            text(5,43,first,0xffff,3,2,1);
+            text(5,55,second,0xffff,3,2,1);
+            memset(first,0,sizeof(first));memset(second,0,sizeof(second));
+        }
         text(5,69,"192.168.4.1",0xffff,2,2,1);
-        memset(first,0,sizeof(first));memset(second,0,sizeof(second));
         return true;
 #else
         (void)ssid;(void)password;return false;
