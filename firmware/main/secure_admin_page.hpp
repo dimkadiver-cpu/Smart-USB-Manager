@@ -29,19 +29,57 @@ dl{display:grid;grid-template-columns:1fr 1fr;gap:8px}dt{color:#627488}dd{margin
 <button id="trial" type="submit">Prova connessione</button></form>
 <p id="sta-instructions" hidden>Collegarsi alla rete STA di prova e aprire l'indirizzo HTTPS indicato sopra. Autenticarsi di nuovo. Confermare dalla STA prima della scadenza. L'AP resta attivo.</p>
 <div class="actions"><button id="confirm" type="button" disabled>Conferma e salva</button><button id="cancel" class="secondary" type="button" disabled>Annulla prova</button><button id="refresh" class="secondary" type="button">Aggiorna</button><button id="logout" class="secondary" type="button">Esci</button></div>
+</section>
+<section id="firmware" hidden><h2>Firmware — manutenzione OTA</h2>
+<p class="notice">Profilo isolato: USB e microSD non esposte. Nessun ritorno in acquisizione da questo pannello. Utilizzare soltanto immagini firmate compatibili e una connessione STA autorizzata.</p>
+<dl><dt>Versione</dt><dd id="ota-version">—</dd><dt>Slot in esecuzione / selezionato</dt><dd id="ota-slots">—</dd><dt>Stato</dt><dd id="ota-state">—</dd><dt>Immagine verificata</dt><dd id="ota-size">—</dd><dt>SHA-256</dt><dd id="ota-sha">—</dd><dt>Conferma residua</dt><dd id="ota-remaining">—</dd></dl>
+<label>Firmware firmato (.bin)<input id="ota-file" type="file" accept=".bin,application/octet-stream"></label>
+<div class="actions"><button id="ota-enter" type="button" disabled>Attiva manutenzione</button><button id="ota-upload" type="button" disabled>Carica e verifica BIN</button><button id="ota-reboot" type="button" disabled>Seleziona e riavvia</button><button id="ota-confirm" type="button" disabled>Conferma firmware</button><button id="ota-cancel" class="secondary" type="button" disabled>Annulla</button><button id="ota-ack" class="secondary" type="button" disabled>Riconcilia esito</button></div>
+<p class="muted" id="ota-hint">Prima verificare lo stato e la connessione STA.</p>
 </section><p id="message" role="status" aria-live="polite"></p></main></body></html>)HTML";
 
 inline constexpr char secure_admin_js[]=R"JS(
 "use strict";
 const $=id=>document.getElementById(id);
-let csrf="",pending=false,refreshing=false,status=null;
+let csrf="",pending=false,refreshing=false,status=null,otaToken="",otaStatus=null;
 const labels={IDLE:"In attesa",CONNECTING:"Connessione in corso",AWAITING_STA_CONFIRM:"Attesa conferma STA",PERSISTED:"Salvato e verificato",PREVIOUS_RESTORED:"Configurazione precedente ripristinata",RESTORE_FAILED:"Ripristino non riuscito",SAVE_UNCERTAIN:"Salvataggio da verificare",LOADED:"Profilo caricato",LOAD_FAILED:"Lettura profilo non riuscita",LOAD_CONFIG_FAILED:"Applicazione profilo non riuscita",RETRY:"Riconnessione"};
 function message(s){$("message").textContent=s;}
-function reset(){csrf="";status=null;$("credential").value="";$("password").value="";$("network").hidden=true;$("login").hidden=false;}
-async function request(path,method="GET",body,contentType){
-  const headers={};if(contentType)headers["Content-Type"]=contentType;
+function reset(){csrf="";status=null;otaToken="";otaStatus=null;$("firmware").hidden=true;$("ota-file").value="";$("credential").value="";$("password").value="";$("network").hidden=true;$("login").hidden=false;}
+async function request(path,method="GET",body,contentType,extraHeaders={},timeout=8000){
+  const headers={...extraHeaders};if(contentType)headers["Content-Type"]=contentType;
   if(method==="POST"&&csrf)headers["X-CSRF-Token"]=csrf;
-  return fetch(path,{method,headers,body,credentials:"same-origin",cache:"no-store",redirect:"error",mode:"same-origin",signal:AbortSignal.timeout(8000)});
+  return fetch(path,{method,headers,body,credentials:"same-origin",cache:"no-store",redirect:"error",mode:"same-origin",signal:AbortSignal.timeout(timeout)});
+}
+const otaLabels={BOOTSTRAP_REQUIRED:"Prima convalida slot A",READY:"Pronto",REBOOT_SELECTED:"Slot selezionato, riavvio richiesto",PENDING_BOOTSTRAP:"Convalida iniziale A",PENDING_UPDATE:"Convalida aggiornamento",CONFIRMED:"Confermato",ROLLED_BACK:"Rollback rilevato",INTERRUPTED:"Operazione interrotta",ERROR:"Errore — HOLD"};
+function renderOta(){
+  const o=otaStatus;
+  $("ota-enter").disabled=!o?.can_begin||!!otaToken;
+  $("ota-upload").disabled=!o?.can_upload||!otaToken||!$("ota-file").files?.[0];
+  $("ota-reboot").disabled=!o?.can_reboot||!otaToken;
+  $("ota-confirm").disabled=!o?.can_confirm;
+  $("ota-cancel").disabled=!o?.can_cancel||!otaToken;
+  $("ota-ack").disabled=!o?.can_ack;
+  if(!o){$("ota-hint").textContent="Stato non verificabile.";return;}
+  $("ota-version").textContent=o.version||"—";
+  $("ota-slots").textContent=(o.running===0?"A":o.running===1?"B":"—")+" / "+(o.selected===0?"A":o.selected===1?"B":"—");
+  $("ota-state").textContent=(otaLabels[o.state]||"Stato non riconosciuto")+" · "+o.phase;
+  $("ota-size").textContent=o.bytes?String(o.bytes)+" byte":"—";
+  $("ota-sha").textContent=o.sha256||"—";
+  $("ota-remaining").textContent=o.timed_out?"Scaduta":o.remaining_s?String(o.remaining_s)+" s":"—";
+  $("ota-hint").textContent=o.lease&&!otaToken?"Sessione manutenzione già attiva. Uscire e autenticarsi nuovamente per annullare una sessione non più accessibile.":
+    o.state==="BOOTSTRAP_REQUIRED"?"Prima convalidare A con manutenzione, riavvio e conferma dalla STA; non caricare B prima di VALID.":
+    o.state==="REBOOT_SELECTED"?"Selezione già persistita. Verificare lo stato; non inviare nuovamente il BIN.":
+    "Il salvataggio di un BIN non seleziona il boot. Riavvio e conferma sono azioni distinte.";
+}
+async function refreshOta(){
+  $("firmware").hidden=status?.ota!==true;
+  if(status?.ota!==true){otaStatus=null;otaToken="";return;}
+  const r=await request("/api/admin/firmware");
+  if(!r.ok){otaStatus=null;renderOta();return;}
+  otaStatus=await r.json();if(!otaStatus.lease)otaToken="";renderOta();
+  if(otaStatus.lease||!["READY","BOOTSTRAP_REQUIRED"].includes(otaStatus.state)){
+    $("trial").disabled=true;$("confirm").disabled=true;$("cancel").disabled=true;
+  }
 }
 async function refresh(){
   if(!csrf||pending||refreshing)return;refreshing=true;
@@ -57,7 +95,8 @@ async function refresh(){
     $("cancel").disabled=!status.trial;
     $("confirm").disabled=!(status.trial&&status.result==="AWAITING_STA_CONFIRM"&&status.sta_ip===location.hostname);
     $("sta-instructions").hidden=!status.trial;
-  }catch(e){status=null;$("confirm").disabled=true;$("cancel").disabled=true;$("trial").disabled=true;message("Stato non verificabile. Ricollegarsi e aggiornare.");}
+    await refreshOta();
+  }catch(e){status=null;otaStatus=null;renderOta();$("confirm").disabled=true;$("cancel").disabled=true;$("trial").disabled=true;message("Stato non verificabile. Ricollegarsi e aggiornare.");}
   finally{refreshing=false;}
 }
 async function exclusive(fn){if(pending||refreshing)return;pending=true;try{await fn();}catch(e){message("Esito non verificabile. Aggiornare lo stato prima di ripetere.");}finally{pending=false;await refresh();}}
@@ -86,6 +125,47 @@ $("cancel").addEventListener("click",()=>void exclusive(async()=>{
 $("logout").addEventListener("click",()=>void exclusive(async()=>{
   try{const r=await request("/api/admin/logout","POST");message(r.ok?"Sessione chiusa.":"Chiusura non confermata; sessione in scadenza.");}
   finally{reset();}
+}));
+$("ota-file").addEventListener("change",renderOta);
+$("ota-enter").addEventListener("click",()=>void exclusive(async()=>{
+  if(!otaStatus?.can_begin)return;
+  const r=await request("/api/admin/firmware/maintenance","POST");
+  if(!r.ok){message("Manutenzione non autorizzata. Verificare stato e STA.");return;}
+  const j=await r.json();
+  if(typeof j.token!=="string"||!/^[0-9a-f]{64}$/.test(j.token))throw Error("maintenance token");
+  otaToken=j.token;message("Manutenzione attiva; USB resta disabilitata.");
+}));
+$("ota-upload").addEventListener("click",()=>void exclusive(async()=>{
+  const file=$("ota-file").files?.[0];
+  if(!otaToken||!otaStatus?.can_upload||!file)return;
+  if(file.size<8192||file.size>3145728||file.size%4096!==0){message("Dimensione BIN firmato non valida.");return;}
+  if(!confirm("Caricare e verificare il firmware nello slot inattivo? Il boot non cambia."))return;
+  message("Invio e verifica in corso; nessuna percentuale server simulata.");
+  const r=await request("/api/admin/firmware/upload","POST",file,"application/octet-stream",{"X-OTA-Token":otaToken},210000);
+  message(r.ok?"Immagine verificata. Controllare SHA-256 prima del riavvio.":"Immagine non confermata. Aggiornare lo stato.");
+}));
+$("ota-reboot").addEventListener("click",()=>void exclusive(async()=>{
+  if(!otaToken||!otaStatus?.can_reboot)return;
+  if(!confirm("Confermare selezione dello slot e riavvio? Sarà necessario autenticarsi di nuovo dalla STA."))return;
+  const r=await request("/api/admin/firmware/reboot","POST",undefined,undefined,{"X-OTA-Token":otaToken,"X-OTA-Confirm":"reboot"},60000);
+  if(r.ok){reset();message("Riavvio richiesto. Ricollegarsi alla STA e autenticarsi per la conferma.");}
+  else message("Riavvio non confermato. Verificare lo stato prima di ripetere.");
+}));
+$("ota-confirm").addEventListener("click",()=>void exclusive(async()=>{
+  if(!otaStatus?.can_confirm||!confirm("Confermare il firmware in esecuzione come VALID?"))return;
+  const r=await request("/api/admin/firmware/confirm","POST",undefined,undefined,{"X-OTA-Confirm":"confirm"},60000);
+  message(r.ok?"Firmware VALID; HOLD mantenuto.":"Conferma non verificata.");
+}));
+$("ota-cancel").addEventListener("click",()=>void exclusive(async()=>{
+  if(!otaToken||!otaStatus?.can_cancel)return;
+  const r=await request("/api/admin/firmware/cancel","POST",undefined,undefined,{"X-OTA-Token":otaToken});
+  if(r.ok){otaToken="";$("ota-file").value="";}
+  message(r.ok?"Manutenzione annullata; HOLD mantenuto.":"Annullamento non confermato.");
+}));
+$("ota-ack").addEventListener("click",()=>void exclusive(async()=>{
+  if(!otaStatus?.can_ack||!confirm("Riconciliare il record dell'aggiornamento? USB rimane disabilitata."))return;
+  const r=await request("/api/admin/firmware/acknowledge","POST",undefined,undefined,{"X-OTA-Confirm":"ack"},60000);
+  message(r.ok?"Record riconciliato; HOLD mantenuto.":"Riconciliazione non confermata.");
 }));
 $("refresh").addEventListener("click",()=>void refresh());
 setInterval(()=>void refresh(),2000);

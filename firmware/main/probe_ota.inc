@@ -2,6 +2,7 @@
 // No MSC/FAT, no production release route, no automatic provisioning.
 #include "freertos/semphr.h"
 #include "ota_boot.hpp"
+#include "esp_app_desc.h"
 static smartusb::Maintenance probe_ota_maintenance{true,smartusb::BootInterlock::HOLD,false};
 static smartusb::OtaStage probe_ota_stage{probe_ota_maintenance};
 static smartusb::OtaBootSnapshot probe_ota_boot;

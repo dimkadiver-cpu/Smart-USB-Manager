@@ -34,4 +34,19 @@ with tempfile.TemporaryDirectory() as d:
     script = Path(d) / "admin.js"
     script.write_text(js)
     subprocess.run(["node", "--check", str(script)], check=True)
+ota = Path("main/probe_ota.inc").read_text()
+assert "probe_ota_auth(req,true)" in ota
+assert "probe_mutation(req,true)" in ota
+assert "probe_ota_lease_alive()" in ota
+assert "probe_ota_length(req)" in ota and "application/octet-stream" in ota
+assert "smartusb::ota_chunk_bytes" in ota
+assert 'probe_header(req,"X-OTA-Confirm","reboot")' in ota
+assert 'probe_header(req,"X-OTA-Confirm","confirm")' in ota
+assert "ota_select_update" in ota and "ota_reboot_allowed" in ota
+assert "probe_ota_deadline_task" in ota and "120000" in ota
+assert "esp_restart()" in ota and 'if(err==ESP_OK){probe_ota_clear_lease()' in ota
+assert "start_usb(" not in ota and "mount_fat(" not in ota
+assert "/api/admin/firmware/release" not in Path("main/secure_https_probe.inc").read_text()
+assert "X-OTA-Token" in js and "X-OTA-Confirm" in js
 print("PASS secure admin page: DOM references, route contract, JS syntax, no browser secret storage")
+print("PASS isolated OTA HTTP contract (static); no claim of target runtime validation")
