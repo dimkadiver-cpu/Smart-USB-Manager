@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -52,6 +53,15 @@ def main():
     size = app.stat().st_size
     if size < 8192 or size > SLOT_SIZE or size % 4096:
         raise ValueError("Signed image size invalid")
+    # ESP-IDF app descriptor starts after the 24-byte image header and
+    # 8-byte segment header. Its version field begins 16 bytes into the descriptor.
+    header = app.read_bytes()[:80]
+    if header[32:36] != bytes.fromhex("3254cdab"):
+        raise ValueError("Unexpected app descriptor")
+    version = header[48:80].split(b"\0", 1)[0].decode("ascii")
+    if not re.fullmatch(r"ota-l1-c2-[0-9a-f]{7,16}", version):
+        raise ValueError("Integrated c2 identity contract required: "+version)
+    print("Signed integrated version:", version)
     if (build/EXPECTED["0x0"]).stat().st_size > 0x8000:
         raise ValueError("Bootloader overlaps partition table")
     ota = build/EXPECTED["0x610000"]

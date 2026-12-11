@@ -1,10 +1,7 @@
 // Integrated TLS certificate renewal. CA private key stays off-device.
 // Only one leaf, same pinned CA and original TLS public key; AP IP and DNS SAN
 // are mandatory. Never auto-reboot, change firmware, or touch FAT/USB.
-#include "tls_trial_record.hpp"
-#include "mbedtls/x509_crt.h"
-#include "mbedtls/asn1.h"
-#include "mbedtls/oid.h"
+#include "tls_leaf_policy.hpp"
 
 static uint8_t tls_ca[smartusb::tls_pem_max]{},tls_spki[32]{};
 static uint8_t tls_scratch[smartusb::tls_trial_max]{};
@@ -13,39 +10,8 @@ static const char *tls_state="ACTIVE";
 static bool tls_pending=false,tls_trial=false;
 static bool tls_recoverable=true;
 
-static int tls_no_device_clock(void *,mbedtls_x509_crt *,int,uint32_t *flags){
-    // No trusted RTC/NTP in this candidate. Only the date checks are delegated
-    // to the trusted browser/PC; all signature, key and identity checks remain.
-    *flags&=~(MBEDTLS_X509_BADCERT_EXPIRED|MBEDTLS_X509_BADCERT_FUTURE);
-    return 0;
-}
 static bool tls_validate_leaf(const uint8_t *p,size_t n,bool initial){
-    if(!smartusb::tls_pem_envelope(p,n)||!smartusb::tls_pem_envelope(tls_ca,tls_ca_len))return false;
-    mbedtls_x509_crt leaf,ca;mbedtls_x509_crt_init(&leaf);mbedtls_x509_crt_init(&ca);
-    uint8_t digest[32]{};uint32_t flags=0;
-    bool ok=mbedtls_x509_crt_parse(&leaf,p,n)==0&&leaf.next==nullptr&&
-        mbedtls_x509_crt_parse(&ca,tls_ca,tls_ca_len)==0&&ca.next==nullptr&&
-        !mbedtls_x509_crt_get_ca_istrue(&leaf)&&mbedtls_x509_crt_get_ca_istrue(&ca);
-    bool dns=false,ap=false;
-    if(ok){
-        constexpr uint8_t ap_bytes[]={192,168,4,1};
-        for(auto *san=&leaf.subject_alt_names;san&&san->buf.p;san=san->next){
-            const auto &b=san->buf;
-            if(b.tag==(MBEDTLS_ASN1_CONTEXT_SPECIFIC|MBEDTLS_X509_SAN_DNS_NAME)&&
-               b.len==sizeof(smartusb::https_identity_name)-1&&
-               memcmp(b.p,smartusb::https_identity_name,b.len)==0)dns=true;
-            if(b.tag==(MBEDTLS_ASN1_CONTEXT_SPECIFIC|MBEDTLS_X509_SAN_IP_ADDRESS)&&
-               b.len==sizeof(ap_bytes)&&memcmp(b.p,ap_bytes,sizeof(ap_bytes))==0)ap=true;
-        }
-        ok=dns&&ap&&mbedtls_x509_crt_check_extended_key_usage(&leaf,MBEDTLS_OID_SERVER_AUTH,
-            MBEDTLS_OID_SIZE(MBEDTLS_OID_SERVER_AUTH))==0&&
-            mbedtls_x509_crt_verify(&leaf,&ca,nullptr,smartusb::https_identity_name,&flags,tls_no_device_clock,nullptr)==0&&
-            flags==0&&leaf.pk_raw.p&&leaf.pk_raw.len&&mbedtls_sha256(leaf.pk_raw.p,leaf.pk_raw.len,digest,0)==0&&
-            (initial||memcmp(digest,tls_spki,sizeof(digest))==0);
-        if(ok&&initial)memcpy(tls_spki,digest,sizeof(digest));
-    }
-    mbedtls_x509_crt_free(&leaf);mbedtls_x509_crt_free(&ca);
-    return ok;
+    return smartusb::tls_validate_leaf(p,n,tls_ca,tls_ca_len,tls_spki,initial);
 }
 static esp_err_t tls_read_blob(nvs_handle_t h,const char *name,size_t &n){
     n=sizeof(tls_scratch);return nvs_get_blob(h,name,tls_scratch,&n);

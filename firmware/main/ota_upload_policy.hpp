@@ -1,6 +1,9 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
 
 namespace smartusb {
 // P4.2 contract for the signed 3 MiB app slots. Never selects a boot slot.
@@ -13,9 +16,10 @@ constexpr bool valid_ota_size(size_t n) {
     // At least one data sector and one signature sector.
     return n >= 2 * ota_sector_bytes && n <= ota_slot_bytes && n % ota_sector_bytes == 0;
 }
-inline bool ota_version_contract(const char *version, size_t capacity) {
-    constexpr char prefix[] = "ota-l1-c1-";
-    constexpr size_t prefix_len = sizeof(prefix)-1;
+inline bool ota_version_contract_for(const char *version, size_t capacity,bool integrated) {
+    // c2 identifies the integrated stable DNS and CA-backed secure_cfg schema.
+    const char *prefix=integrated?"ota-l1-c2-":"ota-l1-c1-";
+    constexpr size_t prefix_len = sizeof("ota-l1-c2-")-1;
     if (!version || capacity < prefix_len+8) return false;
     for(size_t i=0;i<prefix_len;++i) if(version[i]!=prefix[i]) return false;
     size_t i=prefix_len;
@@ -24,6 +28,13 @@ inline bool ota_version_contract(const char *version, size_t capacity) {
         if(!((ch>='0'&&ch<='9')||(ch>='a'&&ch<='f')))return false;
     }
     return i<capacity && i-prefix_len>=7 && i-prefix_len<=16;
+}
+inline bool ota_version_contract(const char *version,size_t capacity){
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    return ota_version_contract_for(version,capacity,true);
+#else
+    return ota_version_contract_for(version,capacity,false);
+#endif
 }
 class UploadBudget {
 public:

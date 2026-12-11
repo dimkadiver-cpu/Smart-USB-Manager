@@ -196,7 +196,9 @@ jobs:
             defaults="$defaults;sdkconfig.ota-integrated.defaults"
             extra=(-D SMARTUSB_SMB_TEST=ON -D SMARTUSB_MDNS_TEST=ON -D "EXTRA_COMPONENT_DIRS=$keys/libsmb2;$keys/esp-protocols/components/mdns" -D 'COMPONENTS=main;libsmb2;mdns')
           fi
-          idf.py -B build-signed-probe -D "PROJECT_VER=ota-l1-c1-${GITHUB_SHA:0:12}" -D SDKCONFIG=sdkconfig.ci-signed-probe -D "SDKCONFIG_DEFAULTS=$defaults;sdkconfig.ci-signed-key.defaults" "${extra[@]}" build
+          contract=ota-l1-c1
+          if [ '${{ matrix.profile }}' = integrated ]; then contract=ota-l1-c2; fi
+          idf.py -B build-signed-probe -D "PROJECT_VER=$contract-${GITHUB_SHA:0:12}" -D SDKCONFIG=sdkconfig.ci-signed-probe -D "SDKCONFIG_DEFAULTS=$defaults;sdkconfig.ci-signed-key.defaults" "${extra[@]}" build
           if [ '${{ matrix.profile }}' = integrated ]; then
             for flag in OTA_INTEGRATED POC_HANDOFF POC_LED POC_LCD POC_BUTTON POC_ARCHIVE_TEST; do
               grep -Fx "CONFIG_SMART_USB_${flag}=y" sdkconfig.ci-signed-probe
@@ -261,5 +263,19 @@ jobs:
             test "$(stat -c %s "$keys/provisioned/secure_cfg.bin")" -eq 65536
             test -s "$keys/provisioned/credentials.txt"
             echo "PASS offline candidate and encrypted NVS preparation tools (synthetic only)"
+            # Host exercise of the exact shared Mbed TLS leaf validator.
+            printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' 'subjectAltName=IP:192.168.4.1,DNS:turb-01.local,IP:192.168.10.2' > "$keys/renew.ext"
+            openssl x509 -req -in "$keys/tls.csr" -CA "$keys/ca.pem" -CAkey "$keys/ca-key.pem" -CAcreateserial -days 1 -extfile "$keys/renew.ext" -out "$keys/renew.pem"
+            openssl req -new -newkey rsa:2048 -nodes -subj '/CN=turb-01.local' -keyout "$keys/wrong-tls.pem" -out "$keys/wrong-tls.csr" >/dev/null 2>&1
+            openssl x509 -req -in "$keys/wrong-tls.csr" -CA "$keys/ca.pem" -CAkey "$keys/ca-key.pem" -CAcreateserial -days 1 -extfile "$keys/tls.ext" -out "$keys/wrong-tls-cert.pem"
+            openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=P5 wrong CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout "$keys/wrong-ca-key.pem" -out "$keys/wrong-ca.pem" >/dev/null 2>&1
+            openssl x509 -req -in "$keys/tls.csr" -CA "$keys/wrong-ca.pem" -CAkey "$keys/wrong-ca-key.pem" -CAcreateserial -days 1 -extfile "$keys/tls.ext" -out "$keys/wrong-ca-cert.pem"
+            sed 's/IP:192.168.4.1,//' "$keys/tls.ext" > "$keys/missing-ap.ext"
+            openssl x509 -req -in "$keys/tls.csr" -CA "$keys/ca.pem" -CAkey "$keys/ca-key.pem" -CAcreateserial -days 1 -extfile "$keys/missing-ap.ext" -out "$keys/missing-ap.pem"
+            mb="$IDF_PATH/components/mbedtls/mbedtls"
+            cmake -S "$mb" -B "$keys/mbed-host" -DENABLE_PROGRAMS=OFF -DENABLE_TESTING=OFF -DMBEDTLS_FATAL_WARNINGS=OFF
+            cmake --build "$keys/mbed-host" --parallel 2 --target mbedx509 mbedcrypto
+            c++ -std=c++17 -Wall -Wextra -Werror -I main -I "$mb/include" tests/test_tls_leaf.cpp "$keys/mbed-host/library/libmbedx509.a" "$keys/mbed-host/library/libmbedcrypto.a" -o "$keys/test-tls-leaf"
+            "$keys/test-tls-leaf" "$keys/ca.pem" "$keys/cert.pem" "$keys/renew.pem" "$keys/wrong-tls-cert.pem" "$keys/wrong-ca-cert.pem" "$keys/missing-ap.pem"
           fi
           git diff --exit-code -- dependencies.lock

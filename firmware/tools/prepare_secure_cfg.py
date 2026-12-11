@@ -47,6 +47,8 @@ def prepare(hmac_key, cert, key, ca_cert, sta_ip, output):
     certificate = x509.load_pem_x509_certificate(c)
     private = serialization.load_pem_private_key(k, password=None)
     root = x509.load_pem_x509_certificate(ca)
+    if certificate.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
+        raise ValueError("TLS leaf must have BasicConstraints CA:FALSE")
     if not root.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
         raise ValueError("CA certificate must be an issuing root")
     check = subprocess.run(["openssl", "verify", "-purpose", "sslserver", "-CAfile", str(ca_cert), str(cert)],

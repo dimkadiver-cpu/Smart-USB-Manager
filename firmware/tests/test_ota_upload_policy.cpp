@@ -27,5 +27,8 @@ int main(){
     assert(b.begin(8192,std::numeric_limits<uint64_t>::max()-10));
     assert(!b.alive(0));b.reset();
     assert(b.begin(8192,0)&&b.record(4096,1)&&!b.complete(1));
+    assert(ota_version_contract_for("ota-l1-c2-ab01234",18,true));
+    assert(!ota_version_contract_for("ota-l1-c1-ab01234",18,true));
+    assert(!ota_version_contract_for("ota-l1-c2-ab01234",18,false));
     std::puts("PASS OTA upload bounds, exact bytes, timeouts and signed version contract");
 }

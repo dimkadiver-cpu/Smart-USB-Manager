@@ -4,6 +4,8 @@
 Non eseguire il flash sul torbidimetro, non usare dati reali o immagini CI firmate
 con chiavi effimere. Gate fisici 1–3 PARTIAL, 4 BLOCKED, 5 NOT-RUN.
 Nessuna programmazione eFuse è autorizzata da questo documento.
+Il vecchio BIN locale c1 non è il nuovo candidato: ricompilare c2.
+L’OTA integrata c2 rifiuta immagini c1, comprese quelle del profilo isolato.
 
 ## 1. Prima di collegare la scheda
 
@@ -76,7 +78,7 @@ Replicare la matrice signed integrated di
 - defaults nell'ordine: sdkconfig.defaults, sdkconfig.ota-foundation.defaults,
   sdkconfig.ota-signed-probe.defaults, sdkconfig.ota-integrated.defaults,
   defaults privato locale (chiave firma assoluta e ID HMAC autorizzato).
-- PROJECT_VER=ota-l1-c1-<7–16 caratteri esadecimali dello SHA>.
+- PROJECT_VER=ota-l1-c2-<7–16 caratteri esadecimali dello SHA>.
 - libsmb2 tag libsmb2-6.2 commit d67e213a5c4e7e4969fd81f0b95e4ca5831fbba1,
   CMakeLists da tools/libsmb2-probe.cmake; SMARTUSB_SMB_TEST=ON,
   mDNS tag mdns-v1.8.2 commit e9d7350219dfb5e39eb56e5ef60c094190888c55
