@@ -27,7 +27,7 @@ static esp_err_t field_device_get(httpd_req_t *req){
     snprintf(json,sizeof(json),"{\"lcd_normal\":%u,\"lcd_dim\":%u,\"timeout_seconds\":%u,\"power_save\":%s,\"led_enabled\":%s,\"led_brightness\":%u,\"lcd_pwm\":%s,\"auto_refresh\":%s,\"led_ready\":%s,\"valid\":%s,\"revision\":\"%016llx\"}",
         unsigned(s.lcd_normal),unsigned(s.lcd_dim),unsigned(s.timeout_seconds),s.power_save?"true":"false",
         s.led_enabled?"true":"false",unsigned(s.led_brightness),field_lcd.pwm_ready()?"true":"false",
-        device_tick_ready?"true":"false",field_led.ready()?"true":"false",device_config_valid?"true":"false",
+        device_tick_ready.load()?"true":"false",field_led.ready()?"true":"false",device_config_valid?"true":"false",
         static_cast<unsigned long long>(smartusb::encode_device(s)));
     httpd_resp_set_type(req,"application/json");httpd_resp_set_hdr(req,"Cache-Control","no-store");
     return httpd_resp_sendstr(req,json);
@@ -73,7 +73,7 @@ static esp_err_t field_device_post(httpd_req_t *req){
     const bool lcd_changed=s.lcd_normal!=device_settings.lcd_normal||s.lcd_dim!=device_settings.lcd_dim||
         s.timeout_seconds!=device_settings.timeout_seconds||s.power_save!=device_settings.power_save;
     const bool led_changed=s.led_enabled!=device_settings.led_enabled||s.led_brightness!=device_settings.led_brightness;
-    if((lcd_changed&&(!field_lcd.pwm_ready()||!device_tick_ready))||(led_changed&&!field_led.ready()))
+    if((lcd_changed&&(!field_lcd.pwm_ready()||!device_tick_ready.load()))||(led_changed&&!field_led.ready()))
         return reply(req,"503 Service Unavailable","Requested device feature unavailable");
     const uint64_t word=smartusb::encode_device(s);
     if(word!=smartusb::encode_device(device_settings)){
@@ -82,8 +82,11 @@ static esp_err_t field_device_post(httpd_req_t *req){
         if(e==ESP_OK){
             e=nvs_set_u64(h,DEVICE_KEY,word);
             if(e==ESP_OK)e=nvs_commit(h);
-            if(e==ESP_OK)e=nvs_get_u64(h,DEVICE_KEY,&readback);
             nvs_close(h);
+            if(e==ESP_OK){
+                e=nvs_open(DEVICE_NS,NVS_READONLY,&h);
+                if(e==ESP_OK){e=nvs_get_u64(h,DEVICE_KEY,&readback);nvs_close(h);}
+            }
         }
         if(e!=ESP_OK||readback!=word){device_config_valid=false;return reply(req,"503 Service Unavailable","NVS save uncertain; reboot and inspect");}
         device_settings=s;

@@ -46,7 +46,7 @@ static smartusb::FieldLcd field_lcd;
 static smartusb::DeviceSettings device_settings;
 static smartusb::DisplayPower display_power;
 static bool device_config_valid=true;
-static bool device_tick_ready=false;
+static std::atomic<bool> device_tick_ready{false};
 static std::atomic<bool> device_work_queued{false};
 static esp_netif_t *field_sta=nullptr;
 static esp_netif_t *field_ap=nullptr;
