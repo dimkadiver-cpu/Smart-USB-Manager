@@ -105,7 +105,7 @@ static bool c3_pre_facts(httpd_req_t *req,smartusb::c3::Facts &f,uint32_t src,ui
 }
 static bool c3_read_password(httpd_req_t *req,char (&password)[64],size_t &n){
     n=req->content_len;
-    if(n<12||n>63||!c3_header(req,"Content-Type","text/plain")||
+    if(n<8||n>63||!c3_header(req,"Content-Type","text/plain")||
        httpd_req_get_hdr_value_len(req,"Transfer-Encoding"))return false;
     size_t off=0;const uint64_t deadline=c3_now()+5000;
     while(off<n&&c3_now()<deadline){
@@ -126,7 +126,7 @@ static esp_err_t c3_root(httpd_req_t *req){
     static constexpr char page[]=R"HTML(<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Smart USB - Configurazione di prova</title><h1>Configurazione Smart USB</h1>
 <p>Collaudo AP isolato. USB, rete aziendale e aggiornamenti disabilitati.</p>
-<p id="state"></p><form id="form"><label>Password amministratore (12-63 byte) <input id="pw" type="password" autocomplete="off" required minlength="12" maxlength="63"></label>
+<p id="state"></p><form id="form"><label>Password amministratore (8-63 byte) <input id="pw" type="password" autocomplete="off" required minlength="8" maxlength="63"></label>
 <button>Conferma</button></form><button id="logout" hidden>Esci</button><p id="result" role="status"></p>
 <script>
 const state=document.getElementById('state'),result=document.getElementById('result'),pw=document.getElementById('pw'),form=document.getElementById('form'),logout=document.getElementById('logout');let csrf='',configured=false,pending=null;
