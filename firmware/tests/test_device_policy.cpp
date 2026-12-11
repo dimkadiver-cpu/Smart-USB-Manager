@@ -1,5 +1,7 @@
 #include "device_policy.hpp"
 #include "panel_policy.hpp"
+#include "https_identity.hpp"
+#include "tls_trial_record.hpp"
 #include <cstring>
 #include <initializer_list>
 #include <cassert>
@@ -92,5 +94,19 @@ int main(){
         assert(w<=150&&font.sy==5&&panel_center(strlen(ip),font.sx,font.gap)+w<=155);
         assert(font.sx==6||panel_text_width(strlen(ip),font.sx+1,1)>150);
     }
+    assert(https_host_allowed("turb-01.local","10.20.5.127",true));
+    assert(!https_host_allowed("turb-01.local","192.168.4.1",false));
+    assert(https_host_allowed("192.168.4.1","192.168.4.1",false));
+    assert(!https_host_allowed("turb-01.local.evil.example","10.20.5.127",true));
+    assert(!https_host_allowed("10.20.5.126","10.20.5.127",true));
+    assert(!https_host_allowed("turb-01.local:443","10.20.5.127",true));
+    const char fake[]="-----BEGIN CERTIFICATE-----\nZg==\n-----END CERTIFICATE-----\n";
+    uint8_t record[sizeof(fake)+1]{};
+    record[0]=tls_staged;memcpy(record+1,fake,sizeof(fake));
+    assert(tls_trial_record(record,sizeof(record)));
+    record[0]=tls_running;assert(tls_trial_record(record,sizeof(record)));
+    record[0]=3;assert(!tls_trial_record(record,sizeof(record)));
+    record[0]=tls_staged;assert(!tls_trial_record(record,sizeof(record)-1));
+    record[6]=0;assert(!tls_trial_record(record,sizeof(record)));
     std::puts("device policy PASS");
 }

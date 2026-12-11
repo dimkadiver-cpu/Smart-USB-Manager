@@ -36,7 +36,23 @@ Nessun IP STA riservato richiesto; DHCP. Usare CA locale custodita sul PC
 Il nome stabile è risolto via mDNS sulla STA, oppure mapping DNS/hosts
 aggiornato all'IP visibile sul display. Non ignorare errori TLS.
 L'accesso numerico STA richiede un SAN IP specifico; è facoltativo.
-Certificato e chiave TLS PEM corrispondenti, ciascuno <4096 byte.
+Certificato leaf, chiave TLS PEM corrispondente e CA pubblica PEM singola, ciascuno <4096 byte.
+`prepare_secure_cfg.py` richiede `--ca-cert`; la chiave privata CA non entra
+mai nel dispositivo. Il certificato deve essere firmato dalla CA autorizzata e
+valido sul PC al momento della preparazione.
+
+Rinnovo senza firmware: da Rete e connessione caricare il leaf pubblico PEM
+firmato dalla stessa CA con la stessa chiave TLS e SAN obbligatori AP e DNS.
+Un IP STA aggiuntivo è facoltativo. Il firmware verifica firma, SPKI e SAN;
+non ha un orologio fidato, quindi verifica temporale sul PC/browser. Il leaf
+viene preparato nella NVS cifrata, attivato in prova al prossimo riavvio
+ordinario sicuro, confermato via HTTPS. Senza conferma, il successivo riavvio
+ripristina il certificato precedente; nessun riavvio automatico. Cambio CA
+o chiave TLS non supportato da questo rinnovo. Un certificato numerico
+valido oggi non garantisce validità se il DHCP assegna un IP differente.
+Se mDNS è bloccato, il display fornisce l’IP per aggiornare DNS/hosts;
+il browser usa comunque il nome certificato. Installare la CA solo secondo
+le policy IT; non disabilitare la verifica TLS.
 
 Il tool offline `firmware/tools/prepare_secure_cfg.py` usa il generatore NVS
 ufficiale ESP-IDF con HMAC e una chiave da 32 byte fornita dall'operatore.

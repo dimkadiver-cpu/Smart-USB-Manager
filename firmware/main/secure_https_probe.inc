@@ -135,7 +135,12 @@ static bool probe_mutation(httpd_req_t *req,bool sta){
 #ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
 #include "probe_ota.inc"
 #endif
+static bool probe_read(nvs_handle_t h,const char *key,uint8_t *buf,size_t cap,size_t &len){
+    len=cap;
+    return nvs_get_blob(h,key,buf,&len)==ESP_OK&&len>0&&len<=cap;
+}
 #ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+#include "secure_tls_renewal.inc"
 static bool secure_field_local(httpd_req_t *req){return probe_socket(req,false,false);}
 static bool secure_read_admin(httpd_req_t *req){
     char token[65]{};
@@ -265,11 +270,13 @@ static esp_err_t probe_status(httpd_req_t *req){
 #endif
 #ifdef CONFIG_SMART_USB_OTA_INTEGRATED
     const char *identity=smartusb::https_identity_name;
+    const char *certificate_state=tls_state;
 #else
     const char *identity="";
+    const char *certificate_state="UNAVAILABLE";
 #endif
-    snprintf(body,sizeof(body),"{\"sta_ip\":\"%s\",\"result\":\"%s\",\"trial\":%s,\"ap_retained\":%s,\"remaining_s\":%u,\"msc\":false,\"ota\":%s,\"via_sta\":%s,\"https_name\":\"%s\"}",
-        ip,network_result,network_trial?"true":"false",field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",remaining,ota_enabled,probe_socket(req,true,false)?"true":"false",identity);
+    snprintf(body,sizeof(body),"{\"sta_ip\":\"%s\",\"result\":\"%s\",\"trial\":%s,\"ap_retained\":%s,\"remaining_s\":%u,\"msc\":false,\"ota\":%s,\"via_sta\":%s,\"https_name\":\"%s\",\"tls_state\":\"%s\"}",
+        ip,network_result,network_trial?"true":"false",field_ap&&esp_netif_is_netif_up(field_ap)?"true":"false",remaining,ota_enabled,probe_socket(req,true,false)?"true":"false",identity,certificate_state);
     httpd_resp_set_type(req,"application/json");httpd_resp_set_hdr(req,"Cache-Control","no-store");
     return httpd_resp_sendstr(req,body);
 }
@@ -306,10 +313,7 @@ static esp_err_t probe_root(httpd_req_t *req){
     httpd_resp_set_type(req,"application/javascript; charset=utf-8");
     return httpd_resp_sendstr(req,smartusb::secure_admin_js);
 }
-static bool probe_read(nvs_handle_t h,const char *key,uint8_t *buf,size_t cap,size_t &len){
-    len=cap;
-    return nvs_get_blob(h,key,buf,&len)==ESP_OK&&len>0&&len<=cap;
-}
+
 static void probe_tick_work(void *){
     field_network_tick();
 #ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
@@ -338,6 +342,12 @@ static bool start_https_probe(smartusb::SecureStaStore &store){
     valid=valid&&digest_or&&memchr(ap_password,0,ap_len)==nullptr&&
         probe_cert[probe_cert_len-1]==0&&probe_key[probe_key_len-1]==0;
     if(!valid){smartusb::wipe_secret(ap_password,sizeof(ap_password));smartusb::wipe_secret(probe_key,sizeof(probe_key));smartusb::wipe_secret(probe_admin_digest,sizeof(probe_admin_digest));return false;}
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+    if(!tls_load_boot()){
+        smartusb::wipe_secret(ap_password,sizeof(ap_password));smartusb::wipe_secret(probe_key,sizeof(probe_key));
+        smartusb::wipe_secret(probe_admin_digest,sizeof(probe_admin_digest));return false;
+    }
+#endif
     // Protected AP remains active throughout STA trial and confirmation.
     if(!ok(esp_netif_init(),"Probe netif")||!ok(esp_event_loop_create_default(),"Probe event loop")){
         smartusb::wipe_secret(ap_password,sizeof(ap_password));return false;
@@ -400,7 +410,7 @@ static bool start_https_probe(smartusb::SecureStaStore &store){
     httpd_ssl_config_t ssl=HTTPD_SSL_CONFIG_DEFAULT();
     ssl.servercert=probe_cert;ssl.servercert_len=probe_cert_len;
     ssl.prvtkey_pem=probe_key;ssl.prvtkey_len=probe_key_len;
-    ssl.httpd.max_open_sockets=2;ssl.httpd.max_uri_handlers=32;
+    ssl.httpd.max_open_sockets=2;ssl.httpd.max_uri_handlers=36;
     ssl.httpd.recv_wait_timeout=5;ssl.httpd.send_wait_timeout=5;
     ssl.httpd.stack_size=12288;ssl.session_tickets=false;ssl.tls_handshake_timeout_ms=5000;
     httpd_handle_t server=nullptr;
@@ -423,6 +433,11 @@ static bool start_https_probe(smartusb::SecureStaStore &store){
         {"/api/admin/status",HTTP_GET,probe_status},{"/api/admin/logout",HTTP_POST,probe_logout},
         {"/api/admin/network/trial",HTTP_POST,probe_trial},{"/api/admin/network/confirm",HTTP_POST,probe_confirm},
         {"/api/admin/network/cancel",HTTP_POST,probe_cancel},
+#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+        {"/api/admin/tls/stage",HTTP_POST,tls_stage_handler},
+        {"/api/admin/tls/confirm",HTTP_POST,tls_confirm_handler},
+        {"/api/admin/tls/cancel",HTTP_POST,tls_cancel_handler},
+#endif
 #ifdef CONFIG_SMART_USB_SIGNED_OTA_PROBE
         {"/api/admin/firmware",HTTP_GET,probe_ota_status},
         {"/api/admin/firmware/maintenance",HTTP_POST,probe_ota_enter},

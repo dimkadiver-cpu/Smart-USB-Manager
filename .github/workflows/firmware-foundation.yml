@@ -253,8 +253,11 @@ jobs:
             # Disposable synthetic credentials, no device operations. Exercise the
             # same offline provisioning tool used at the local P5 gate.
             openssl rand -out "$keys/hmac-fixture.bin" 32
-            openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=P5 fixture' -addext 'subjectAltName=IP:192.168.4.1,DNS:turb-01.local' -keyout "$keys/tls.pem" -out "$keys/cert.pem" > /dev/null 2>&1
-            python tools/prepare_secure_cfg.py --hmac-key "$keys/hmac-fixture.bin" --cert "$keys/cert.pem" --tls-key "$keys/tls.pem" --output "$keys/provisioned"
+            openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=P5 fixture CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout "$keys/ca-key.pem" -out "$keys/ca.pem" > /dev/null 2>&1
+            openssl req -new -newkey rsa:2048 -nodes -subj '/CN=turb-01.local' -keyout "$keys/tls.pem" -out "$keys/tls.csr" > /dev/null 2>&1
+            printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' 'extendedKeyUsage=serverAuth' 'subjectAltName=IP:192.168.4.1,DNS:turb-01.local' > "$keys/tls.ext"
+            openssl x509 -req -in "$keys/tls.csr" -CA "$keys/ca.pem" -CAkey "$keys/ca-key.pem" -CAcreateserial -days 1 -extfile "$keys/tls.ext" -out "$keys/cert.pem"
+            python tools/prepare_secure_cfg.py --hmac-key "$keys/hmac-fixture.bin" --cert "$keys/cert.pem" --tls-key "$keys/tls.pem" --ca-cert "$keys/ca.pem" --output "$keys/provisioned"
             test "$(stat -c %s "$keys/provisioned/secure_cfg.bin")" -eq 65536
             test -s "$keys/provisioned/credentials.txt"
             echo "PASS offline candidate and encrypted NVS preparation tools (synthetic only)"
