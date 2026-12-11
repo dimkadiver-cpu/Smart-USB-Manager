@@ -31,6 +31,8 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/c3_access_policy"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_config_record.cpp -o "$tmp/c3_config_record"
 "$tmp/c3_config_record"
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Itests/c3_nvs_mock -Imain tests/test_c3_config_store.cpp -o "$tmp/c3_config_store"
+"$tmp/c3_config_store"
 python3 tests/test_secure_admin_page.py
 python3 tests/test_operator_ui.py
 python3 tests/test_recovery_scenarios.py
