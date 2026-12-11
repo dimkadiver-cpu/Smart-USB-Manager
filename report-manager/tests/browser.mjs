@@ -125,7 +125,7 @@ const test=async function(csv,fieldMode){
   $("#archive-clear").click();assert(!archiveState.entries.length&&!$("#archive-results").rows.length,"archive cleared");
   $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
   if(fieldMode){
-    let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0;
+    let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false;
     let deviceRev="device-1",deviceValues={valid:true,lcd_pwm:true,auto_refresh:true,led_ready:true,lcd_ready:true,lcd_normal:100,lcd_dim:20,timeout_seconds:60,power_save:false,led_enabled:true,led_brightness:2,rotated:false};
     const archivePath="Backup/2026/01/2026-01.csv",loggerPath="logger/test.csv";
     const entries={logger:[{path:loggerPath,size:new TextEncoder().encode(csv).length}],archive:[{path:archivePath,size:new TextEncoder().encode(archiveCsv).length}]};
@@ -134,7 +134,14 @@ const test=async function(csv,fieldMode){
     globalThis.confirm=()=>true;
     globalThis.fetch=async (url,options={})=>{
       const headers=new Headers(options.headers);
-      if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true});
+      if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true,secure_admin:remoteSecure,maintenance_hold:remoteSecure&&remoteOwner==="NONE"});
+      if(url==="/api/admin/login"){
+        assert(options.method==="POST"&&options.body==="a".repeat(64),"secure login payload");
+        secureLogin=true;return json({csrf:"b".repeat(64)});
+      }
+      if(url==="/api/admin/status")return secureLogin?json({ota:true,sta_ip:"192.168.10.2",result:"LOADED",trial:false,ap_retained:true}):new Response("",{status:403});
+      if(url==="/api/admin/firmware")return secureLogin?json({version:"ota-l1-c1-abcdef0",running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true}):new Response("",{status:403});
+      if(url==="/api/admin/logout"){assert(headers.get("X-CSRF-Token")==="b".repeat(64),"secure logout token");secureLogin=false;return json({});}
       assert(headers.get("X-Field-Read")==="yes","explicit read header");
       if(url==="/api/field/settings"){
         if(options.method==="POST"){
@@ -218,6 +225,18 @@ const test=async function(csv,fieldMode){
       $("#draft-save").click();await until(()=>!draftBusy);assert(settingsValue?.["print-company"]==="TEST DEVICE","draft persisted through API");
       $("#print-company").value="CHANGED";$("#draft-load").click();await until(()=>!draftBusy);assert($("#print-company").value==="TEST DEVICE","draft reload");
       settingsRev="other";$("#draft-save").click();await until(()=>!draftBusy);assert($("#draft-save").disabled&&$("#draft-status").textContent.includes("409"),"stale config rejected");
+      remoteSecure=true;remoteOwner="NONE";await fieldRefresh();
+      gear.click();assert(!secureAuthPanel.hidden&&keyLabel.hidden&&settingsDialog.querySelector(".settings-grid").hidden,"secure settings login gate");
+      $("#secure-credential").value="a".repeat(64);
+      $("#secure-login-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+      await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.state==="READY");
+      assert(!settingsDialog.querySelector(".settings-grid").hidden&&testAdminHeaders()["X-CSRF-Token"]==="b".repeat(64),"secure session integrated");
+      categoryButtons[7].click();
+      assert(!secureFirmwarePanel.hidden&&!$("#secure-ota-release").disabled,"OTA controls in single settings panel");
+      assert($("#field-gate-title").textContent==="Manutenzione firmware","maintenance operator state");
+      $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
+      assert(settingsDialog.querySelector(".settings-grid").hidden&&!secureLogin,"secure logout closes admin controls");
+      $("#field-settings-close").click();
     }finally{globalThis.fetch=originalFetch;globalThis.confirm=originalConfirm;}
   }
   done.textContent="BROWSER_TEST_PASS";

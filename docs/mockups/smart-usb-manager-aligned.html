@@ -925,7 +925,13 @@ document.querySelector(".nav-caption").textContent="";
 document.querySelector(".lab-notice strong").textContent="Versione pre-rilascio — operazioni limitate";
 document.querySelector(".lab-notice p").textContent="Usare solo PC e microSD di prova; consultazione TL2310 non validata. Report e download sono locali. Archiviazione e backup operativi non ancora disponibili.";
 const fieldMsg=t=>{ $("#field-message").textContent=t;const gate=$("#field-gate-message");if(gate)gate.textContent=t; };
+let secureCsrf="",secureOtaToken="",secureStatus=null,secureFirmware=null,secureBusy=false,secureRefreshing=false;
+const secureMode=()=>field.secureMode===true;
 function testAdminHeaders(){
+  if(secureMode()){
+    if(!secureCsrf)throw Error("Accedere alle Impostazioni con la credenziale amministrativa");
+    return {"X-CSRF-Token":secureCsrf};
+  }
   const password=$("#field-admin-key").value;
   if(password.length<8||password.length>63)throw Error("Inserire la password AP di prova in Impostazioni");
   return {"X-Test-Admin":password};
@@ -1121,8 +1127,8 @@ async function fieldRefresh(){
       }
       field.auto={logger:false,archive:false};field.lastOwner=owner;
     }
-    field.owner=owner;field.status=status;
-    const mode={USB_HOST:"Acquisizione",FIRMWARE:"Consultazione",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
+    field.owner=owner;field.status=status;field.secureMode=status.secure_admin===true;
+    const mode=status.maintenance_hold&&owner==="NONE"?"Manutenzione":{USB_HOST:"Acquisizione",FIRMWARE:"Consultazione",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
     document.querySelector(".mode strong").textContent=mode;
     document.querySelector(".mode").className="mode "+({USB_HOST:"green",FIRMWARE:"blue",ERROR:"red",NONE:"amber"}[field.owner]||"neutral");
     fieldPill("usb",field.owner==="USB_HOST"?"Pronta":field.owner==="FIRMWARE"?"In pausa":"Non disponibile",field.owner==="USB_HOST"?"green":field.owner==="ERROR"?"red":"amber");
@@ -1140,8 +1146,8 @@ async function fieldRefresh(){
     $("#field-return").textContent=status.busy?"Attendere":"Torna in acquisizione";
     $("#field-return").disabled=!ready||field.loading||!status.experimental_handoff;
     $("#field-load").disabled=!ready||field.loading;$("#field-archive").disabled=!ready||field.loading;
-    fieldSyncView(true);
-  }catch(e){if(seq!==field.refreshSeq)return;field.owner=null;field.status=null;modeAction.hidden=true;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");fieldSyncView(false);}
+    fieldSyncView(true);secureUiSync();
+  }catch(e){if(seq!==field.refreshSeq)return;field.owner=null;field.status=null;modeAction.hidden=true;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");fieldSyncView(false);secureUiSync();}
 }
 $("#field-load").addEventListener("click",async()=>{
   if(field.loading||field.commanding||field.owner!=="FIRMWARE"||field.status?.busy)return;
@@ -1278,6 +1284,9 @@ const keyLabel=$("#field-admin-key").closest("label");
 const authBar=document.createElement("div");authBar.className="lab-fields";
 authBar.style.cssText="padding:10px 14px;border-bottom:1px solid var(--line)";
 authBar.append(keyLabel);settingsDialog.querySelector(".dialog-head").after(authBar);
+const secureAuthPanel=document.createElement("section");secureAuthPanel.className="field-settings-section";secureAuthPanel.hidden=true;secureAuthPanel.style.gridColumn="1/-1";
+secureAuthPanel.innerHTML='<form id="secure-login-form" autocomplete="off"><div class="lab-fields"><label>Credenziale amministrativa<input id="secure-credential" type="password" minlength="64" maxlength="64" pattern="[0-9a-f]{64}" required autocomplete="off"></label><button class="btn primary" type="submit">Accedi</button></div></form><div class="lab-files"><span id="secure-auth-state" class="small muted">Accesso richiesto</span><button id="secure-logout" class="btn secondary" type="button" hidden>Esci</button></div><p id="secure-admin-msg" role="status" class="small muted"></p>';
+authBar.append(secureAuthPanel);
 // Product categories match the approved mockup; do not expose simulated fields.
 function settingsSection(title,description){
   const node=document.createElement("section");node.className="field-settings-section";
@@ -1291,6 +1300,12 @@ function settingsFields(section,ids){
   section.append(grid);return grid;
 }
 const networkNotice=settingsSection("Rete e connessione","Configurazione permanente protetta, IP statico, DNS, fuso orario e NTP non disponibili in questa build. Le prove STA temporanee sono in Sistema e diagnostica. Non utilizzare credenziali aziendali.");
+const secureNetworkPanel=document.createElement("section");secureNetworkPanel.className="field-settings-section";secureNetworkPanel.hidden=true;
+secureNetworkPanel.innerHTML='<p id="secure-network-status" class="small muted">Stato non verificato</p><form id="secure-network-form" autocomplete="off"><div class="lab-fields"><label>SSID Wi-Fi<input id="secure-ssid" maxlength="32" required></label><label>Password Wi-Fi<input id="secure-wifi-pass" type="password" minlength="8" maxlength="63" required autocomplete="off"></label><label>Hostname DHCP<input id="secure-host" maxlength="31" value="smartusb-test" required></label></div><button id="secure-trial" class="btn primary" type="submit" disabled>Prova connessione</button></form><p class="small muted">Dopo il collegamento aprire l’indirizzo STA, autenticarsi e confermare entro il tempo indicato. L’AP rimane attivo.</p><div class="lab-files"><button id="secure-network-confirm" class="btn primary" type="button" disabled>Conferma e salva</button><button id="secure-network-cancel" class="btn secondary" type="button" disabled>Annulla prova</button></div>';
+networkNotice.append(secureNetworkPanel);
+const secureFirmwarePanel=document.createElement("section");secureFirmwarePanel.className="field-settings-section";secureFirmwarePanel.hidden=true;
+secureFirmwarePanel.innerHTML='<h3>Firmware — aggiornamento OTA</h3><p class="small muted">Solo firmware firmato compatibile. USB non disponibile durante HOLD. Le prove con il TL2310 non autorizzano la commutazione.</p><div class="lab-fields"><div><span class="muted small">Versione</span><strong id="secure-ota-version">—</strong></div><div><span class="muted small">Slot attivo / selezionato</span><strong id="secure-ota-slots">—</strong></div><div><span class="muted small">Stato</span><strong id="secure-ota-state">—</strong></div><div><span class="muted small">Conferma residua</span><strong id="secure-ota-remaining">—</strong></div></div><p id="secure-ota-digest" class="small muted" style="overflow-wrap:anywhere"></p><label>Firmware firmato (.bin)<input id="secure-ota-file" type="file" accept=".bin,application/octet-stream"></label><div class="lab-files"><button id="secure-ota-enter" class="btn secondary" type="button" disabled>Attiva manutenzione</button><button id="secure-ota-upload" class="btn primary" type="button" disabled>Carica e verifica BIN</button><button id="secure-ota-reboot" class="btn secondary" type="button" disabled>Seleziona e riavvia</button><button id="secure-ota-confirm" class="btn primary" type="button" disabled>Conferma firmware</button><button id="secure-ota-cancel" class="btn secondary" type="button" disabled>Annulla</button><button id="secure-ota-ack" class="btn secondary" type="button" disabled>Riconcilia esito</button><button id="secure-ota-release" class="btn primary" type="button" disabled>Avvia acquisizione</button></div><p id="secure-ota-hint" class="small muted" role="status"></p>';
+technicalPanel.append(secureFirmwarePanel);
 const instrumentSettings=settingsSection("Configurazione strumento","Identità usata nell’intestazione del report. Cartella di acquisizione ed estensioni non configurabili in questa build.");
 settingsFields(instrumentSettings,["print-site","print-instrument","print-asset"]);
 const behaviorSettings=settingsSection("Comportamento operativo","L’apertura dell’interfaccia non sospende l’acquisizione. Ritorno automatico per inattività non disponibile; consultazione e ritorno restano limitati alle prove PC autorizzate.");
@@ -1333,7 +1348,157 @@ for(const [index,[label,icon,nodes]] of categoryNodes.entries()){
 }
 settingsDialog.querySelector(".settings-form").append(draftPanel);
 category(0);
-gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();});
+// Shared secure administration, only when the device advertises the integrated
+// HTTPS profile. Session/maintenance tokens live in memory, never in storage.
+const networkNoticeLegacy=networkNotice.querySelector("p").textContent;
+const networkTestIntro=networkPanel.querySelector("p"),networkTestTitle=networkPanel.querySelector("summary");
+const secureMessage=t=>$("#secure-admin-msg").textContent=t;
+function secureRender(){
+  const o=secureFirmware,n=secureStatus;
+  const logged=!!secureCsrf;
+  $("#secure-login-form").hidden=logged;$("#secure-logout").hidden=!logged;
+  $("#secure-auth-state").textContent=logged?"Sessione amministrativa attiva":"Accesso amministrativo richiesto";
+  $("#secure-network-status").textContent=n?("STA: "+(n.sta_ip||"—")+" · "+n.result+(n.trial?" · "+n.remaining_s+" s":"")+" · AP "+(n.ap_retained?"attivo":"non attivo")):"Stato non verificato";
+  const configAllowed=logged&&n&&!o?.lease&&(!o||["READY","BOOTSTRAP_REQUIRED"].includes(o.state));
+  $("#secure-trial").disabled=!configAllowed||n.trial||secureBusy;
+  $("#secure-network-confirm").disabled=!configAllowed||!n.trial||n.result!=="AWAITING_STA_CONFIRM"||n.sta_ip!==location.hostname||secureBusy;
+  $("#secure-network-cancel").disabled=!configAllowed||!n.trial||secureBusy;
+  const enable=(id,condition)=>{$("#"+id).disabled=!logged||!condition||secureBusy;};
+  enable("secure-ota-enter",o?.can_begin&&!secureOtaToken);
+  enable("secure-ota-upload",o?.can_upload&&secureOtaToken&&$("#secure-ota-file").files?.[0]);
+  enable("secure-ota-reboot",o?.can_reboot&&secureOtaToken);
+  enable("secure-ota-confirm",o?.can_confirm);
+  enable("secure-ota-cancel",o?.can_cancel&&secureOtaToken);
+  enable("secure-ota-ack",o?.can_ack);
+  enable("secure-ota-release",o?.can_release);
+  $("#secure-ota-version").textContent=o?.version||"—";
+  const slot=i=>i===0?"A":i===1?"B":"—";
+  $("#secure-ota-slots").textContent=o?slot(o.running)+" / "+slot(o.selected):"—";
+  $("#secure-ota-state").textContent=o?o.state+" · "+o.phase:"—";
+  $("#secure-ota-remaining").textContent=o?.timed_out?"Scaduta":o?.remaining_s?o.remaining_s+" s":"—";
+  $("#secure-ota-digest").textContent=o?.sha256?o.bytes+" byte · SHA-256 "+o.sha256:"Nessuna immagine verificata";
+  $("#secure-ota-hint").textContent=!o?"Stato OTA non verificabile.":o.lease&&!secureOtaToken?"Sessione già attiva. Uscire e autenticarsi nuovamente per annullare una sessione non più accessibile.":
+    o.state==="BOOTSTRAP_REQUIRED"?"Prima convalidare A: manutenzione, riavvio, autenticazione STA e conferma.":
+    o.state==="REBOOT_SELECTED"?"Slot già selezionato. Verificare lo stato prima di riavviare; non ripetere l'upload.":
+    o.phase==="IDLE"&&field.owner==="USB_HOST"?"OTA bloccato: USB assegnata all'host. Non forzare il rilascio del TL2310.":"Il ritorno in acquisizione richiede VALID, riconciliazione e rilascio esplicito.";
+}
+function secureUiSync(refresh=true){
+  const secure=secureMode();
+  keyLabel.hidden=secure;secureAuthPanel.hidden=!secure;
+  settingsDialog.querySelector(".settings-grid").hidden=secure&&!secureCsrf;
+  secureNetworkPanel.hidden=!secure;secureFirmwarePanel.hidden=!secure;
+  networkNotice.querySelector("p").textContent=secure?"STA persistente protetta su rete autorizzata. DHCP disponibile; IP statico, DNS, NTP e spegnimento AP automatico non ancora abilitati.":networkNoticeLegacy;
+  $("#field-network-form").hidden=secure;networkTestIntro.hidden=secure;
+  networkTestTitle.textContent=secure?"Configurazione SMB di prova — RAM":"Rete e backup — configurazione temporanea di prova";
+  secureRender();
+  if(refresh&&secure&&secureCsrf&&settingsDialog.open&&!secureBusy&&!secureRefreshing)void secureAdminRefresh();
+}
+function secureReset(){
+  secureCsrf="";secureOtaToken="";secureStatus=null;secureFirmware=null;
+  $("#secure-credential").value="";$("#secure-wifi-pass").value="";$("#secure-ota-file").value="";
+  secureUiSync(false);
+}
+async function secureRequest(path,method="GET",body,contentType,extra={},timeout=8000){
+  if(!secureMode())throw Error("Amministrazione HTTPS non disponibile");
+  const headers={...extra};if(contentType)headers["Content-Type"]=contentType;
+  if(method==="POST"&&secureCsrf)headers["X-CSRF-Token"]=secureCsrf;
+  return fetch(path,{method,headers,body,credentials:"same-origin",cache:"no-store",redirect:"error",mode:"same-origin",signal:AbortSignal.timeout(timeout)});
+}
+async function secureAdminRefresh(){
+  if(!secureMode()||!secureCsrf||secureRefreshing||secureBusy)return;
+  secureRefreshing=true;
+  try{
+    const r=await secureRequest("/api/admin/status");
+    if(r.status===403){secureReset();secureMessage("Sessione terminata. Accedere nuovamente.");return;}
+    if(!r.ok)throw Error("Stato amministrativo");
+    secureStatus=await r.json();
+    if(secureStatus.ota===true){
+      const o=await secureRequest("/api/admin/firmware");
+      if(o.status===403){secureReset();secureMessage("Sessione terminata.");return;}
+      if(!o.ok)throw Error("Stato OTA");
+      secureFirmware=await o.json();if(!secureFirmware.lease)secureOtaToken="";
+    }else secureFirmware=null;
+  }catch(e){secureStatus=null;secureFirmware=null;secureMessage("Stato non verificato. Aggiornare prima di ripetere comandi.");}
+  finally{secureRefreshing=false;secureUiSync(false);}
+}
+async function secureExclusive(fn){
+  if(secureBusy||secureRefreshing)return;
+  secureBusy=true;secureRender();
+  try{await fn();}catch(e){secureMessage("Esito non verificato. Controllare lo stato prima di ripetere.");}
+  finally{secureBusy=false;secureUiSync(false);await secureAdminRefresh();void fieldRefresh();}
+}
+$("#secure-login-form").addEventListener("submit",e=>{e.preventDefault();void secureExclusive(async()=>{
+  let secret=$("#secure-credential").value;$("#secure-credential").value="";
+  let r;try{r=await secureRequest("/api/admin/login","POST",secret,"text/plain");}finally{secret="";}
+  if(!r.ok){secureReset();secureMessage("Accesso rifiutato.");return;}
+  const j=await r.json();if(typeof j.csrf!=="string"||!/^[0-9a-f]{64}$/.test(j.csrf))throw Error("session");
+  secureCsrf=j.csrf;secureMessage("Accesso eseguito.");
+});});
+$("#secure-logout").addEventListener("click",()=>void secureExclusive(async()=>{
+  try{const r=await secureRequest("/api/admin/logout","POST");secureMessage(r.ok?"Sessione chiusa.":"Chiusura non confermata.");}finally{secureReset();}
+}));
+$("#secure-network-form").addEventListener("submit",e=>{e.preventDefault();void secureExclusive(async()=>{
+  if(!confirm("Usare esclusivamente una rete autorizzata di prova?"))return;
+  const values={ssid:$("#secure-ssid").value,password:$("#secure-wifi-pass").value,hostname:$("#secure-host").value};
+  $("#secure-wifi-pass").value="";
+  let body=JSON.stringify(values);values.password="";
+  let r;try{r=await secureRequest("/api/admin/network/trial","POST",body,"application/json");}finally{body="";}
+  secureMessage(r.ok?"Prova avviata. Attendere l'indirizzo STA.":"Prova non accettata.");
+});});
+$("#secure-network-confirm").addEventListener("click",()=>void secureExclusive(async()=>{
+  const r=await secureRequest("/api/admin/network/confirm","POST");
+  secureMessage(r.ok?"Profilo salvato e riletto.":"Salvataggio non confermato.");
+}));
+$("#secure-network-cancel").addEventListener("click",()=>void secureExclusive(async()=>{
+  const r=await secureRequest("/api/admin/network/cancel","POST");secureMessage(r.ok?"Prova annullata.":"Annullamento non confermato.");
+}));
+$("#secure-ota-file").addEventListener("change",secureRender);
+$("#secure-ota-enter").addEventListener("click",()=>void secureExclusive(async()=>{
+  if(!secureFirmware?.can_begin)return;
+  const pc=secureFirmware.phase==="IDLE";
+  if(pc&&!confirm("Solo PC e SD di prova: espulsione sicura Windows già completata e consultazione aperta? Non usare sul TL2310."))return;
+  const r=await secureRequest("/api/admin/firmware/maintenance","POST",undefined,undefined,pc?{"X-OTA-PC-Ejected":"yes"}:{},60000);
+  if(!r.ok){secureMessage("Manutenzione non autorizzata.");return;}
+  const j=await r.json();if(typeof j.token!=="string"||!/^[0-9a-f]{64}$/.test(j.token))throw Error("maintenance token");
+  secureOtaToken=j.token;secureMessage("HOLD attivo; USB non esposta.");
+}));
+$("#secure-ota-upload").addEventListener("click",()=>void secureExclusive(async()=>{
+  const file=$("#secure-ota-file").files?.[0];
+  if(!secureOtaToken||!secureFirmware?.can_upload||!file)return;
+  if(file.size<8192||file.size>3145728||file.size%4096!==0){secureMessage("Dimensione BIN non valida.");return;}
+  if(!confirm("Caricare e verificare il firmware nello slot inattivo? Il boot non cambia."))return;
+  secureMessage("Invio e verifica in corso; nessuna percentuale server simulata.");
+  const r=await secureRequest("/api/admin/firmware/upload","POST",file,"application/octet-stream",{"X-OTA-Token":secureOtaToken},210000);
+  secureMessage(r.ok?"Immagine verificata. Controllare SHA-256 prima del riavvio.":"Immagine non confermata.");
+}));
+$("#secure-ota-reboot").addEventListener("click",()=>void secureExclusive(async()=>{
+  if(!secureOtaToken||!secureFirmware?.can_reboot||!confirm("Confermare selezione dello slot e riavvio?"))return;
+  const r=await secureRequest("/api/admin/firmware/reboot","POST",undefined,undefined,{"X-OTA-Token":secureOtaToken,"X-OTA-Confirm":"reboot"},60000);
+  if(r.ok){secureReset();secureMessage("Riavvio richiesto. Ricollegarsi alla STA e autenticarsi per la conferma.");}
+  else secureMessage("Riavvio non confermato. Controllare lo stato.");
+}));
+$("#secure-ota-confirm").addEventListener("click",()=>void secureExclusive(async()=>{
+  if(!secureFirmware?.can_confirm||!confirm("Confermare il firmware in esecuzione come VALID?"))return;
+  const r=await secureRequest("/api/admin/firmware/confirm","POST",undefined,undefined,{"X-OTA-Confirm":"confirm"},60000);
+  secureMessage(r.ok?"Firmware VALID; HOLD mantenuto.":"Conferma non verificata.");
+}));
+$("#secure-ota-cancel").addEventListener("click",()=>void secureExclusive(async()=>{
+  if(!secureOtaToken||!secureFirmware?.can_cancel)return;
+  const r=await secureRequest("/api/admin/firmware/cancel","POST",undefined,undefined,{"X-OTA-Token":secureOtaToken});
+  if(r.ok){secureOtaToken="";$("#secure-ota-file").value="";}
+  secureMessage(r.ok?"Manutenzione annullata; HOLD mantenuto.":"Annullamento non confermato.");
+}));
+$("#secure-ota-ack").addEventListener("click",()=>void secureExclusive(async()=>{
+  if(!secureFirmware?.can_ack||!confirm("Riconciliare il record dell'aggiornamento? USB rimane disabilitata."))return;
+  const r=await secureRequest("/api/admin/firmware/acknowledge","POST",undefined,undefined,{"X-OTA-Confirm":"ack"},60000);
+  secureMessage(r.ok?"Record riconciliato.":"Riconciliazione non confermata.");
+}));
+$("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async()=>{
+  if(!secureFirmware?.can_release||!confirm("Rilasciare HOLD e avviare USB su PC e SD di prova autorizzati?"))return;
+  const r=await secureRequest("/api/admin/firmware/release","POST",undefined,undefined,{"X-OTA-Confirm":"release"},60000);
+  secureMessage(r.ok?"MSC disponibile; verificare sul PC.":"Rilascio non confermato.");
+}));
+gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();secureUiSync();});
 $("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
 settingsDialog.addEventListener("close",()=>{gear.focus();});
 document.querySelector(".nav-caption").textContent="Pre-rilascio";
@@ -1438,11 +1603,11 @@ function fieldSyncView(auto){
   const acquiring=owner==="USB_HOST"&&!status?.busy&&!field.commanding;
   const waiting=field.commanding||status?.busy;
   const color=acquiring?"green":waiting?"amber":owner==="ERROR"?"red":"neutral";
-  const title=waiting?"Attendere":acquiring?(archiveActive?"Archivio in attesa di consultazione":"Acquisizione in corso"):owner==="ERROR"?"Memoria non disponibile":owner===null?"Dispositivo non raggiungibile":"Memoria non assegnata";
+  const title=waiting?"Attendere":status?.maintenance_hold&&owner==="NONE"?"Manutenzione firmware":acquiring?(archiveActive?"Archivio in attesa di consultazione":"Acquisizione in corso"):owner==="ERROR"?"Memoria non disponibile":owner===null?"Dispositivo non raggiungibile":"Memoria non assegnata";
   $("#field-gate-icon").className="hero-icon "+color;$("#field-gate-icon").innerHTML=fieldIcon(acquiring?(archiveActive?"archive":"usb"):waiting?"refresh":"alert",36);
   $("#field-gate-pill").className="pill "+color;$("#field-gate-pill span").textContent=acquiring?"Acquisizione disponibile":waiting?"Operazione in corso":"Non disponibile";
   $("#field-gate-title").textContent=title;
-  $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":"Verificare lo stato del dispositivo.";
+  $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Sistema e diagnostica.":"Verificare lo stato del dispositivo.";
   $("#field-gate-action").hidden=!acquiring;
   $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
   $("#field-gate-hint").textContent=acquiring?"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"";
