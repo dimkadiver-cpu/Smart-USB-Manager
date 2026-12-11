@@ -92,6 +92,14 @@ menu "Smart USB Manager - laboratory PoC"
         help
             UART-only. Never generates keys or stores credentials.
             Requires separately authorized provisioning and partition review.
+    config SMART_USB_C3_FOUNDATION
+        bool "C3 configuration foundation (compile-only, no network/MSC/OTA release)"
+        depends on SMART_USB_SIGNED_OTA_PROBE && !SMART_USB_OTA_INTEGRATED && !SMART_USB_HTTPS_PROBE && !SMART_USB_SECURE_STORE_PROBE
+        default n
+        help
+            Isolated c3f build for schema and NVS adapter checks.
+            No factory credential generation, no network, no USB, no writes on boot.
+            Never distribute as the integrated c3 firmware.
     config SMART_USB_HMAC_KEY_ID
         int "Existing authorized HMAC key slot"
         depends on SMART_USB_SECURE_STORE_PROBE
