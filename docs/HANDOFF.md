@@ -2,6 +2,10 @@
 
 Aggiornato 2026-12-11 — sviluppo C4/P3 avanzato, prossima priorità P4 OTA firmato. Prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei; fix 403 candidato CI PASS, non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Nessun rilascio, flash nuovo, eFuse o merge. SPEC 01 v1.7, SPEC 02 v0.5, SPEC 03 v0.2, piano v1.9 e mockup approvato restano baseline.
 
+## Mockup allineato — iterazione UX (11/12/2026)
+
+Decisione utente: lavorare sul mockup in attesa OTA. Nuova anteprima autonoma `docs/mockups/smart-usb-manager-aligned.html`, generata dal medesimo template/CSS, core V9 e field/device.js della UI firmware corrente, aggiungendo soltanto un trasporto simulato locale e controlli anteprima. Dati sintetici, credenziale demo1234, nessuna richiesta reale al dispositivo, nessuna scrittura su dongle o rete. Ripristino ricarica pagina. Le prove archivio/SMB sono simulate come richiesta, non fingono archiviazione reale; chiusura operativa e OTA restano da integrare. Per rigenerare dalla root: `python3 firmware/tools/build_field_report.py docs/mockups/smart-usb-manager-aligned.html --preview`. Non modificare direttamente il file generato; intervenire sul sorgente condiviso e rigenerare. CI verifica riproducibilità e separazione della preview dal bundle firmware. Il mockup progettuale precedente `docs/mockups/smart-usb-manager.html` resta intatto e conserva i flussi futuri e CSS condiviso; non sostituirlo né reintrodurre pannelli temporanei. Nessun flash, eFuse o merge. Test browser reale ancora da eseguire.
+
 ## Ripartenza — stato consolidato e prossimi passi (11/12/2026)
 
 Questa sezione prevale sulle note storiche sottostanti. Non ripetere fasi già sviluppate; verificare i risultati effettivi prima di dichiarare un gate superato.

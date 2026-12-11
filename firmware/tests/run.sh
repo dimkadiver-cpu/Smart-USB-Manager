@@ -31,3 +31,6 @@ python3 tools/build_field_report.py "$tmp/field.html"
 python3 tools/build_field_report.py "$tmp/field_report_generated.h"
 grep -q "field-load" "$tmp/field.html"
 grep -q "field_report_gzip" "$tmp/field_report_generated.h"
+python3 tools/build_field_report.py "$tmp/aligned.html" --preview
+cmp "$tmp/aligned.html" ../docs/mockups/smart-usb-manager-aligned.html
+python3 tests/test_aligned_mockup.py "$tmp/aligned.html" "$tmp/field.html"

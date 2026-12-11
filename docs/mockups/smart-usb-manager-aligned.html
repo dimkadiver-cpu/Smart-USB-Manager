@@ -1,0 +1,1208 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Smart USB Manager — collaudo Report Manager</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6f9;--surface:#fff;--surface2:#f8fafc;--text:#172b3b;--muted:#627488;--line:#dce4ec;--primary:#2165a4;--primary-hover:#185385;--blue:#2165a4;--blue-bg:#eaf3fb;--green:#19734e;--green-bg:#e7f5ed;--amber:#966314;--amber-bg:#fff4db;--red:#b53b38;--red-bg:#fdeceb;--violet:#7952b3;--violet-bg:#f3ecfd;--neutral:#657487;--neutral-bg:#eff2f5;--shadow:0 2px 6px rgba(29,48,68,.055);--lcd-green:#4ade80;--lcd-blue:#60a5fa;--lcd-amber:#facc15;--lcd-red:#f87171;--lcd-violet:#c084fc;--lcd-neutral:#cbd5e1}
+[data-theme=dark]{color-scheme:dark;--bg:#111a24;--surface:#182432;--surface2:#1d2b3a;--text:#e3edf6;--muted:#9aafc3;--line:#33465a;--primary:#347bb7;--primary-hover:#4389c4;--blue:#90c7fb;--blue-bg:#193b57;--green:#77d7aa;--green-bg:#153e32;--amber:#efc66c;--amber-bg:#45391e;--red:#ffa39a;--red-bg:#482b30;--violet:#d2b1ff;--violet-bg:#392952;--neutral:#a8bacb;--neutral-bg:#263444;--shadow:0 2px 8px #0002}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.48;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #6aa9ed;outline-offset:3px}button{color:inherit}svg{display:inline-block;flex:none;vertical-align:middle}h1,h2,h3,p{margin:0}h1{font-size:29px;font-weight:690;letter-spacing:-.7px;line-height:1.22}h2{font-size:23px;font-weight:650;letter-spacing:-.4px}h3{font-size:15px;font-weight:650;line-height:1.4}strong{font-weight:620}small,.small{font-size:12px}.muted{color:var(--muted)}.grow{flex:1;min-width:0}.truncate{min-width:0;overflow:hidden}.sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#app{min-height:100vh;display:flex;flex-direction:column}.topbar{position:sticky;top:0;z-index:20;color:#eaf2fa;background:#192c40;box-shadow:0 2px 9px #0e223c22}.top-inner,.tabs,.main,.footer-inner,.demo-inner,.demo-display{max-width:1280px;width:100%;margin:auto;padding-left:34px;padding-right:34px}.brandline{height:74px;display:flex;align-items:center;gap:26px;border-bottom:1px solid #3b4e60}.brand{display:flex;align-items:center;gap:13px;flex:1;min-width:0}.brand-logo{width:43px;height:43px;display:grid;place-items:center;background:#f8fbff;color:#24445f;border-radius:9px;overflow:hidden;flex:none}.brand-logo img{width:100%;height:100%;object-fit:contain;padding:4px}.brand-name{font-size:19px;letter-spacing:-.4px;font-weight:650;white-space:nowrap}.brand-sub{font-size:12px;color:#a6b8ca;margin-top:1px}.device-name{padding-left:22px;border-left:1px solid #3b4e60;display:grid;line-height:1.35;gap:2px}.device-name>span,.status small,.mode small{font-size:10px;letter-spacing:.065em;text-transform:uppercase;color:#acbdd0}.device-name strong{font-size:14px}.device-name small{font-size:11px;color:#acbdd0}.header-actions{display:flex;gap:5px}.icon-btn{width:38px;height:38px;display:inline-grid;place-items:center;border:0;background:transparent;border-radius:8px;color:#e6eef7;position:relative}.icon-btn:hover{background:#ffffff12}.notification-count{position:absolute;top:1px;right:1px;background:#e6ae4b;color:#203043;border-radius:12px;font-size:10px;font-weight:750;min-width:15px;height:15px;display:grid;place-items:center}.statusline{display:flex;align-items:center;gap:25px;min-height:70px;padding:11px 0}.mode{display:flex;align-items:center;gap:9px;min-width:135px}.mode strong{display:block;font-size:15px;color:#f5f9fd}.mode small,.status small{display:block;font-size:10px}.mode-dot,.pill i{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}.mode-dot{width:10px;height:10px;box-shadow:0 0 0 4px #ffffff12}.status-group{display:flex;align-items:center;flex:1;gap:24px;padding-left:23px;border-left:1px solid #3b4e60;flex-wrap:wrap}.status{display:flex;align-items:center;gap:8px;white-space:nowrap}.status strong{display:block;font-size:12px;color:#e4edf5;font-weight:550}.green{color:var(--green)}.blue{color:var(--blue)}.amber{color:var(--amber)}.red{color:var(--red)}.violet{color:var(--violet)}.neutral{color:var(--neutral)}.topbar .green{color:#69d9a0}.topbar .blue{color:#8ac8ff}.topbar .amber{color:#f3c664}.topbar .red{color:#ff9792}.topbar .violet{color:#d3afff}.topbar .neutral{color:#a6b8ca}.mode-action{margin-left:auto;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;border:1px solid transparent;border-radius:7px;padding:8px 13px;font-size:13px;font-weight:610;line-height:1.25;white-space:nowrap;transition:background .15s,border .15s}.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}.btn.primary:hover:not(:disabled){background:var(--primary-hover)}.topbar .btn.primary{background:#3279bd;border-color:#528ec7}.topbar .btn.primary:hover{background:#3d86cc}.btn.secondary{background:var(--surface);border-color:var(--line);color:var(--text)}.btn.secondary:hover:not(:disabled){background:var(--surface2);border-color:var(--muted)}.btn.header-outline{border-color:#748da5;background:transparent;color:#e7f0fa}.btn.header-outline:hover{background:#ffffff12}.btn.quiet{color:var(--blue);background:transparent;padding:6px 9px;min-height:32px}.btn.quiet:hover:not(:disabled){background:var(--blue-bg)}.navwrap{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:144px;z-index:15}.tabs{display:flex;gap:29px;align-items:center;min-height:52px}.tab{border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);height:52px;display:flex;align-items:center;gap:9px;padding:0 5px;font-weight:580;font-size:14px}.tab.active{color:var(--blue);border-bottom-color:#3279bd}.tab:hover{color:var(--blue)}.nav-caption{margin-left:auto;font-size:12px;color:var(--muted)}
+.main{flex:1;padding-top:30px;padding-bottom:38px}.page-heading{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:22px}.page-heading p{color:var(--muted);margin-top:7px}.eyebrow{font-size:10px;font-weight:720;letter-spacing:.12em;color:var(--muted);margin-bottom:6px}.page-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.card{background:var(--surface);border:1px solid var(--line);border-radius:11px;box-shadow:var(--shadow);overflow:hidden}.workspace-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(270px,1fr);gap:20px;align-items:start}.hero{padding:42px 28px 40px;display:flex;align-items:center;flex-direction:column;gap:14px;text-align:center;min-height:330px}.hero h2{margin-top:1px}.hero>p{max-width:460px;color:var(--muted);line-height:1.7}.hero>.btn{margin-top:6px}.hero>small{color:var(--muted)}.hero-icon{width:66px;height:66px;border-radius:17px;display:grid;place-items:center;background:var(--neutral-bg)}.hero-icon.green{background:var(--green-bg)}.hero-icon.blue{background:var(--blue-bg)}.hero-icon.amber{background:var(--amber-bg)}.hero-icon.red{background:var(--red-bg)}.hero-icon.violet{background:var(--violet-bg)}.side-card{padding:23px 24px}.section-title{display:flex;gap:10px;align-items:center}.section-title>svg{color:var(--blue)}.steps{margin-top:24px}.step{display:flex;gap:13px;position:relative;min-height:63px}.step:not(:last-child)::after{content:"";position:absolute;left:13px;top:29px;bottom:2px;width:1px;background:var(--line)}.step>span{display:grid;place-items:center;width:27px;height:27px;border:1px solid var(--line);border-radius:50%;color:var(--muted);background:var(--surface);font-size:12px;font-weight:650;flex:none}.step.active>span{background:var(--green-bg);color:var(--green);border-color:var(--green)}.step.active strong{color:var(--green)}.step p{font-size:12px;color:var(--muted);margin-top:2px}.pill{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 9px;font-size:11px;line-height:1.3;font-weight:600;white-space:nowrap;border-radius:20px;background:var(--neutral-bg)}.pill i{width:6px;height:6px}.pill.green{background:var(--green-bg)}.pill.blue{background:var(--blue-bg)}.pill.amber{background:var(--amber-bg)}.pill.red{background:var(--red-bg)}.banner{display:flex;align-items:flex-start;gap:12px;padding:13px 15px;border:1px solid var(--line);border-radius:9px;margin-bottom:19px;color:var(--text);background:var(--surface2)}.banner.blue{background:var(--blue-bg);border-color:color-mix(in srgb,var(--blue) 23%,var(--line))}.banner.amber{background:var(--amber-bg);border-color:color-mix(in srgb,var(--amber) 24%,var(--line))}.banner.red{background:var(--red-bg)}.banner-icon{color:var(--blue);padding-top:2px}.banner.amber .banner-icon{color:var(--amber)}.banner strong{display:block;font-size:13px}.banner p{font-size:12.5px;margin-top:2px;color:var(--muted);line-height:1.5}.banner>div:nth-child(2){flex:1}
+.summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:19px}.metric{display:flex;align-items:center;gap:14px;padding:17px 19px;background:var(--surface);border:1px solid var(--line);border-radius:9px}.metric-icon{display:grid;place-items:center;width:43px;height:43px;border-radius:9px;color:var(--blue);background:var(--blue-bg);flex:none}.metric span{display:block;color:var(--muted);font-size:12px}.metric strong{display:block;font-size:26px;line-height:1.25;font-weight:650;font-variant-numeric:tabular-nums}.metric strong.metric-path{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:19px 21px;border-bottom:1px solid var(--line)}.table-wrap{overflow:auto;max-width:100%}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;font-size:11px;font-weight:650;letter-spacing:.045em;text-transform:uppercase;color:var(--muted);background:var(--surface2);white-space:nowrap}th,td{padding:12px 19px;border-bottom:1px solid var(--line)}tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:var(--surface2)}.align-right{text-align:right}.number{font-variant-numeric:tabular-nums}.file-label{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere;min-width:0}.file-label>svg{color:var(--blue)}.inline-actions{display:flex;gap:5px;align-items:center;justify-content:flex-end;flex-wrap:wrap}.inline-actions.left{justify-content:flex-start}.raw-preview{padding:18px 20px 20px;background:var(--surface2);border-top:1px solid var(--line)}.raw-preview>.table-wrap{margin-top:12px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}.raw-preview .section-title{margin-bottom:4px}.placeholder{border-style:dashed;padding:20px 21px;margin-top:19px;box-shadow:none;background:var(--surface2)}.placeholder>p{font-size:13px;color:var(--muted);margin-top:10px;max-width:820px}.empty-small{padding:28px;display:flex;flex-direction:column;gap:7px;align-items:center;text-align:center;color:var(--muted)}.empty-small>svg{color:var(--green)}
+.archive-summary{display:flex;align-items:center;gap:22px;margin:17px 0 15px;font-size:13px}.archive-summary span:first-child{display:flex;align-items:center;gap:8px}.archive-list{display:grid;gap:12px}.month-toggle,.session-toggle{width:100%;border:0;background:transparent;display:flex;align-items:center;text-align:left;gap:14px;padding:17px 20px;color:var(--text)}.month-toggle:hover,.session-toggle:hover{background:var(--surface2)}.month-toggle>div:nth-child(2),.session-toggle>div{flex:1;min-width:0}.month-toggle strong,.session-toggle strong{display:block;font-size:15px;text-transform:capitalize}.month-toggle small,.session-toggle small,.monthly-file small{display:block;color:var(--muted);margin-top:2px}.folder-icon,.file-type{display:grid;place-items:center;width:43px;height:43px;border-radius:9px;background:var(--amber-bg);color:var(--amber);flex:none}.file-type{background:var(--green-bg);color:var(--green);width:38px;height:38px}.month-tail{display:flex;gap:15px;align-items:center;color:var(--muted)}.month-body{padding:16px 21px 20px;border-top:1px solid var(--line)}.monthly-file{display:flex;align-items:center;gap:13px;background:var(--surface2);border:1px solid var(--line);padding:13px;border-radius:8px}.monthly-file strong{font-size:14px;overflow-wrap:anywhere}.session-label{margin-top:22px}.session{border-top:1px solid var(--line)}.session-toggle{padding:11px 5px;gap:10px;color:var(--muted)}.session-toggle strong{font-size:13px;color:var(--text)}.session-files{background:var(--surface2);padding:8px 12px 8px 31px;border-radius:6px;margin-bottom:8px}.session-file{display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:12px}
+footer{border-top:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:12px}.footer-inner{display:flex;align-items:center;justify-content:space-between;padding-top:14px;padding-bottom:14px;gap:14px}.footer-details{display:flex;gap:19px}.footer-details span{display:flex;align-items:center;gap:6px}
+.demo{background:var(--surface2);border-top:1px dashed var(--line)}.demo-inner{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-top:13px;padding-bottom:13px}.demo-label{display:flex;gap:10px;align-items:center;color:var(--muted)}.demo-label strong{display:block;font-size:12px}.demo-label small{display:block;font-size:11px}.demo-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.demo-actions select{font-size:12px;max-width:330px}.demo-display{padding-bottom:16px;display:flex;justify-content:flex-end}.display-preview{display:flex;flex-direction:column;gap:9px;align-items:center}.display-preview>small{color:var(--muted);font-size:11px}.dongle{display:flex;align-items:center}.metal{width:29px;height:41px;border-radius:3px 0 0 3px;background:linear-gradient(90deg,#8c979e,#d5dce1);border:1px solid #818b94;position:relative}.metal:before,.metal:after{content:"";position:absolute;width:6px;height:7px;background:#59636b;left:10px;border-radius:1px}.metal:before{top:8px}.metal:after{bottom:8px}.device-shell{background:#343e47;border:1px solid #53606a;border-radius:7px;box-shadow:inset 0 0 0 3px #151c22,0 3px 9px #0002;padding:10px 24px 10px 10px;position:relative}.lcd{width:208px;aspect-ratio:2;background:#06090b;color:white;padding:5px 8px;font:10px/1.15 ui-monospace,SFMono-Regular,Consolas,monospace;display:grid;grid-template-rows:16px 1fr 21px 16px;filter:brightness(var(--lcd-brightness));overflow:hidden}.lcd-head{display:flex;align-items:center;justify-content:space-between;color:var(--lcd-accent);font-weight:bold;font-size:11px;border-bottom:1px solid #323e4a}.lcd-title{text-align:center;align-self:center;font-weight:bold;font-size:clamp(12px,2.1vw,18px);white-space:nowrap}.lcd-address{text-align:center;font-size:14px;color:#cbd5e1}.lcd-foot{display:flex;justify-content:center;align-items:end;color:var(--lcd-accent);font-size:12px}.device-led{position:absolute;right:8px;top:15px;width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}.device-led.green{color:#4ade80}.device-led.blue{color:#60a5fa}.device-led.amber{color:#facc15}.device-led.red{color:#f87171}.device-led.violet{color:#c084fc}.device-led.neutral{color:#66737e}
+.notifications{position:fixed;right:max(20px,calc((100vw - 1212px)/2));top:70px;z-index:40;width:min(380px,calc(100vw - 32px));box-shadow:0 12px 34px #001c3d33}.notifications .card-head{padding:12px 17px}.neutral-btn{color:var(--muted)}.neutral-btn:hover{background:var(--surface2)}.notice-row{display:flex;align-items:start;gap:12px;padding:14px 17px;border-bottom:1px solid var(--line)}.notice-row:last-child{border-bottom:0}.notice-row p{font-size:12px;color:var(--muted);margin-top:4px}
+.scrim{position:fixed;inset:0;background:rgba(9,24,39,.55);display:grid;place-items:center;z-index:60;padding:22px;backdrop-filter:blur(2px)}.dialog{background:var(--surface);border:1px solid var(--line);box-shadow:0 24px 70px #0004;border-radius:13px;max-height:calc(100dvh - 44px);display:flex;flex-direction:column;overflow:auto;outline:none}.dialog.confirm{width:min(480px,100%)}.dialog.settings-dialog{width:min(940px,100%)}.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 23px;border-bottom:1px solid var(--line)}.dialog-head h2{font-size:20px}.dialog-body{padding:22px 23px;display:flex;flex-direction:column;gap:14px}.dialog-body .banner{margin-bottom:0}.dialog-foot{display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:14px 23px;border-top:1px solid var(--line);background:var(--surface2)}.settings-grid{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:360px;overflow:auto}.settings-nav{display:flex;flex-direction:column;padding:13px 10px;gap:3px;background:var(--surface2);border-right:1px solid var(--line)}.settings-nav button{display:flex;gap:10px;text-align:left;align-items:center;padding:11px 12px;font-size:12.5px;font-weight:540;border:0;background:transparent;color:var(--muted);border-radius:7px}.settings-nav button.active{background:var(--blue-bg);color:var(--blue);font-weight:650}.settings-nav button:hover{background:var(--blue-bg)}.settings-form{padding:22px;display:flex;flex-direction:column;gap:15px;overflow:auto}.settings-form>p{font-size:13px}.settings-form .banner{margin:0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.field{display:flex;flex-direction:column;gap:6px;min-width:0}.field>span{font-size:12px;font-weight:650}.field>small{font-size:11px;color:var(--muted);line-height:1.4}input:not([type=checkbox]),select{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:6px;min-height:38px;padding:8px 10px;width:100%;min-width:0}input:disabled{background:var(--surface2);color:var(--muted);opacity:.75}.page-actions select,.demo-actions select{width:auto}.toggle-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13px}.toggle-row small{display:block;color:var(--muted);font-size:12px;margin-top:3px}.switch{appearance:none;display:block;width:39px;height:22px;border-radius:20px;background:var(--line);position:relative;cursor:pointer;flex:none;margin:0}.switch:before{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;background:#fff;border-radius:50%;box-shadow:0 1px 3px #0002;transition:transform .15s}.switch:checked{background:var(--primary)}.switch:checked:before{transform:translateX(17px)}.backup-box{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface2);border:1px solid var(--line);padding:14px;border-radius:8px}.backup-box small{display:block;color:var(--muted);font-size:11px}.backup-box strong{font-size:13px}details{border:1px solid var(--line);padding:12px 14px;border-radius:7px}summary{font-size:13px;font-weight:600;cursor:pointer}details>.form-grid{margin-top:14px}.error-message{font-size:12px;color:var(--red)}.toast{position:fixed;right:23px;bottom:23px;max-width:min(420px,calc(100vw - 46px));padding:13px 17px;border-radius:8px;box-shadow:0 8px 32px #0003;background:#21394e;color:white;z-index:100;font-size:13px}.progress{height:6px;width:200px;background:var(--line);border-radius:5px;overflow:hidden}.progress>div{width:40%;height:100%;background:#3279bd;border-radius:5px;animation:slide 1.2s ease-in-out infinite alternate}@keyframes slide{from{transform:translateX(0)}to{transform:translateX(150%)}}[hidden]{display:none!important}
+@media(min-width:1450px){.main{padding-top:38px}}
+@media(max-width:1050px){.statusline{gap:14px}.status-group{gap:14px;padding-left:15px}.top-inner,.tabs,.main,.footer-inner,.demo-inner,.demo-display{padding-left:24px;padding-right:24px}.device-name{padding-left:12px}.status small{font-size:9px}.status strong{font-size:11px}.status{gap:5px}}
+@media(max-width:800px){.topbar{position:relative}.navwrap{top:0}.statusline{flex-wrap:wrap;gap:12px}.mode{flex:1}.status-group{order:3;flex:0 0 100%;border-left:0;border-top:1px solid #3b4e60;padding:10px 0 0;justify-content:space-between}.workspace-grid{grid-template-columns:1fr}.page-heading{align-items:flex-start;flex-direction:column}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.metric:last-child{grid-column:span 2}.settings-grid{grid-template-columns:165px minmax(0,1fr)}.settings-nav button{padding:10px 8px}.demo-inner{align-items:flex-start;flex-direction:column}.demo-display{justify-content:flex-start}.nav-caption{display:none}.brandline{gap:10px}.device-name{display:none}.monthly-file{flex-wrap:wrap}}
+@media(max-width:520px){.top-inner,.tabs,.main,.footer-inner,.demo-inner,.demo-display{padding-left:15px;padding-right:15px}.brand-name{font-size:16px}.brand-logo{width:36px;height:36px}.brand-sub{font-size:11px}.mode strong{font-size:13px}.mode-action .btn{font-size:12px}.status-group{gap:8px;display:grid;grid-template-columns:1fr 1fr}.main{padding-top:21px}.hero{padding:28px 17px;min-height:300px}h1{font-size:25px}.summary-grid{gap:8px}.metric{padding:11px;gap:8px}.metric-icon{width:32px;height:32px}.metric strong{font-size:21px}.card-head{padding:14px}.month-tail .pill{display:none}.month-body{padding:12px}.month-toggle{padding:12px}.archive-summary{gap:12px;flex-wrap:wrap}.footer-inner{flex-wrap:wrap}.scrim{padding:8px}.dialog{max-height:calc(100dvh - 16px)}.settings-grid{display:flex;flex-direction:column}.settings-nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:8px}.settings-nav button{white-space:nowrap}.settings-form{padding:15px}.form-grid{grid-template-columns:1fr}.dialog-foot{flex-wrap:wrap;padding:12px}.dialog-head{padding:13px 15px}.demo-actions select{max-width:100%;width:100%}.session-file{flex-wrap:wrap}.lcd{width:176px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* Compact consultation views: the active tab already identifies the section. */
+.banner>.btn{align-self:center;flex:none}
+.archive-summary{flex-wrap:wrap}
+.archive-summary>.archive-actions{margin-left:auto}
+@media(max-width:680px){
+  .banner:has(>.btn){flex-wrap:wrap}
+  .banner:has(>.btn)>div:nth-child(2){flex:1 1 calc(100% - 40px);min-width:0}
+  .banner>.btn{margin-left:33px;white-space:normal;max-width:calc(100% - 33px)}
+  .archive-summary>.archive-actions{margin-left:0;flex-basis:100%}
+}
+ 
+.report-tools{display:flex;align-items:end;gap:14px;flex-wrap:wrap;padding:16px 21px;border-bottom:1px solid var(--line)}.report-tools label{display:grid;gap:4px;color:var(--muted);font-size:12px}.report-tools select{min-width:145px;max-width:100%}.report-grid{table-layout:fixed;min-width:570px}.report-grid th,.report-grid td{padding:9px 14px}.report-grid th[data-col],.report-grid td[data-cell]{cursor:cell;user-select:none}.report-grid td[data-cell]{outline:none}.report-grid .cell-selected{background:var(--blue-bg)!important;box-shadow:inset 0 0 0 1px var(--blue)}.report-grid td[data-cell]:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}.cell-editor{width:100%;padding:5px;border:1px solid var(--blue);background:var(--surface);color:var(--text);user-select:text}.report-grid .bad{color:var(--amber);background:var(--amber-bg)}.report-grid .high{color:var(--red);background:var(--red-bg);font-weight:650}.report-grid .choice{max-width:175px;font-size:12px}.report-grid .split-row td{background:var(--surface2);color:var(--muted);font-size:11px;font-weight:650}.report-grid .excluded{opacity:.65}.report-foot{padding:12px 21px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.report-source{margin-top:16px}.report-source summary{padding:14px 20px;cursor:pointer;font-weight:600}.report-sheet{background:white;color:#182632;padding:24px;border:1px solid #dce4ec;border-radius:4px;font-size:13px}.report-sheet h2{font-size:20px;margin:12px 0}.sheet-head{display:flex;gap:15px;align-items:center;border-bottom:2px solid #243b4d;padding-bottom:12px}.sheet-head img{max-width:75px;max-height:58px}.sheet-meta{display:grid;grid-template-columns:1fr 1fr;gap:5px 16px;margin:12px 0}.report-sheet table{color:#182632}.report-sheet th{background:#edf1f5;color:#34465a}.report-sheet td,.report-sheet th{border-color:#dbe1e6;padding:6px 10px}.signature{margin-top:30px;text-align:right}.signature span{display:inline-block;width:170px;border-bottom:1px solid #455569}.print-only{display:none}.report-preview{width:min(800px,100%)}.report-preview .dialog-body{background:var(--surface2)}.report-grid input[type=checkbox]{accent-color:var(--primary)}.report-tools .grow{min-width:180px}.archive-actions{margin-left:auto}
+@media print{@page{size:A4;margin:13mm}body{background:white!important;color:black!important}#app>*{display:none!important}#app>.print-only{display:block!important}.print-only .report-sheet{border:0;padding:0}.report-sheet thead{display:table-header-group}.report-sheet tr,.signature{break-inside:avoid}}
+
+.archive-search{margin:0 0 16px}.archive-search form{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:16px 20px}.archive-search label{display:grid;gap:4px;font-size:12px;color:var(--muted);flex:1;min-width:160px}.archive-search label:first-child{flex:2;min-width:180px}.archive-search input,.archive-search select{width:100%;min-height:36px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);padding:7px 10px}.archive-search .search-result{border-top:1px solid var(--line)}.archive-read{margin:12px 0;border:1px solid var(--line);border-radius:8px;overflow:hidden}.archive-read .card-head{padding:10px 14px}.archive-read th,.archive-read td,.search-result th,.search-result td{white-space:nowrap;padding:9px 13px}.archive-read .table-wrap{max-height:420px;overflow:auto}.archive-read th{position:sticky;top:0;z-index:1}.archive-file-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.archive-search .compact-info{padding:0 20px 12px;margin:0}
+</style>
+<style>
+.lab-notice{margin-bottom:18px}.lab-config{margin-bottom:18px}.lab-config form{padding:14px;display:grid;gap:12px}.lab-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.lab-fields label{display:grid;gap:4px}.lab-fields input:not([type=checkbox]){width:100%;min-width:0}.lab-files{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.lab-error{margin:12px 0;padding:10px;background:var(--amber-bg);color:var(--amber)}.lab-notice p{margin-top:5px}.lab-card{margin-bottom:18px}#message{min-height:1.5em;margin-top:8px}#raw-preview{padding:10px;overflow:auto}#report-body [data-cell]{user-select:none}.lab-top .statusline{min-height:54px}.lab-config summary{cursor:pointer;padding:12px}.lab-config .btn{justify-self:start}
+
+#archive-view[hidden],#measurements-view[hidden],#archive-preview[hidden]{display:none!important}
+#archive-files td,#archive-results td{overflow-wrap:anywhere}
+.print-preview[hidden]{display:none}
+.print-preview{position:fixed;inset:0;z-index:100;background:#192c40d9;display:flex;flex-direction:column;overflow:hidden}
+.print-toolbar{background:var(--surface);color:var(--text);padding:10px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.print-preview-scroll{overflow:auto;flex:1;padding:20px;min-height:0}
+.print-page{width:210mm;min-height:297mm;padding:10mm 10mm 10mm 20mm;margin:0 auto 16px;background:white;color:#111;box-shadow:0 2px 12px #0003;font:10.5pt/1.2 Arial,sans-serif;box-sizing:border-box}
+.print-content{width:180mm;color:#111;display:flow-root;overflow-wrap:anywhere}
+.print-header{display:grid;grid-template-columns:1fr 1fr 1fr;gap:3mm;align-items:center;min-height:20mm;border-bottom:1pt solid #414a53;padding:3mm 0 4mm;margin-bottom:3mm}
+.print-lab{display:flex;flex-direction:column;align-items:flex-start;gap:1.5mm;min-width:0;font-size:11pt;line-height:1.35}.print-lab strong,.print-device strong{font-size:12pt}
+.print-logo{display:block;width:100%;height:12mm;object-fit:contain;object-position:left center;flex:none}
+.print-lab.logo-side{flex-direction:row;align-items:center;gap:2mm}
+.print-lab.logo-side .print-logo{width:14mm;height:14mm;object-position:center}
+.print-lab>div{min-width:0}
+.print-header h1{font:bold 19pt/1.15 Arial,sans-serif;letter-spacing:0;text-align:center;margin:0}
+.print-device{text-align:right;font-size:11pt;line-height:1.35}
+.print-meta{display:grid;grid-template-columns:1fr 1fr;gap:3mm;align-items:center;min-height:11mm;padding:2mm 0 4mm;font-size:11pt;line-height:1.3}.print-meta span:last-child{text-align:right}
+.print-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;font:11pt/1.2 Arial,sans-serif}
+.print-table th,.print-table td{height:6mm;border:0.5pt solid #aeb5bd;padding:0.6mm 2mm;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;color:#111;background:white;text-align:left}
+.print-table th{font-weight:bold;background:#edf0f3}.print-table th:first-child,.print-table td:first-child{text-align:center}.print-table th:last-child,.print-table td:last-child{text-align:center;font-variant-numeric:tabular-nums}
+.print-footer{margin:5mm 0 0;padding:0;color:#111;background:none;border:0;font:9.5pt/1.2 Arial,sans-serif}
+.print-summary,.print-bottom{display:flex;justify-content:space-between;gap:3mm;align-items:baseline}
+.print-signature{display:flex;justify-content:flex-end;align-items:baseline;gap:2mm;margin:10mm 0 3mm}.print-signature span{display:inline-block;width:42mm;border-bottom:0.5pt solid #555}
+.print-bottom{margin-top:2mm;padding-top:1mm;border-top:0.5pt solid #aeb5bd;font-size:8pt}
+/* Apply fixed page-height only after measuring natural content for pagination. */
+.print-page.is-paginated .print-content{min-height:274mm;display:flex;flex-direction:column}
+.print-page.is-paginated .print-content>header,.print-page.is-paginated .print-meta,.print-page.is-paginated .print-table{flex-shrink:0}
+.print-page.is-paginated .print-footer{flex:1;display:flex;flex-direction:column}
+.print-page.is-paginated .print-bottom{margin-top:auto}
+@page{size:A4 portrait;margin:10mm 10mm 10mm 20mm}
+@media print{
+ html,body{background:white!important;color:#111!important;margin:0!important;padding:0!important;min-height:0!important;height:auto!important;overflow:visible!important}
+ #app,.print-toolbar{display:none!important}
+ .print-preview:not([hidden]),.print-preview-scroll{display:block!important;position:static!important;overflow:visible!important;height:auto!important;max-height:none!important;margin:0!important;padding:0!important;background:white!important}
+ .print-page{display:block!important;width:180mm!important;min-height:0!important;height:auto!important;margin:0!important;padding:0!important;box-shadow:none!important;break-after:page;page-break-after:always;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .print-page:last-child{break-after:auto;page-break-after:auto}
+ .print-header,.print-meta,.print-footer,.print-table tr{break-inside:avoid}
+ .print-table thead{display:table-header-group}
+}
+
+</style></head><body>
+<div id="app">
+<header class="topbar lab-top"><div class="top-inner"><div class="brandline"><div class="brand"><div class="brand-logo">RM</div><div><div class="brand-name">Smart USB Manager</div><div class="brand-sub">Report Manager · collaudo locale</div></div></div><div class="device-name"><span>STRUMENTO</span><strong>Torbidimetro</strong><small>Hach TL2310</small></div></div><div class="statusline"><div class="mode blue"><i class="mode-dot"></i><div><small>STATO</small><strong>Collaudo browser</strong></div></div><div class="status-group"><span class="status neutral"><span><small>USB / rete / microSD / SMB</small><strong>Non collegati</strong></span></span></div></div></div></header>
+<div class="navwrap"><nav class="tabs"><button class="tab active" id="tab-measurements" type="button" aria-selected="true">Misurazioni</button><button class="tab" id="tab-archive" type="button" aria-selected="false">Archivio</button><span class="nav-caption">Impostazioni dispositivo non disponibili</span></nav></div>
+<main class="main" id="measurements-view">
+<div class="banner blue lab-notice"><div><strong>Ambiente di prova — solo file locali</strong><p>Elabora CSV nel browser. Nessun caricamento in rete, scrittura sul file, archiviazione o comunicazione con il dongle. Chiudendo la pagina si perdono le modifiche.</p></div></div>
+<section class="card lab-card"><div class="card-head"><div><h3>CSV da collaudare</h3><p class="muted small">Seleziona uno o più file originali. Una nuova importazione sostituisce la precedente.</p></div></div><div class="lab-files"><input id="csv-input" aria-label="Carica CSV locali" type="file" accept=".csv,text/csv" multiple><button id="clear" class="btn secondary">Svuota</button></div><p id="message" role="status" class="small muted"></p></section>
+<details class="card lab-config" open><summary><strong>Parametri analitici di collaudo</strong> · nessun valore approvato preimpostato</summary>
+<form id="lab-settings"><div class="lab-fields">
+<label>ID QC10<input id="qc10" value="QC_10"></label><label>Target QC10<input id="target" inputmode="decimal"></label><label>Min QC10<input id="q10min" inputmode="decimal"></label><label>Max QC10<input id="q10max" inputmode="decimal"></label>
+<label>ID QC02<input id="qc02" value="QC_02"></label><label>Min QC02 (opz.)<input id="q02min" inputmode="decimal"></label><label>Max QC02<input id="q02max" inputmode="decimal"></label><label>Decimali<input id="decimals" type="number" min="0" max="10"></label>
+<label><span><input id="loq-on" type="checkbox"> LOQ attiva</span><input id="loq" inputmode="decimal"></label><label><span><input id="high-on" type="checkbox"> Soglia elevata</span><input id="high" inputmode="decimal"></label></div><div class="inline-actions"><button class="btn primary" type="submit">Applica parametri</button><button class="btn secondary" type="button" id="test-settings">Valori dimostrativi</button></div><p class="small muted">I parametri sono temporanei. NTU fissa. Applicare i valori di laboratorio prima di valutare i risultati.</p></form></details>
+<details class="card lab-config"><summary><strong>Intestazione e stampa</strong> · impostazioni locali di collaudo</summary><div style="padding:14px;display:grid;gap:10px"><div class="lab-fields">
+<label>Nome laboratorio<input id="print-company" value="Laboratorio" maxlength="160"></label><label>Sede<input id="print-site" placeholder="Sede operativa" maxlength="160"></label><label>Strumento<input id="print-instrument" value="Hach TL2310" maxlength="160"></label><label>Cespite<input id="print-asset" placeholder="Cespite" maxlength="100"></label><label>Data report<input id="print-date" type="date"></label><label><span><input id="print-signature" type="checkbox" checked> Firma operatore</span></label>
+</div><div class="lab-files"><label>Logo <input id="print-logo" type="file" accept="image/png,image/jpeg,image/webp"></label><button id="remove-print-logo" class="btn quiet" type="button">Rimuovi logo</button><label>Posizione logo <select id="print-logo-layout"><option value="above">Sopra laboratorio e sede</option><option value="side">A fianco (logo quadrato)</option></select></label><span class="small muted" id="print-logo-status">Nessun logo</span><span class="small muted">PNG, JPEG, WebP · max 1 MB</span></div><p class="small muted">A4 verticale · margine sinistro 20 mm per la perforazione, altri 10 mm. Nessun dato salvato dopo la chiusura.</p></div></details>
+<div id="counts" class="summary-grid"></div>
+<section class="card lab-card"><div class="card-head"><div><h3>Risultati elaborati</h3><p id="file-summary" class="muted small"></p></div><button id="print-report" class="btn secondary" disabled>Stampa / PDF</button></div>
+<div class="report-tools"><label class="grow">File da elaborare<select id="scope"><option value="all">Tutti i CSV</option></select></label><label>Ordinamento<select id="report-order"><option value="original">Ordine originale</option><option value="id">ID crescente</option></select></label><label>Operatore report<input id="report-operator" placeholder="Indicare operatore"></label></div>
+<div id="issues" role="alert" class="lab-error" hidden></div>
+<div class="table-wrap"><table class="report-grid" id="report-grid" aria-label="Risultati elaborati"><colgroup><col style="width:48px"><col style="width:30%"><col style="width:27%"><col></colgroup><thead><tr><th><input type="checkbox" id="include-all" aria-label="Includi tutti i validi"></th><th data-col="0" tabindex="0">ID campione</th><th data-col="1" tabindex="0">Risultato (NTU)</th><th>Misure / note</th></tr></thead><tbody id="report-body"></tbody></table></div>
+<div class="report-foot"><div><strong id="included">0 risultati inclusi</strong><p class="muted small">Click / trascina · Ctrl+C · doppio click per modificare</p></div><div class="inline-actions"><button id="copy-results" class="btn secondary">Copia risultati</button><button id="copy-table" class="btn quiet">Copia tabella</button></div></div></section>
+<details class="card report-source"><summary>CSV originali — sola lettura</summary><div class="table-wrap"><table><thead><tr><th>Nome file</th><th>Record</th><th>Azioni</th></tr></thead><tbody id="raw-files"></tbody></table></div><div id="raw-preview"></div></details>
+</main>
+<main class="main" id="archive-view" hidden>
+<div class="banner blue lab-notice"><div><strong>Archivio locale — collaudo</strong><p>Seleziona la cartella Backup del PC. Consultazione in sola lettura; nessuna modifica, copia automatica o ricerca sul server SMB. Sono esclusi i mesi non presenti nella cartella selezionata.</p></div></div>
+<section class="card lab-card"><div class="card-head"><div><h3>Archivio mensile</h3><p class="small muted">Struttura Backup/anno/mese, cumulativo YYYY-MM.csv e Originali/.</p></div></div><div class="lab-files"><label>Cartella Backup <input id="archive-folder" type="file" webkitdirectory multiple></label><button class="btn secondary" id="archive-clear">Svuota archivio</button></div><p id="archive-status" role="status" class="small muted"></p><div class="report-tools"><label>Mese<select id="archive-month"><option value="all">Tutti i mesi</option></select></label></div><div class="table-wrap"><table><thead><tr><th>Mese</th><th>File</th><th>Tipo</th><th>Azioni</th></tr></thead><tbody id="archive-files"></tbody></table></div></section>
+<section class="card lab-card"><div class="card-head"><div><h3>Ricerca campione</h3><p class="small muted">ID completo, nei soli cumulativi elaborati. Risultati storici senza ricalcoli.</p></div></div><form id="archive-search" class="report-tools"><label class="grow">ID campione<input id="archive-id" required placeholder="ID completo"></label><button class="btn primary" type="submit">Cerca</button><button class="btn secondary" type="button" id="archive-cancel" disabled>Annulla</button></form><p id="archive-search-status" class="small muted" role="status"></p><div class="table-wrap"><table><thead><tr><th>Data misura</th><th>Ora</th><th>ID campione</th><th>NTU</th><th>Operatore</th><th>Mese archivio</th><th>Origine</th></tr></thead><tbody id="archive-results"></tbody></table></div></section>
+<section class="card lab-card" id="archive-preview" hidden><div class="card-head"><div><h3 id="archive-preview-title">Anteprima</h3><p id="archive-preview-meta" class="small muted"></p></div><button class="btn secondary" id="archive-close">Chiudi</button></div><div id="archive-preview-body" class="table-wrap"></div><div class="report-foot"><span id="archive-page-info" class="small muted"></span><div class="inline-actions"><button class="btn quiet" id="archive-prev">Precedente</button><button class="btn quiet" id="archive-next">Successiva</button></div></div></section>
+</main><footer><div class="footer-inner">Smart USB Manager · Report Manager — test locale, non produttivo</div></footer></div><section id="print-preview" class="print-preview" role="dialog" aria-modal="true" aria-labelledby="print-title" hidden><div class="print-toolbar"><strong id="print-title">Anteprima di stampa · A4</strong><div class="inline-actions"><button id="close-print" class="btn secondary">Chiudi</button><button id="confirm-print" class="btn primary">Stampa / Salva PDF</button></div></div><div id="print-preview-scroll" class="print-preview-scroll"><div id="print-area"></div></div></section>
+<script type="module">
+// Preview only: in-memory synthetic API. No real fetch fallback.
+const fetch=(()=>{
+  let owner="USB_HOST",revision=1,connected=true,reportValues=null,reportRev=1,deviceRev=1;
+  let device={lcd_normal:100,lcd_dim:20,timeout_seconds:60,power_save:false,led_enabled:true,led_brightness:2,rotated:false,valid:true,lcd_pwm:true,auto_refresh:true,led_ready:true,lcd_ready:true};
+  const rev=()=>revision.toString(16).padStart(8,"0");
+  const configRev=n=>n.toString(16).padStart(16,"0");
+  const files=new Map();
+  function raw(date,records){
+    const header=["Data:","Log:","Risultato","Unità","Evaluation:","Media","Ratio","Bubble Reject","Modalità lettura","Errore","ID operatore:","ID campione:","Numero campione","Data prelievo:","Operatori prelievo:","Adattatore","Secondary Standard 1:","Secondary Standard 2:","Secondary Standard 3:","Secondary Standard 4:","Secondary Standard 5:","Unità","Commento:","Curvacal","Tempocal","Statocal","Standard 1:","Standard 2:","Standard 3:","Standard 4:","Standard 5:","Standard 6:","Unità",""];
+    return ["TL2310","Numero di serie,DEMO","Location:,SIMULAZIONE","Versione strumento:,DEMO",header.join(","),...records.map(([id,value,error=""],i)=>{
+      const row=Array(header.length).fill("");row[0]=date+" 10:"+String(i).padStart(2,"0")+":00";row[1]="Reading Log";row[2]=value;row[3]="NTU";row[9]=error;row[10]="OP01";row[22]=id;return row.join(",");
+    })].join("\r\n")+"\r\n";
+  }
+  files.set("logger/TL2310_20261211_101000.csv",raw("2026/12/11",[["QC_10","9.42"],["QC_10","10.03"],["QC_02","0.19"],["1133951","0.043"],["","0.38"],["1133949","1.42"],["1133952",""],["1133955","ERR","ERR"]]));
+  files.set("logger/TL2310_20261211_143500.csv",raw("2026/12/11",[["1133953","0.22"],["1133953","0.24"],["1133954","5.82"]]));
+  for(const [month,id,value] of [["2026-11","1133800","0.56"],["2026-12","1133900","0.22"]]){
+    const [y,m]=month.split("-"),folder="Backup/"+y+"/"+m+"/";
+    files.set(folder+"Originali/TL2310_"+y+m+"01.csv",raw(y+"/"+m+"/01",[[id,value]]));
+    files.set(folder+month+".csv","Data misura;Ora;ID campione;NTU;Operatore;Data report;Sede;Cespite\r\n01/"+m+"/"+y+";10:00:00;"+id+";"+value+";OP01;01/"+m+"/"+y+";DEMO;TURB-01\r\n");
+  }
+  const reply=(value,status=200,headers={})=>new Response(typeof value==="string"?value:JSON.stringify(value),{status,headers:{"Content-Type":typeof value==="string"?"text/plain":"application/json",...headers}});
+  return async (input,opts={})=>{
+    const url=new URL(String(input),"https://simulation.invalid"),path=url.pathname,method=opts.method||"GET",headers=new Headers(opts.headers||{});
+    if(url.origin!=="https://simulation.invalid")return reply("Preview: no external requests",403);
+    const admin=()=>headers.get("X-Test-Admin")==="demo1234";
+    const fieldRead=()=>headers.get("X-Field-Read")==="yes";
+    const bad=()=>reply("SIMULAZIONE: utilizzare demo1234 come credenziale di prova.",403);
+    if(path==="/api/status"&&method==="GET")return reply({owner,busy:false,error:false,heap_free:239004,ip:connected?"192.168.1.50":"192.168.4.1",sta_connected:connected,ap_active:true,archive_test:true,smb_test:true,experimental_handoff:true,button_ready:true,button_result:"NONE",network_result:"SIMULATO"});
+    if(path==="/api/consult"&&method==="POST"){
+      if(!admin())return bad();
+      if(owner!=="USB_HOST"||headers.get("X-PoC-Host-Ejected")!=="yes")return reply("Consultazione non disponibile",409);
+      owner="FIRMWARE";revision++;return reply("SIMULAZIONE: consultazione attiva; nessun dispositivo collegato.");
+    }
+    if(path==="/api/return"&&method==="POST"){
+      if(!admin())return bad();
+      if(owner!=="FIRMWARE"||headers.get("X-PoC-Command")!=="return")return reply("Ritorno non disponibile",409);
+      owner="USB_HOST";revision++;return reply("SIMULAZIONE: acquisizione ripristinata.");
+    }
+    if(path==="/api/field/list"&&method==="GET"){
+      if(!fieldRead()||owner!=="FIRMWARE")return reply("FAT non disponibile",409);
+      const scope=url.searchParams.get("scope");
+      if(!["logger","archive"].includes(scope))return reply("Invalid scope",400);
+      return reply({revision:rev(),entries:[...files].filter(([p])=>p.startsWith(scope==="logger"?"logger/":"Backup/")).map(([path,value])=>({path,size:new TextEncoder().encode(value).length}))});
+    }
+    if(path==="/api/field/file"&&method==="GET"){
+      if(!fieldRead()||owner!=="FIRMWARE"||headers.get("X-Field-Revision")!==rev())return reply("Revisione non valida",409);
+      const key=url.searchParams.get("id")||"";
+      if(!/^(?:[0-9a-f]{2})+$/.test(key))return reply("Invalid path",400);
+      const p=new TextDecoder().decode(Uint8Array.from(key.match(/../g),v=>parseInt(v,16)));
+      return files.has(p)?reply(files.get(p),200,{"Content-Type":"text/csv"}):reply("File non trovato",404);
+    }
+    if(path==="/api/field/settings"){
+      if(!fieldRead())return bad();
+      if(method==="POST"){
+        if(!admin())return bad();
+        if(headers.get("X-Config-Revision")!==configRev(reportRev))return reply("Revisione non valida",409);
+        reportValues=JSON.parse(opts.body);reportRev++;
+      }else if(method!=="GET")return reply("Metodo non disponibile",405);
+      return reply(reportValues===null?"null":reportValues,200,{"Content-Type":"application/json","X-Config-Revision":configRev(reportRev)});
+    }
+    if(path==="/api/field/device-settings"){
+      if(!fieldRead()||!admin())return bad();
+      if(method==="POST"){
+        if(headers.get("X-Config-Revision")!==configRev(deviceRev))return reply("Revisione non valida",409);
+        device={...device,...JSON.parse(opts.body)};deviceRev++;
+      }else if(method!=="GET")return reply("Metodo non disponibile",405);
+      return reply({...device,revision:configRev(deviceRev)});
+    }
+    if(method==="POST"&&["/api/field/network-test","/api/field/smb-config-test","/api/field/archive-test","/api/field/smb-test"].includes(path)){
+      if(!fieldRead()||!admin())return bad();
+      if(path==="/api/field/network-test")connected=true;
+      if(["/api/field/archive-test","/api/field/smb-test"].includes(path)&&owner!=="FIRMWARE")return reply("FAT non disponibile",409);
+      return reply("SIMULAZIONE: richiesta ricevuta; nessuna scrittura persistente, rete o backup reale.",202);
+    }
+    return reply("API non simulata: "+path,404);
+  };
+})();
+
+// Browser-compatible ES module; exact observed Hach TL2310 schema.
+const HEADER = Object.freeze([
+  "Data:",
+  "Log:",
+  "Risultato",
+  "Unità",
+  "Evaluation:",
+  "Media",
+  "Ratio",
+  "Bubble Reject",
+  "Modalità lettura",
+  "Errore",
+  "ID operatore:",
+  "ID campione:",
+  "Numero campione",
+  "Data prelievo:",
+  "Operatori prelievo:",
+  "Adattatore",
+  "Secondary Standard 1:",
+  "Secondary Standard 2:",
+  "Secondary Standard 3:",
+  "Secondary Standard 4:",
+  "Secondary Standard 5:",
+  "Unità",
+  "Commento:",
+  "Curvacal",
+  "Tempocal",
+  "Statocal",
+  "Standard 1:",
+  "Standard 2:",
+  "Standard 3:",
+  "Standard 4:",
+  "Standard 5:",
+  "Standard 6:",
+  "Unità",
+  ""
+]);
+
+function decodeCsv(text, {trackSpans=false,delimiter=","}={}) {
+  if(delimiter!==","&&delimiter!==";")throw Error("Unsupported delimiter");
+  if(typeof text!=="string") throw new TypeError("CSV text required");
+  const offset=text.charCodeAt(0)===0xfeff?1:0;
+  if(offset) text=text.slice(1);
+  if(text.includes("\u0000")||text.includes("\ufffd")) throw new Error("Unsupported CSV encoding");
+  const rows=[]; let fields=[],field="",quoted=false,closed=false,started=false,line=1,start=1;
+  let spans=[],fieldStart=0;
+  function pushField(end){fields.push(field);if(trackSpans)spans.push([fieldStart+offset,end+offset]);field="";closed=false;started=false;fieldStart=end+1;}
+  function pushRow(end){pushField(end);rows.push(trackSpans?{line:start,fields,spans}:{line:start,fields});fields=[];spans=[];}
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(quoted){
+      if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else{quoted=false;closed=true;}}
+      else {field+=c;if(c==="\n"||(c==="\r"&&text[i+1]!=="\n"))line++;}
+      continue;
+    }
+    if(c===delimiter){pushField(i);continue;}
+    if(c==="\r"||c==="\n"){pushRow(i);if(c==="\r"&&text[i+1]==="\n")i++;fieldStart=i+1;line++;start=line;continue;}
+    if(closed)throw new Error(`Unexpected character after quote at line ${line}`);
+    if(c==='"'){if(started)throw new Error(`Unexpected quote at line ${line}`);quoted=true;started=true;}
+    else{field+=c;started=true;}
+  }
+  if(quoted)throw new Error(`Unclosed quote at line ${start}`);
+  if(fields.length||started||closed||field.length)pushRow(text.length);
+  return rows;
+}
+
+function timestamp(raw){
+  const m=/^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(raw);
+  if(!m)return null;
+  const [y,mo,d,h,mi,s]=m.slice(1).map(Number);
+  const leap=y%4===0&&(y%100!==0||y%400===0);
+  if(y===0||mo<1||mo>12||d<1||d>[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][mo-1]||h>23||mi>59||s>59)return null;
+  return {date:`${m[1]}-${m[2]}-${m[3]}`,time:`${m[4]}:${m[5]}:${m[6]}`};
+}
+
+function parseTl2310(text,fileKey){
+  if(typeof fileKey!=="string"||!fileKey.trim())throw new Error("Explicit file key required");
+  const rows=decodeCsv(text);
+  if(rows.length<5||rows[0].fields.length!==1||rows[0].fields[0]!=="TL2310")throw new Error("Unsupported TL2310 metadata");
+  for(const [i,label] of [[1,"Numero di serie"],[2,"Location:"],[3,"Versione strumento:"]]){
+    if(rows[i].fields.length!==2||rows[i].fields[0]!==label)throw new Error(`Unsupported TL2310 metadata at line ${rows[i].line}`);
+  }
+  if(rows[4].fields.length!==HEADER.length||HEADER.some((v,i)=>rows[4].fields[i]!==v))throw new Error("Unsupported TL2310 header");
+  const records=rows.slice(5).map(({fields,line},index)=>{
+    if(fields.length!==HEADER.length)throw new Error(`Invalid record width at line ${line}: ${fields.length}`);
+    return {key:JSON.stringify([fileKey,index+1]),fileKey,recordIndex:index+1,line,fields:[...fields],timestampRaw:fields[0],timestamp:timestamp(fields[0]),logType:fields[1],resultRaw:fields[2],unit:fields[3],errorRaw:fields[9],hachOperatorId:fields[10],hachSampleId:fields[11],commentRaw:fields[22],sampleId:fields[22].trim()};
+  });
+  return {fileKey,metadata:{model:rows[0].fields[0],serial:rows[1].fields[1],location:rows[2].fields[1],version:rows[3].fields[1]},header:[...HEADER],records};
+}
+
+// Pure browser-compatible ES module. No firmware, DOM, network or persistence.
+function decimal(value){
+  if(typeof value!=="string"&&typeof value!=="number")return null;
+  const s=String(value).trim(); const m=/^([+-]?)(\d+)(?:\.(\d+))?$/.exec(s);
+  if(!m||m[2].length+(m[3]?.length||0)>30)return null;
+  return {n:BigInt((m[1]==="-"?"-":"")+m[2]+(m[3]||"")),scale:m[3]?.length||0};
+}
+
+function align(a,b){
+  const scale=Math.max(a.scale,b.scale);
+  return [a.n*10n**BigInt(scale-a.scale),b.n*10n**BigInt(scale-b.scale),scale];
+}
+
+function compare(a,b){const [x,y]=align(a,b);return x<y?-1:x>y?1:0;}
+
+function distance(a,b){const [x,y,scale]=align(a,b);return {n:x>=y?x-y:y-x,scale};}
+
+function formatDecimal(a,places){
+  let n=a.n<0n?-a.n:a.n;
+  if(a.scale>places){const div=10n**BigInt(a.scale-places);n=(n+div/2n)/div;}
+  else n*=10n**BigInt(places-a.scale);
+  const digits=n.toString().padStart(places+1,"0");
+  return (a.n<0n&&n!==0n?"-":"")+(places?digits.slice(0,-places)+"."+digits.slice(-places):digits);
+}
+
+function config(input){
+  if(!input||!Number.isInteger(input.decimals)||input.decimals<0||input.decimals>10||!["original","id"].includes(input.order))throw new Error("Explicit decimals (0–10) and order required");
+  function number(v,label){const d=decimal(v);if(!d||d.n<0n)throw new Error(`Invalid ${label}`);return d;}
+  function id(v){if(typeof v!=="string"||!v.trim())throw new Error("Explicit QC identifiers required");return v.trim();}
+  const q10=input.qc10||{},q02=input.qc02||{};
+  const qc10={id:id(q10.id),target:number(q10.target,"QC10 target"),min:number(q10.min,"QC10 min"),max:number(q10.max,"QC10 max")};
+  const qc02={id:id(q02.id),min:q02.min==null?null:number(q02.min,"QC02 min"),max:number(q02.max,"QC02 max")};
+  if(qc10.id===qc02.id||compare(qc10.min,qc10.target)>0||compare(qc10.target,qc10.max)>0||(qc02.min&&compare(qc02.min,qc02.max)>0))throw new Error("Invalid QC configuration");
+  if(typeof input.loq?.enabled!=="boolean"||typeof input.high?.enabled!=="boolean")throw new Error("Explicit LOQ/high enable flags required");
+  return {decimals:input.decimals,order:input.order,qc10,qc02,loq:input.loq.enabled?number(input.loq.value,"LOQ"):null,high:input.high.enabled?number(input.high.value,"high threshold"):null};
+}
+
+function naturalId(a,b){
+  const aa=a.match(/\d+|\D+/g)||[],bb=b.match(/\d+|\D+/g)||[];
+  for(let i=0;i<Math.min(aa.length,bb.length);i++){
+    if(/^\d+$/.test(aa[i])&&/^\d+$/.test(bb[i])){
+      const x=BigInt(aa[i]),y=BigInt(bb[i]);if(x!==y)return x<y?-1:1;
+    }else if(aa[i]!==bb[i])return aa[i]<bb[i]?-1:1;
+  }
+  if(aa.length!==bb.length)return aa.length-bb.length;
+  return a<b?-1:a>b?1:0;
+}
+
+function buildReport(files,input,options={}){
+  const cfg=config(input);
+  const sorted=[...files].sort((a,b)=>a.fileKey<b.fileKey?-1:a.fileKey>b.fileKey?1:0);
+  if(new Set(sorted.map(f=>f.fileKey)).size!==sorted.length)throw new Error("Duplicate file key");
+  const groups=new Map(),otherRecords=[],issues=[],corrections=[],allRecords=sorted.flatMap(f=>f.records),readingKeys=new Set(allRecords.filter(r=>r.logType==="Reading Log").map(r=>r.key));
+  if(new Set(allRecords.map(r=>r.key)).size!==allRecords.length)throw new Error("Duplicate record key");
+  const edits=new Map();
+  for(const edit of options.edits||[]){
+    if(!readingKeys.has(edit.recordKey)||edits.has(edit.recordKey)||Object.keys(edit).some(k=>!["recordKey","id","ntu"].includes(k)))throw new Error("Invalid or stale record edit");
+    if(Object.hasOwn(edit,"id")&&typeof edit.id!=="string")throw new Error("ID must be a string");
+    if(Object.hasOwn(edit,"ntu")&&edit.ntu!==null&&typeof edit.ntu!=="string")throw new Error("Manual NTU must be decimal text or null");
+    edits.set(edit.recordKey,edit);
+  }
+  for(const source of allRecords){
+    if(source.logType!=="Reading Log"){otherRecords.push(source);continue;}
+    const edit=edits.get(source.key)||{},id=Object.hasOwn(edit,"id")?edit.id.trim():source.sampleId;
+    if(Object.hasOwn(edit,"id")&&edit.id!==source.commentRaw)corrections.push({recordKey:source.key,fileKey:source.fileKey,recordIndex:source.recordIndex,expectedComment:source.commentRaw,newComment:edit.id});
+    const kind=id===cfg.qc10.id?"qc10":id===cfg.qc02.id?"qc02":"sample";
+    const raw=Object.hasOwn(edit,"ntu")?(edit.ntu??""):source.resultRaw;
+    const value=decimal(raw),reasons=[];
+    if(!id)reasons.push("MISSING_ID");
+    if(!value)reasons.push("INVALID_RESULT");
+    if(source.unit!=="NTU")reasons.push("INVALID_UNIT");
+    if(source.errorRaw.trim())reasons.push("HACH_ERROR");
+    const valid=reasons.length===0;
+    const flags=[];let display="";
+    if(value&&source.unit==="NTU"&&!source.errorRaw.trim()){
+      if(kind==="sample"&&cfg.loq&&compare(value,cfg.loq)<0){display="<"+formatDecimal(cfg.loq,cfg.decimals);flags.push("BELOW_LOQ");}
+      else display=formatDecimal(value,cfg.decimals);
+      if(kind==="sample"&&cfg.high&&compare(value,cfg.high)>0)flags.push("HIGH");
+      if(kind!=="sample"){const q=cfg[kind];if((q.min&&compare(value,q.min)<0)||compare(value,q.max)>0)flags.push("QC_OUT_OF_RANGE");}
+    }
+    if(!source.timestamp)flags.push("TIMESTAMP_UNVERIFIED");
+    const candidate={recordKey:source.key,source,id,kind,resultText:raw,display,valid,reasons,flags,manualNtu:Object.hasOwn(edit,"ntu")};
+    const key=JSON.stringify(id?["id",id]:["missing",source.key]);
+    if(!groups.has(key))groups.set(key,{key,id,kind,candidates:[],originalIndex:groups.size});
+    groups.get(key).candidates.push(candidate);
+  }
+  if(otherRecords.length)issues.push({code:"UNSUPPORTED_LOG_TYPE",count:otherRecords.length});
+  const choices=new Map(Object.entries(options.choices||{})),excluded=new Set(options.excluded||[]);
+  for(const key of [...choices.keys(),...excluded])if(!groups.has(key))throw new Error("Stale group selection");
+  const rows=[...groups.values()].map(g=>{
+    const candidates=g.candidates,valid=candidates.filter(c=>c.valid);
+    const filesSeen=new Set(candidates.map(c=>c.source.fileKey)),dates=new Set(candidates.map(c=>c.source.timestamp?.date??null));
+    if(candidates.length>1&&(filesSeen.size>1||dates.size>1||dates.has(null)))issues.push({code:"DUPLICATE_SCOPE_UNCONFIRMED",groupKey:g.key});
+    let selected=valid[0]||candidates[0];
+    if(g.kind==="qc10"&&valid.length){
+      for(const c of valid.slice(1))if(compare(distance(decimal(c.resultText),cfg.qc10.target),distance(decimal(selected.resultText),cfg.qc10.target))<0)selected=c;
+    }
+    if(choices.has(g.key)){
+      const choice=valid.find(c=>c.recordKey===choices.get(g.key));if(!choice)throw new Error("Invalid or stale candidate choice");selected=choice;
+    }
+    return {...g,selected,valid:selected.valid,included:selected.valid&&!excluded.has(g.key),display:selected.display};
+  });
+  if(cfg.order==="id")rows.sort((a,b)=>a.valid!==b.valid?(a.valid?-1:1):!a.valid?a.originalIndex-b.originalIndex:naturalId(a.id,b.id)||a.originalIndex-b.originalIndex);
+  return {rows,otherRecords,issues,corrections,counts:{raw:allRecords.length,readings:readingKeys.size,other:otherRecords.length,samples:rows.filter(r=>r.kind==="sample"&&r.valid).length,qc:rows.filter(r=>r.kind!=="sample"&&r.valid).length,anomalies:rows.filter(r=>!r.valid).length,included:rows.filter(r=>r.included).length}};
+}
+
+function finalRows(report){
+  if(report.issues.length)throw new Error("Unresolved import/scope issues; final output blocked");
+  return report.rows.filter(r=>r.included&&r.valid).map(r=>({id:r.id,ntu:r.display,kind:r.kind,recordKey:r.selected.recordKey,timestamp:r.selected.source.timestamp,manualNtu:r.selected.manualNtu,hachSampleId:r.selected.source.hachSampleId,hachOperatorId:r.selected.source.hachOperatorId}));
+}
+
+function copyIncluded(report,mode){
+  if(!["results","table"].includes(mode))throw new Error("Unsupported copy mode");
+  return finalRows(report).map(r=>{
+    if(mode==="table"&&/[\t\r\n]/.test(r.id))throw new Error("ID contains TSV control characters");
+    return mode==="table"?r.id+"\t"+r.ntu:r.ntu;
+  }).join("\n");
+}
+
+// Isolated serializer for a single confirmed set of report rows, not a file append API.
+
+const CUMULATIVE_HEADER=Object.freeze(["Data misura","Ora","ID campione","NTU","Operatore","Data report","Sede","Cespite"]);
+
+function reportDateText(value){
+  const m=typeof value==="string"&&/^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if(!m)throw Error("Invalid report date");
+  const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]);
+  const leap=y%4===0&&(y%100!==0||y%400===0);
+  if(!y||mo<1||mo>12||d<1||d>[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][mo-1])throw Error("Invalid report date");
+  return m[3]+"/"+m[2]+"/"+m[1];
+}
+function text(value,name,required=false){
+  if(typeof value!=="string"||value.includes("\0")||(required&&!value.trim()))throw Error("Invalid "+name);
+  return value.trim();
+}
+function encode(value){
+  if(typeof value!=="string"||value.includes("\0"))throw Error("Invalid CSV field");
+  return /[;"\r\n]/.test(value)?'"'+value.replaceAll('"','""')+'"':value;
+}
+function serializeCumulative(report,metadata){
+  const rows=finalRows(report);
+  const operator=text(metadata?.operator,"report operator",true);
+  const day=reportDateText(metadata?.reportDate);
+  const site=text(metadata?.site,"site");
+  const asset=text(metadata?.asset,"asset");
+  return [CUMULATIVE_HEADER,...rows.map(row=>[
+    row.timestamp?reportDateText(row.timestamp.date):"",
+    row.timestamp?.time??"",row.id,row.ntu,operator,day,site,asset
+  ])].map(row=>row.map(encode).join(";")).join("\r\n")+"\r\n";
+}
+
+// Read-only historical archive. No analytical processing or persistence.
+
+const ARCHIVE_MAX_BYTES=8*1024*1024;
+function archiveEntry(path){
+  if(typeof path!=="string")throw Error("Invalid archive path");
+  const m=/^(?:Backup\/)?(\d{4})\/(0[1-9]|1[0-2])\/(?:(Originali)\/)?([^/\\\x00-\x1f]+\.csv)$/i.exec(path);
+  if(!m||m[1]==="0000")throw Error("Unsupported archive path: "+path);
+  const month=m[1]+"-"+m[2],kind=m[3]?"raw":"cumulative";
+  if(kind==="cumulative"&&m[4]!==month+".csv")throw Error("Unexpected monthly filename: "+path);
+  return {path,month,kind,name:m[4]};
+}
+function archiveDecode(bytes){
+  if(!(bytes instanceof Uint8Array)||bytes.byteLength>ARCHIVE_MAX_BYTES)throw Error("Archive file exceeds limit or invalid bytes");
+  return new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+}
+function parseCumulativeArchive(text){
+  const rows=decodeCsv(text,{delimiter:";"});
+  if(!rows.length||rows[0].fields.length!==CUMULATIVE_HEADER.length||CUMULATIVE_HEADER.some((v,i)=>rows[0].fields[i]!==v))throw Error("Unsupported cumulative header");
+  return rows.slice(1).map(({fields,line},index)=>{
+    if(fields.length!==CUMULATIVE_HEADER.length)throw Error("Invalid cumulative record at line "+line);
+    if(fields.every((v,i)=>v===CUMULATIVE_HEADER[i]))throw Error("Repeated cumulative header at line "+line);
+    return {recordIndex:index+1,line,fields};
+  });
+}
+function previewArchive(entry,bytes,{offset=0,limit=100}={}){
+  const source=archiveEntry(entry.path);
+  if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("Invalid preview page");
+  const text=archiveDecode(bytes);
+  if(source.kind==="raw"){
+    const raw=parseTl2310(text,source.path);
+    return {header:raw.header,metadata:raw.metadata,total:raw.records.length,rows:raw.records.slice(offset,offset+limit).map(r=>r.fields)};
+  }
+  const records=parseCumulativeArchive(text);
+  return {header:[...CUMULATIVE_HEADER],metadata:null,total:records.length,rows:records.slice(offset,offset+limit).map(r=>r.fields)};
+}
+async function searchArchive(entries,read,{id,month="all",limit=500,signal}={}){
+  if(typeof id!=="string"||!id.trim())throw Error("Enter complete sample ID");
+  if(month!=="all"&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error("Invalid archive month");
+  if(!Number.isSafeInteger(limit)||limit<1||limit>5000)throw Error("Invalid search limit");
+  const target=id.trim().toLowerCase(),results=[],errors=[];
+  const selected=entries.map(e=>archiveEntry(e.path)).filter(e=>e.kind==="cumulative"&&(month==="all"||e.month===month)).sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+  if(new Set(selected.map(e=>e.month)).size!==selected.length)throw Error("Multiple cumulative files for one month");
+  let scanned=0,total=0,cancelled=false;
+  for(const entry of selected){
+    if(signal?.aborted){cancelled=true;break;}
+    try{
+      const data=await read(entry,signal);
+      if(signal?.aborted){cancelled=true;break;}
+      const rows=parseCumulativeArchive(archiveDecode(data));
+      for(const row of rows){
+        if(row.fields[2].trim().toLowerCase()!==target)continue;
+        total++;
+        if(results.length<limit)results.push({month:entry.month,path:entry.path,recordIndex:row.recordIndex,line:row.line,fields:row.fields});
+      }
+      scanned++;
+    }catch(e){if(signal?.aborted){cancelled=true;break;}errors.push({path:entry.path,message:String(e.message||e)});}
+  }
+  return {results,total,scanned,requested:selected.length,errors,cancelled,truncated:total>results.length,complete:!cancelled&&!errors.length};
+}
+
+// Isolated reference implementation; no filesystem or storage side effects.
+// Caller must supply the exact original bytes observed during consultation.
+// The real firmware must separately validate its input revision and commit safely.
+
+function asBytes(value){
+  if(!(value instanceof Uint8Array))throw Error("Expected UTF-8 bytes");
+  return value;
+}
+function equalBytes(a,b){
+  return a.length===b.length&&a.every((v,i)=>v===b[i]);
+}
+function wellFormed(s){
+  for(let i=0;i<s.length;i++){
+    const c=s.charCodeAt(i);
+    if(c>=0xd800&&c<=0xdbff){
+      const next=s.charCodeAt(++i);if(!(next>=0xdc00&&next<=0xdfff))return false;
+    }else if(c>=0xdc00&&c<=0xdfff)return false;
+  }
+  return true;
+}
+function encodeComment(value,wasQuoted){
+  if(typeof value!=="string"||!wellFormed(value)||/[\u0000\ufffd]/.test(value))throw Error("Invalid new comment");
+  return wasQuoted||/[",\r\n]/.test(value)?'"'+value.replaceAll('"','""')+'"':value;
+}
+function correctRawIds({fileKey,originalBytes,currentBytes,corrections}){
+  const before=asBytes(originalBytes),current=asBytes(currentBytes);
+  if(!equalBytes(before,current))throw Error("Stale original bytes");
+  if(!Array.isArray(corrections))throw Error("Explicit correction list required");
+  // ignoreBOM=true retains the BOM as a character; encoding then restores it.
+  const source=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(current);
+  const parsed=parseTl2310(source,fileKey),rows=decodeCsv(source,{trackSpans:true});
+  const encoder=new TextEncoder();
+  if(!equalBytes(encoder.encode(source),current))throw Error("Non-roundtrippable source encoding");
+  const byIndex=new Map(),patches=[];
+  const allowed=["recordKey","fileKey","recordIndex","expectedComment","newComment"];
+  for(const item of corrections){
+    if(!item||Object.keys(item).length!==allowed.length||allowed.some(k=>!Object.hasOwn(item,k)))throw Error("Invalid correction fields");
+    const {recordIndex,recordKey,expectedComment,newComment}=item;
+    if(item.fileKey!==fileKey||!Number.isSafeInteger(recordIndex)||recordIndex<1||recordIndex>parsed.records.length)throw Error("Invalid correction source");
+    if(byIndex.has(recordIndex))throw Error("Duplicate correction");
+    const record=parsed.records[recordIndex-1];
+    if(record.key!==recordKey||record.logType!=="Reading Log"||record.commentRaw!==expectedComment)throw Error("Stale or unsupported record");
+    const [start,end]=rows[recordIndex+4].spans[22];
+    const replacement=encodeComment(newComment,source[start]==='"');
+    byIndex.set(recordIndex,newComment);
+    if(newComment!==expectedComment)patches.push({start,end,replacement});
+  }
+  // Patch only exact original Commento field spans, leaving delimiters and
+  // all other source characters, quoting and line endings untouched.
+  patches.sort((a,b)=>a.start-b.start);
+  const chunks=[];let cursor=0;
+  for(const p of patches){chunks.push(source.slice(cursor,p.start),p.replacement);cursor=p.end;}
+  chunks.push(source.slice(cursor));
+  const output=chunks.join("");
+  const verified=decodeCsv(output);
+  if(verified.length!==rows.length)throw Error("Record count changed");
+  for(let i=0;i<rows.length;i++){
+    if(verified[i].fields.length!==rows[i].fields.length)throw Error("Record width changed");
+    for(let j=0;j<rows[i].fields.length;j++){
+      const expected=i>=5&&j===22&&byIndex.has(i-4)?byIndex.get(i-4):rows[i].fields[j];
+      if(verified[i].fields[j]!==expected)throw Error("Unauthorized field change");
+    }
+  }
+  return encoder.encode(output);
+}
+
+// Standalone test adapter: no device transport or persistent storage.
+const $=q=>document.querySelector(q);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const reason={MISSING_ID:"ID assente",INVALID_RESULT:"Valore assente/non valido",INVALID_UNIT:"Unità non NTU",HACH_ERROR:"Errore Hach",TIMESTAMP_UNVERIFIED:"Data/ora non verificata",HIGH:"Valore elevato",QC_OUT_OF_RANGE:"QC fuori limite",BELOW_LOQ:"Sotto LOQ"};
+const state={files:[],scope:"all",edits:new Map(),choices:{},excluded:new Set(),range:null,report:null,drag:false,importing:false,epoch:0};
+const form=$("#lab-settings");
+function settings(){
+  const v=id=>$("#"+id).value;
+  return {decimals:v("decimals")===""?NaN:Number(v("decimals")),order:v("report-order"),qc10:{id:v("qc10"),target:v("target"),min:v("q10min"),max:v("q10max")},qc02:{id:v("qc02"),min:v("q02min")||null,max:v("q02max")},loq:{enabled:$("#loq-on").checked,value:v("loq")},high:{enabled:$("#high-on").checked,value:v("high")}};
+}
+function message(text){$("#message").textContent=text;}
+function clearSelections(){state.choices={};state.excluded.clear();state.range=null;}
+function filesInScope(){return state.scope==="all"?state.files:state.files.filter(f=>f.fileKey===state.scope);}
+function current(){
+  const fs=filesInScope(),keys=new Set(fs.flatMap(f=>f.records.map(r=>r.key)));
+  return buildReport(fs,settings(),{edits:[...state.edits.values()].filter(e=>keys.has(e.recordKey)),choices:state.choices,excluded:[...state.excluded]});
+}
+function render(){
+  state.report=null;let error="";
+  try{if(state.files.length)state.report=current();}catch(e){error=e.message;}
+  const report=state.report,rows=report?.rows??[],valid=rows.filter(r=>r.valid),included=rows.filter(r=>r.included);
+  $("#counts").innerHTML=[["Campioni validi",report?.counts.samples??0],["Controlli QC",report?.counts.qc??0],["Anomalie da verificare",report?.counts.anomalies??0]].map(([label,n])=>'<div class="metric"><div><span>'+esc(label)+'</span><strong>'+n+'</strong></div></div>').join("");
+  $("#file-summary").textContent=state.files.length+" CSV locali · "+(report?.counts.raw??0)+" record nell'elaborazione";
+  $("#scope").innerHTML='<option value="all">Tutti i CSV</option>'+state.files.map(f=>'<option value="'+esc(f.fileKey)+'">'+esc(f.fileKey)+'</option>').join("");
+  $("#scope").value=state.scope;
+  const issues=report?.issues??[];
+  $("#issues").textContent=error?("Configurazione/analisi: "+error):issues.length?"Output finale bloccato: "+issues.map(i=>i.code==="DUPLICATE_SCOPE_UNCONFIRMED"?"duplicati tra file/giorni, regola da confermare":"tipo log non verificato").join("; "):"";
+  $("#issues").hidden=!error&&!issues.length;
+  $("#report-body").innerHTML=rows.map((r,i)=>{
+    const c=r.selected, notes=[...c.reasons,...c.flags].map(x=>reason[x]||x);
+    if(c.manualNtu)notes.push("NTU manuale");
+    if(state.edits.get(c.recordKey)?.id!==undefined)notes.push("ID modificato");
+    const options=r.candidates.map(x=>{
+      const ts=x.source.timestamp;
+      const when=ts?ts.date.split("-").reverse().join("/")+" "+ts.time:"";
+      const label=(x.resultText||"vuota")+(when?" · "+when:"")+(!x.valid?" · non valida":"");
+      return '<option value="'+esc(x.recordKey)+'" title="'+esc(x.source.fileKey+":"+x.source.line)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc(label)+'</option>';
+    }).join("");
+    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select> ':"")+'<span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td></tr>';
+  }).join("");
+  $("#include-all").checked=valid.length>0&&valid.length===included.length;
+  $("#include-all").indeterminate=included.length>0&&included.length!==valid.length;
+  $("#include-all").disabled=!valid.length;
+  $("#included").textContent=included.length+" risultati inclusi";
+  const blocked=!report||issues.length>0||!included.length;
+  for(const id of ["copy-results","copy-table"])$("#"+id).disabled=blocked;
+  $("#print-report").disabled=blocked||!$("#report-operator").value.trim();
+  $("#raw-files").innerHTML=state.files.map((f,i)=>'<tr><td>'+esc(f.fileKey)+'</td><td>'+f.records.length+'</td><td><button class="btn quiet" data-raw="'+i+'">Apri grezzo</button></td></tr>').join("");
+  paintRange();
+}
+function resetEdits(){state.edits.clear();clearSelections();}
+async function loadFiles(fileList){
+  const token=++state.epoch;
+  state.importing=true;
+  const incoming=[];
+  try{
+    if(!fileList.length)return;
+    const names=new Set();
+    for(const f of fileList){
+      if(names.has(f.name))throw Error("Nomi file duplicati: "+f.name);
+      names.add(f.name);
+      if(f.size>8*1024*1024)throw Error("File oltre 8 MiB: "+f.name);
+      const text=new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer());
+      incoming.push(parseTl2310(text,f.name));
+    }
+    if(token!==state.epoch)return;
+    state.files=incoming;state.scope="all";resetEdits();$("#raw-preview").replaceChildren();message("Importazione riuscita. File originali non modificati.");
+    render();
+  }catch(e){if(token===state.epoch)message("Importazione rifiutata; dati precedenti conservati. "+e.message);}
+  finally{if(token===state.epoch)state.importing=false;}
+}
+$("#csv-input").addEventListener("change",e=>{const files=[...e.target.files];e.target.value="";void loadFiles(files);});
+$("#clear").addEventListener("click",()=>{state.epoch++;state.importing=false;state.files=[];state.scope="all";resetEdits();$("#raw-preview").replaceChildren();$("#print-area").replaceChildren();$("#print-preview").hidden=true;$("#app").inert=false;message("Dati locali rimossi dalla pagina.");render();});
+$("#scope").addEventListener("change",e=>{state.scope=e.target.value;clearSelections();render();});
+form.addEventListener("submit",e=>{e.preventDefault();clearSelections();render();});
+$("#report-order").addEventListener("change",()=>{state.range=null;render();});
+$("#report-operator").addEventListener("input",()=>{$("#print-report").disabled=!state.report||!!state.report.issues.length||!state.report.rows.some(r=>r.included)||!$("#report-operator").value.trim();});
+$("#test-settings").addEventListener("click",()=>{
+  for(const [k,v] of Object.entries({qc10:"QC_10",qc02:"QC_02",target:"10",q10min:"9",q10max:"11",q02min:"",q02max:"0.20",loq:"0.10",decimals:"2",high:"2"}))$("#"+k).value=v;
+  $("#loq-on").checked=true;$("#high-on").checked=true;clearSelections();message("Valori DIMOSTRATIVI applicati: non criteri di laboratorio approvati.");render();
+});
+$("#include-all").addEventListener("change",e=>{for(const r of state.report.rows.filter(r=>r.valid)){if(e.target.checked)state.excluded.delete(r.key);else state.excluded.add(r.key);}render();});
+$("#report-body").addEventListener("change",e=>{
+  const t=e.target,rows=state.report?.rows??[];
+  if(t.matches("[data-include]")){const r=rows[Number(t.dataset.include)];if(t.checked)state.excluded.delete(r.key);else state.excluded.add(r.key);render();}
+  if(t.matches("[data-pick]")){const r=rows[Number(t.dataset.pick)];state.choices[r.key]=t.value;state.range=null;render();}
+});
+$("#raw-files").addEventListener("click",e=>{
+  const b=e.target.closest("[data-raw]");if(!b)return;
+  const f=state.files[Number(b.dataset.raw)];
+  $("#raw-preview").innerHTML='<p class="small muted">'+esc(f.fileKey)+' · '+esc(f.metadata.model)+'</p><div class="table-wrap"><table><thead><tr>'+f.header.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+f.records.map(r=>'<tr>'+r.fields.map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+});
+function paintRange(){
+  document.querySelectorAll("[data-cell]").forEach(el=>{const [r,c]=el.dataset.cell.split(",").map(Number),x=state.range;el.classList.toggle("cell-selected",!!x&&r>=Math.min(x[0],x[2])&&r<=Math.max(x[0],x[2])&&c>=Math.min(x[1],x[3])&&c<=Math.max(x[1],x[3]));});
+}
+function rangeText(){
+  const x=state.range;if(!x||!state.report)return "";
+  const result=[];
+  for(let i=Math.min(x[0],x[2]);i<=Math.max(x[0],x[2]);i++){
+    const r=state.report.rows[i];if(!r)break;
+    result.push([r.id,r.display].slice(Math.min(x[1],x[3]),Math.max(x[1],x[3])+1).map(v=>{if(/[\t\r\n]/.test(v))throw Error("Cella con caratteri di controllo TSV");return v;}).join("\t"));
+  }return result.join("\r\n");
+}
+function selectColumn(c){const n=state.report?.rows.length??0;if(n){state.range=[0,c,n-1,c];paintRange();}}
+$("#report-grid").addEventListener("pointerdown",e=>{
+  if(e.target.closest("input,select,button"))return;const cell=e.target.closest("[data-cell]"),head=e.target.closest("[data-col]");
+  if(head){selectColumn(Number(head.dataset.col));return;}
+  if(!cell)return;const [r,c]=cell.dataset.cell.split(",").map(Number);
+  state.range=e.shiftKey&&state.range?[state.range[0],state.range[1],r,c]:[r,c,r,c];state.drag=true;paintRange();
+});
+$("#report-grid").addEventListener("pointerover",e=>{const cell=e.target.closest("[data-cell]");if(state.drag&&state.range&&cell){const [r,c]=cell.dataset.cell.split(",").map(Number);state.range=[state.range[0],state.range[1],r,c];paintRange();}});
+for(const event of ["pointerup","pointercancel"])document.addEventListener(event,()=>state.drag=false);
+$("#report-grid").addEventListener("keydown",e=>{const h=e.target.closest("[data-col]");if(h&&["Enter"," "].includes(e.key)){e.preventDefault();selectColumn(Number(h.dataset.col));}});
+$("#report-body").addEventListener("dblclick",e=>{
+  const cell=e.target.closest("[data-cell]");if(!cell||cell.querySelector("input"))return;
+  const [i,c]=cell.dataset.cell.split(",").map(Number),row=state.report.rows[i],selected=row.selected;
+  if(c===1&&(selected.reasons.includes("INVALID_UNIT")||selected.reasons.includes("HACH_ERROR"))){message("Unità/errore strumentale non correggibile come NTU.");return;}
+  const input=document.createElement("input");input.className="cell-editor";input.value=c===0?row.id:selected.resultText;input.setAttribute("aria-label",c===0?"Modifica ID":"Modifica valore");cell.replaceChildren(input);input.focus();input.select();
+  let cancelled=false;
+  input.addEventListener("keydown",ev=>{if(ev.key==="Escape"){cancelled=true;ev.stopPropagation();input.blur();}if(ev.key==="Enter"){ev.preventDefault();input.blur();}});
+  input.addEventListener("blur",()=>{if(!cancelled){
+    const ed={...(state.edits.get(selected.recordKey)||{recordKey:selected.recordKey})};
+    if(c===0){ed.id=input.value.trim();if(ed.id!==row.id){clearSelections();message("ID modificato: scelte/inclusioni azzerate, verificare i gruppi.");}}
+    else{ed.ntu=input.value.trim()||null;delete state.choices[row.key];}
+    state.edits.set(selected.recordKey,ed);
+  }state.range=null;render();},{once:true});
+});
+document.addEventListener("copy",e=>{
+  if(!state.range||document.activeElement?.matches("input,textarea,select"))return;
+  try{e.clipboardData.setData("text/plain",rangeText());e.preventDefault();message("Intervallo copiato.");}catch(err){e.preventDefault();message(err.message);}
+});
+async function copyText(value){
+  try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(value);else{const t=document.createElement("textarea");t.value=value;t.style.position="fixed";t.style.opacity="0";document.body.append(t);t.select();const ok=document.execCommand("copy");t.remove();if(!ok)throw Error("Clipboard non disponibile");}message("Copiato negli appunti.");}catch(e){message("Copia non disponibile: "+e.message);}
+}
+for(const mode of ["results","table"])$("#copy-"+mode).addEventListener("click",()=>{try{void copyText(copyIncluded(state.report,mode));}catch(e){message(e.message);}});
+let printLogo="",printLogoEpoch=0,printLogoPending=false;
+function localReportDate(){
+  const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+}
+$("#print-date").value=localReportDate();
+$("#print-logo").addEventListener("change",async e=>{
+  const file=e.target.files?.[0],token=++printLogoEpoch;
+  e.target.value="";
+  if(!file){printLogoPending=false;return;}
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>1000000){printLogoPending=false;message("Logo: PNG, JPEG o WebP fino a 1 MB.");return;}
+  printLogoPending=true;
+  try{
+    const data=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=fail;reader.readAsDataURL(file);});
+    const image=new Image();image.src=data;await image.decode();
+    if(token===printLogoEpoch){printLogo=data;$("#print-logo-status").textContent="Logo caricato";message("Logo pronto per la stampa.");}
+  }catch{if(token===printLogoEpoch)message("Logo non leggibile; logo precedente conservato.");}
+  finally{if(token===printLogoEpoch)printLogoPending=false;}
+});
+$("#remove-print-logo").addEventListener("click",()=>{++printLogoEpoch;printLogoPending=false;printLogo="";$("#print-logo-status").textContent="Nessun logo";});
+function closePrint(){
+  $("#print-preview").hidden=true;$("#print-area").replaceChildren();$("#app").inert=false;
+  $("#print-report").focus();
+}
+function renderPrint(){
+  const rows=finalRows(state.report),operator=$("#report-operator").value.trim();
+  if(!operator)throw Error("Specificare operatore report");
+  if(!rows.length)throw Error("Nessun risultato incluso");
+  if(printLogoPending)throw Error("Attendere il caricamento del logo");
+  const val=id=>$("#"+id).value.trim();
+  const day=val("print-date");if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!$("#print-date").validity.valid)throw Error("Specificare data report");
+  const meta={company:val("print-company"),site:val("print-site"),instrument:val("print-instrument"),asset:val("print-asset"),date:day.split("-").reverse().join("/"),operator,logoLayout:val("print-logo-layout")==="side"?"side":"above",signature:$("#print-signature").checked,loq:settings().loq.enabled?formatDecimal(decimal(settings().loq.value),settings().decimals):null};
+  if(!meta.company||!meta.instrument)throw Error("Specificare laboratorio e strumento");
+  // Use only finalRows: exact displayed strings, chosen candidates, inclusion and order.
+  const samples=rows.filter(r=>r.kind==="sample").length,qc=rows.length-samples;
+  const area=$("#print-area"),preview=$("#print-preview");
+  area.replaceChildren();preview.hidden=false;$("#app").inert=true;
+  function page(){
+    const sheet=document.createElement("section");sheet.className="print-page";
+    sheet.innerHTML='<article class="print-content"><header class="print-header"><div class="print-lab'+(printLogo&&meta.logoLayout==="side"?" logo-side":"")+'">'+(printLogo?'<img class="print-logo" alt="Logo laboratorio" src="'+esc(printLogo)+'">':"")+'<div><strong>'+esc(meta.company)+'</strong><div>'+esc(meta.site)+'</div></div></div><h1>Torbidità</h1><div class="print-device"><strong>'+esc(meta.instrument)+'</strong>'+(meta.asset?'<div>Cespite: '+esc(meta.asset)+'</div>':"")+'</div></header><div class="print-meta"><span><strong>Data:</strong> '+esc(meta.date)+'</span><span><strong>Operatore:</strong> '+esc(meta.operator)+'</span></div><table class="print-table"><colgroup><col style="width:10mm"><col><col style="width:51mm"></colgroup><thead><tr><th>N.</th><th>ID campione</th><th>Torbidità (NTU)</th></tr></thead><tbody></tbody></table><footer class="print-footer"><div class="print-summary"><span>Campioni: <strong>'+samples+'</strong> · QC: <strong>'+qc+'</strong></span>'+(meta.loq!==null?'<span>LOQ: '+esc(meta.loq)+' NTU</span>':"")+'</div>'+(meta.signature?'<div class="print-signature">Firma operatore: <span></span></div>':"")+'<div class="print-bottom"><span>COLLAUDO — non valido come report operativo</span><span class="print-number">Pagina 999 di 999</span></div></footer></article>';
+    area.append(sheet);return sheet;
+  }
+  const maxHeight=274*96/25.4; // 277 mm printable height minus 3 mm layout tolerance.
+  let sheet=page(),body=sheet.querySelector("tbody");
+  try{
+    for(const [i,row] of rows.entries()){
+      const tr=document.createElement("tr");tr.innerHTML="<td>"+(i+1)+"</td><td>"+esc(row.id)+"</td><td>"+esc(row.ntu)+"</td>";
+      body.append(tr);
+      if(sheet.querySelector(".print-content").getBoundingClientRect().height>maxHeight){
+        tr.remove();
+        if(!body.rows.length)throw Error("Intestazione o misura troppo lunga per una pagina A4");
+        sheet=page();body=sheet.querySelector("tbody");body.append(tr);
+        if(sheet.querySelector(".print-content").getBoundingClientRect().height>maxHeight)throw Error("Misura troppo lunga per una pagina A4");
+      }
+    }
+    const pages=[...area.querySelectorAll(".print-page")];
+    pages.forEach((p,i)=>{
+      p.querySelector(".print-number").textContent="Pagina "+(i+1)+" di "+pages.length;
+      if(i<pages.length-1){p.querySelector(".print-summary").remove();p.querySelector(".print-signature")?.remove();}
+      p.classList.add("is-paginated");
+    });
+    $("#print-preview-scroll").scrollTop=0;$("#close-print").focus();
+  }catch(e){closePrint();throw e;}
+}
+$("#print-report").addEventListener("click",()=>{try{renderPrint();}catch(e){message(e.message);}});
+$("#close-print").addEventListener("click",closePrint);
+$("#confirm-print").addEventListener("click",()=>window.print());
+$("#print-preview").addEventListener("keydown",e=>{
+  if(e.key==="Escape"){e.preventDefault();closePrint();}
+  if(e.key==="Tab"){const buttons=[$("#close-print"),$("#confirm-print")];if(e.shiftKey&&document.activeElement===buttons[0]){e.preventDefault();buttons[1].focus();}else if(!e.shiftKey&&document.activeElement===buttons[1]){e.preventDefault();buttons[0].focus();}}
+});
+render();
+
+// Archive test adapter: reads user-selected File objects on demand, never writes.
+const archiveState={entries:[],files:new Map(),epoch:0,previewEpoch:0,controller:null,preview:null};
+const archiveStatus=s=>$("#archive-status").textContent=s;
+function archiveTab(active){
+  $("#measurements-view").hidden=active;$("#archive-view").hidden=!active;
+  for(const [id,on] of [["tab-measurements",!active],["tab-archive",active]]){$("#"+id).classList.toggle("active",on);$("#"+id).setAttribute("aria-selected",String(on));}
+  if(!active)cancelArchiveSearch();
+}
+$("#tab-measurements").addEventListener("click",()=>archiveTab(false));
+$("#tab-archive").addEventListener("click",()=>archiveTab(true));
+function closeArchivePreview(){archiveState.previewEpoch++;archiveState.preview=null;$("#archive-preview").hidden=true;$("#archive-preview-body").replaceChildren();}
+function cancelArchiveSearch(){archiveState.controller?.abort();}
+function clearArchiveSearch(){cancelArchiveSearch();archiveState.controller=null;$("#archive-results").replaceChildren();$("#archive-search-status").textContent="";$("#archive-cancel").disabled=true;}
+function drawArchiveFiles(){
+  const scope=$("#archive-month").value;
+  $("#archive-files").innerHTML=archiveState.entries.filter(e=>scope==="all"||e.month===scope).map(e=>'<tr><td>'+esc(e.month)+'</td><td>'+esc(e.name)+'</td><td>'+(e.kind==="raw"?"Originale":"Cumulativo")+'</td><td><button class="btn quiet" data-archive-open="'+esc(e.path)+'">Apri</button> <button class="btn quiet" data-archive-download="'+esc(e.path)+'">Scarica</button></td></tr>').join("");
+}
+function selectArchiveFiles(files){
+  // Ignore unrelated files; explicitly report malformed CSV paths.
+  const entries=[],map=new Map(),ignored=[];
+  for(const file of files){
+    if(!/\.csv$/i.test(file.name))continue;
+    const path=file.webkitRelativePath||"";
+    try{
+      const entry=archiveEntry(path);
+      if(map.has(path))throw Error("Duplicate path");
+      map.set(path,file);entries.push(entry);
+    }catch(e){ignored.push(path||file.name);}
+  }
+  archiveState.epoch++;clearArchiveSearch();closeArchivePreview();
+  archiveState.entries=entries.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);archiveState.files=map;
+  const months=[...new Set(entries.map(e=>e.month))].sort().reverse();
+  $("#archive-month").innerHTML='<option value="all">Tutti i mesi</option>'+months.map(m=>'<option>'+esc(m)+'</option>').join("");
+  archiveStatus(entries.length+" CSV · "+months.length+" mesi"+(ignored.length?" · CSV ignorati (percorso non conforme): "+ignored.join(", "):""));
+  drawArchiveFiles();
+}
+$("#archive-folder").addEventListener("change",e=>{selectArchiveFiles([...e.target.files]);e.target.value="";});
+$("#archive-clear").addEventListener("click",()=>{selectArchiveFiles([]);$("#archive-id").value="";});
+$("#archive-month").addEventListener("change",()=>{clearArchiveSearch();closeArchivePreview();drawArchiveFiles();});
+async function readArchiveFile(entry){
+  const file=archiveState.files.get(entry.path);
+  if(!file)throw Error("File non disponibile");
+  if(file.size>ARCHIVE_MAX_BYTES)throw Error("File oltre 8 MiB");
+  return new Uint8Array(await file.arrayBuffer());
+}
+async function openArchivePreview(path,offset=0){
+  const token=++archiveState.previewEpoch,epoch=archiveState.epoch;
+  archiveState.preview=null;$("#archive-preview").hidden=false;$("#archive-preview-title").textContent=path;$("#archive-preview-body").replaceChildren();$("#archive-preview-meta").textContent="Lettura…";$("#archive-prev").disabled=true;$("#archive-next").disabled=true;$("#archive-page-info").textContent="";
+  try{
+    const entry=archiveEntry(path),view=previewArchive(entry,await readArchiveFile(entry),{offset,limit:100});
+    if(token!==archiveState.previewEpoch||epoch!==archiveState.epoch)return;
+    archiveState.preview={path,offset,total:view.total};
+    $("#archive-preview-meta").textContent=view.metadata?Object.entries(view.metadata).map(([k,v])=>k+": "+v).join(" · "):"Valori storici, sola lettura";
+    $("#archive-preview-body").innerHTML='<table><thead><tr>'+view.header.map(v=>'<th>'+esc(v)+'</th>').join("")+'</tr></thead><tbody>'+view.rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
+    $("#archive-page-info").textContent=(view.total?offset+1:0)+"–"+Math.min(offset+100,view.total)+" di "+view.total;
+    $("#archive-prev").disabled=offset===0;$("#archive-next").disabled=offset+100>=view.total;
+  }catch(e){if(token===archiveState.previewEpoch&&epoch===archiveState.epoch)$("#archive-preview-meta").textContent="Errore: "+e.message;}
+}
+$("#archive-close").addEventListener("click",closeArchivePreview);
+$("#archive-prev").addEventListener("click",()=>{const p=archiveState.preview;if(p)void openArchivePreview(p.path,Math.max(0,p.offset-100));});
+$("#archive-next").addEventListener("click",()=>{const p=archiveState.preview;if(p)void openArchivePreview(p.path,p.offset+100);});
+function downloadArchive(path){
+  const f=archiveState.files.get(path);if(!f)return;
+  const url=URL.createObjectURL(f),a=document.createElement("a");a.href=url;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+for(const id of ["archive-files","archive-results"])$("#"+id).addEventListener("click",e=>{
+  const b=e.target.closest("[data-archive-open],[data-archive-download]");if(!b)return;
+  if(b.dataset.archiveOpen)void openArchivePreview(b.dataset.archiveOpen);else downloadArchive(b.dataset.archiveDownload);
+});
+async function runArchiveSearch(){
+  clearArchiveSearch();const controller=new AbortController();archiveState.controller=controller;
+  $("#archive-cancel").disabled=false;$("#archive-search-status").textContent="Ricerca in corso…";
+  try{
+    const result=await searchArchive(archiveState.entries,readArchiveFile,{id:$("#archive-id").value,month:$("#archive-month").value,signal:controller.signal});
+    if(archiveState.controller!==controller)return;
+    $("#archive-results").innerHTML=result.results.map(r=>'<tr>'+r.fields.slice(0,5).map(v=>'<td>'+esc(v)+'</td>').join("")+'<td>'+esc(r.month)+'</td><td><button class="btn quiet" data-archive-open="'+esc(r.path)+'">Apri CSV</button></td></tr>').join("");
+    $("#archive-search-status").textContent=(result.complete?"Ricerca completata":"Ricerca incompleta")+": "+result.total+" occorrenze nei "+result.scanned+"/"+result.requested+" cumulativi letti"+(result.truncated?" · prime "+result.results.length+" mostrate":"")+(result.cancelled?" · annullata":"")+(result.errors.length?" · errori: "+result.errors.map(e=>e.path+": "+e.message).join("; "):"")+". Solo file locali selezionati.";
+  }catch(e){if(archiveState.controller===controller)$("#archive-search-status").textContent="Ricerca non eseguita: "+e.message;}
+  finally{if(archiveState.controller===controller){archiveState.controller=null;$("#archive-cancel").disabled=true;}}
+}
+$("#archive-search").addEventListener("submit",e=>{e.preventDefault();void runArchiveSearch();});
+$("#archive-cancel").addEventListener("click",cancelArchiveSearch);
+
+// Field-test transport: existing V9 browser core, no SD writes.
+const field = {revision:null,archiveRevision:null,archiveRequest:0,loading:false,owner:null,originals:new Map()};
+const fieldPanel=document.createElement("section");
+fieldPanel.className="card lab-card";
+fieldPanel.innerHTML='<div class="card-head"><div><h3>Misurazioni dal dispositivo</h3><p class="small muted">Leggi i CSV disponibili durante la consultazione.</p></div></div><p id="field-status" role="status">Connessione…</p><div class="lab-files"><button id="field-load" class="btn primary" disabled>Leggi CSV dal dongle</button><button id="field-export" class="btn secondary">Scarica cumulativo sul PC</button><button id="field-originals" class="btn secondary">Prepara originali corretti</button></div><div id="field-raw-exports" class="lab-files"></div><p id="field-message" class="small muted" role="status"></p>';
+document.querySelector("#measurements-view").prepend(fieldPanel);
+const fieldArchive=document.createElement("div");
+fieldArchive.className="lab-files";
+fieldArchive.innerHTML='<button id="field-archive" class="btn primary" disabled>Leggi archivio dal dongle</button>';
+$("#archive-view").prepend(fieldArchive);
+document.title="Smart USB Manager — Torbidità";
+document.querySelector(".brand-sub").textContent="Report Manager";
+document.querySelector(".mode strong").textContent="Connessione…";
+const group=document.querySelector(".status-group");
+group.replaceChildren();
+for(const [id,label] of [["usb","USB"],["wifi","Wi-Fi"],["sd","microSD"],["backup","Backup"]]){
+  const el=document.createElement("span");el.className="status neutral";el.id="field-pill-"+id;
+  el.innerHTML='<i class="mode-dot"></i><span><small>'+label+'</small><strong>—</strong></span>';
+  group.append(el);
+}
+function fieldPill(id,value,color){
+  const el=$("#field-pill-"+id);el.className="status "+color;el.querySelector("strong").textContent=value;
+}
+document.querySelector(".nav-caption").textContent="";
+document.querySelector(".lab-notice strong").textContent="Versione pre-rilascio — operazioni limitate";
+document.querySelector(".lab-notice p").textContent="Usare solo PC e microSD di prova; consultazione TL2310 non validata. Report e download sono locali. Archiviazione e backup operativi non ancora disponibili.";
+const fieldMsg=t=>$("#field-message").textContent=t;
+function testAdminHeaders(){
+  const password=$("#field-admin-key").value;
+  if(password.length<8||password.length>63)throw Error("Inserire la password AP di prova in Impostazioni");
+  return {"X-Test-Admin":password};
+}
+const networkPanel=document.createElement("details");networkPanel.className="card lab-config";
+networkPanel.innerHTML='<summary><strong>Rete e backup — configurazione temporanea di prova</strong></summary><div style="padding:14px;display:grid;gap:12px"><p class="small muted">Collegarsi direttamente a SmartUSB-PoC. Solo rete di prova autorizzata, non credenziali aziendali. Password non salvate su flash; occorre riconfigurare dopo riavvio.</p><label>Password amministrazione test (password AP) <input id="field-admin-key" type="password" autocomplete="off"></label><form id="field-network-form"><div class="lab-fields"><label>SSID di prova<input id="field-network-ssid" maxlength="32" required></label><label>Password Wi-Fi<input id="field-network-pass" type="password" autocomplete="off" minlength="8" maxlength="63" required></label><label>Hostname DHCP<input id="field-network-host" value="smartusb-poc" maxlength="31" required></label></div><button class="btn primary" type="submit">Connetti rete di prova</button></form><form id="field-smb-form"><div class="lab-fields"><label>IPv4 server<input id="field-smb-server" maxlength="15" required></label><label>Share dedicata<input id="field-smb-share" maxlength="64" required></label><label>Utente test<input id="field-smb-user" maxlength="64" required></label><label>Password SMB<input id="field-smb-pass" type="password" autocomplete="off" maxlength="127"></label><label>Dominio (opz.)<input id="field-smb-domain" maxlength="64"></label></div><button class="btn secondary" type="submit">Configura share in RAM</button></form><p id="field-setup-msg" class="small muted" role="status"></p></div>';
+fieldPanel.after(networkPanel);
+async function testSetup(path,body,clear){
+  const msg=$("#field-setup-msg");
+  try{
+    if(!confirm("Confermi che si tratta soltanto di credenziali e rete di prova autorizzate?"))return;
+    const r=await fetch(path,{method:"POST",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"Content-Type":"application/json"},body:JSON.stringify(body)});
+    msg.textContent=r.status+" "+await r.text();
+  }catch(e){msg.textContent="Esito non confermato: "+e.message;}
+  finally{$("#"+clear).value="";void fieldRefresh();}
+}
+$("#field-network-form").addEventListener("submit",e=>{e.preventDefault();void testSetup("/api/field/network-test",{ssid:$("#field-network-ssid").value,password:$("#field-network-pass").value,hostname:$("#field-network-host").value},"field-network-pass");});
+$("#field-smb-form").addEventListener("submit",e=>{e.preventDefault();void testSetup("/api/field/smb-config-test",{server:$("#field-smb-server").value,share:$("#field-smb-share").value,user:$("#field-smb-user").value,password:$("#field-smb-pass").value,domain:$("#field-smb-domain").value},"field-smb-pass");});
+const archiveTestPanel=document.createElement("details");archiveTestPanel.className="card lab-config";
+archiveTestPanel.innerHTML='<summary><strong>Chiusura persistente — test isolato</strong></summary><div style="padding:14px;display:grid;gap:8px"><p class="small muted">Solo PC, FAT32 sacrificabile, firmware test abilitato. Preparare FieldTest/ENABLE-TEST.txt con SMARTUSB-FIELD-TEST e LF, FieldTest/logger con copie sintetiche. Non tocca logger Hach. Non applica correzioni ID ai file SD.</p><div class="lab-fields"><label>Mese test<input id="archive-test-month" type="month"></label><label>Codice lavoro (8 hex)<input id="archive-test-job" maxlength="8"></label></div><button id="archive-test-run" class="btn secondary">Archivia copie sintetiche</button><p id="archive-test-message" role="status"></p></div>';
+fieldPanel.after(archiveTestPanel);
+const smbPanel=document.createElement("details");smbPanel.className="card lab-config";
+smbPanel.innerHTML='<summary><strong>Backup SMB — test isolato</strong></summary><div style="padding:14px;display:grid;gap:8px"><p class="small muted">Solo share dedicata autorizzata, build SMB test e rete STA di prova. Copia FieldTest/Backup nel percorso remoto SmartUSB-FieldTest; verifica in lettura. Non cancella dati.</p><label>Mese test <input id="smb-test-month" type="month"></label><button id="smb-test-run" class="btn secondary">Copia e verifica mese test</button><p id="smb-test-message" role="status"></p></div>';
+archiveTestPanel.after(smbPanel);
+$("#smb-test-run").addEventListener("click",async()=>{
+    if(!confirm("Confermi rete e share di prova autorizzate? Nessun dato produttivo."))return;
+    const btn=$("#smb-test-run"),msg=$("#smb-test-message");btn.disabled=true;
+    try{
+      const data=await fieldList("logger"),month=$("#smb-test-month").value;
+      if(!/^\d{4}-\d{2}$/.test(month))throw Error("Mese richiesto");
+      const r=await fetch("/api/field/smb-test?month="+month,{method:"POST",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Write":"smb-test","X-Field-Revision":data.revision},cache:"no-store"});
+      msg.textContent=r.status+" "+await r.text();
+    }catch(e){msg.textContent="Esito non confermato: "+e.message;}
+    finally{btn.disabled=false;void fieldRefresh();}
+});
+$("#archive-test-job").value=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,"0")).join("");
+$("#archive-test-run").addEventListener("click",async()=>{
+    const msg=$("#archive-test-message"),btn=$("#archive-test-run");
+    if(!confirm("Confermi esclusivamente copie sintetiche in FieldTest/logger, con SD sacrificabile?"))return;
+    btn.disabled=true;
+    try{
+      if(!state.report||state.edits.size)throw Error("Report richiesto; correzioni non ammesse in questa prova persistente");
+      const data=await fieldList("logger");
+      const payload=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:$("#print-site").value,asset:$("#print-asset").value});
+      const r=await fetch("/api/field/archive-test",{method:"POST",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Write":"archive-test","X-Field-Revision":data.revision,"Content-Type":"application/json"},body:JSON.stringify({job:$("#archive-test-job").value,month:$("#archive-test-month").value,payload})});
+      msg.textContent=r.status+" "+await r.text()+" · Conservare stesso codice, mese e payload per retry.";
+    }catch(e){msg.textContent="Esito non confermato: "+e.message;}
+    finally{btn.disabled=false;void fieldRefresh();}
+});
+const gear=document.createElement("button");gear.type="button";gear.className="icon-btn";gear.title="Impostazioni";gear.textContent="⚙";gear.style.fontSize="23px";gear.setAttribute("aria-label","Impostazioni");
+const actions=document.createElement("div");actions.className="header-actions";actions.append(gear);document.querySelector(".brandline").append(actions);
+const commands=document.createElement("div");commands.className="lab-files";
+commands.innerHTML='<button id="field-consult" class="btn primary" disabled>Consulta misure (solo PC)</button><button id="field-return" class="btn secondary" disabled>Torna in acquisizione</button>';
+const modeAction=document.createElement("div");modeAction.className="mode-action";modeAction.append(commands.querySelector("#field-return"));document.querySelector(".statusline").append(modeAction);fieldPanel.append(commands);
+async function fieldCommand(url,headers){
+  try{const r=await fetch(url,{method:"POST",headers,cache:"no-store"});fieldMsg(r.status+" "+await r.text());}
+  catch(e){fieldMsg("Esito non confermato: "+e.message);}
+  finally{void fieldRefresh();}
+}
+$("#field-consult").addEventListener("click",()=>{
+  try{if(confirm("Solo PC e SD di prova: espulsione sicura Windows già completata? Non usare sul TL2310."))void fieldCommand("/api/consult",{"X-PoC-Host-Ejected":"yes",...testAdminHeaders()});}catch(e){fieldMsg(e.message);}
+});
+$("#field-return").addEventListener("click",()=>{try{if(confirm("Tornare in acquisizione senza archiviare?"))void fieldCommand("/api/return",{"X-PoC-Command":"return",...testAdminHeaders()});}catch(e){fieldMsg(e.message);}});
+// Preserve original File handles only after a successful import. No file writes.
+const localLoadFiles=loadFiles;
+loadFiles=async function(fileList){
+  const previous=state.files,expected=state.epoch+1;
+  await localLoadFiles(fileList);
+  if(state.epoch===expected&&state.files!==previous){
+    field.originals=new Map(fileList.map(f=>[f.name,f]));
+    $("#field-raw-exports").replaceChildren();
+  }
+};
+$("#clear").addEventListener("click",()=>{field.originals.clear();$("#field-raw-exports").replaceChildren();});
+async function fieldPrepareOriginals(){
+  if(!state.files.length||state.importing)throw Error("Importare prima i CSV");
+  const source=state.files,epoch=state.epoch;
+  // All originals, including excluded measurements; only ID corrections are applied.
+  const snapshot=JSON.stringify([...state.edits.values()]);
+  const report=buildReport(source,settings(),{edits:JSON.parse(snapshot)});
+  const prepared=[];
+  for(const file of source){
+    const original=field.originals.get(file.fileKey);
+    if(!original)throw Error("Originale non disponibile: "+file.fileKey);
+    const bytes=new Uint8Array(await original.arrayBuffer());
+    const corrections=report.corrections.filter(c=>c.fileKey===file.fileKey);
+    prepared.push({name:file.fileKey,count:corrections.length,
+      bytes:correctRawIds({fileKey:file.fileKey,originalBytes:bytes,currentBytes:bytes,corrections})});
+  }
+  if(epoch!==state.epoch||source!==state.files||snapshot!==JSON.stringify([...state.edits.values()]))throw Error("Dati modificati: ripetere la preparazione");
+  return prepared;
+}
+$("#field-originals").addEventListener("click",async()=>{
+  const area=$("#field-raw-exports");area.replaceChildren();$("#field-originals").disabled=true;
+  try{
+    const prepared=await fieldPrepareOriginals();
+    for(const entry of prepared){
+      const b=document.createElement("button");b.className="btn quiet";b.textContent=entry.name+" · "+entry.count+" ID corretti";
+      b.addEventListener("click",()=>{
+        const url=URL.createObjectURL(new Blob([entry.bytes],{type:"text/csv"}));
+        const a=document.createElement("a");a.href=url;a.download="COLLAUDO-"+entry.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      });area.append(b);
+    }
+    fieldMsg("Copie di prova preparate per il PC (istantanea: rigenerare dopo ogni modifica). Solo Commento/ID modificato; nessun originale SD sovrascritto.");
+  }catch(e){fieldMsg("Preparazione non riuscita: "+e.message);}
+  finally{$("#field-originals").disabled=false;}
+});
+const draftIds=["qc10","target","q10min","q10max","qc02","q02min","q02max","decimals","loq","high",
+  "report-order","print-company","print-site","print-instrument","print-asset","print-logo-layout","loq-on","high-on","print-signature"];
+const draftPanel=document.createElement("section");draftPanel.className="card lab-card";
+draftPanel.innerHTML='<div class="card-head"><div><h3>Salvataggio impostazioni report</h3><p class="small muted">Parametri analitici e intestazione condivisi sul dispositivo. Logo immagine, operatore e data report restano temporanei.</p></div></div><div class="lab-files"><button id="draft-load" class="btn secondary">Carica configurazione</button><button id="draft-save" class="btn primary" disabled>Salva configurazione</button></div><p id="draft-status" class="small muted" role="status">Caricare prima la versione corrente.</p>';
+fieldPanel.after(draftPanel);
+let draftRevision=null,draftBusy=false;
+const draftStatus=t=>$("#draft-status").textContent=t;
+function draftApply(values){
+  if(!values||Object.keys(values).length!==draftIds.length||!draftIds.every(id=>Object.hasOwn(values,id)&&typeof values[id]===($("#"+id).type==="checkbox"?"boolean":"string")))throw Error("Bozza non compatibile");
+  for(const id of draftIds){const el=$("#"+id);if(el.type==="checkbox")el.checked=values[id];else el.value=values[id];}
+  clearSelections();render();
+}
+function draftControls(){ $("#draft-load").disabled=draftBusy;$("#draft-save").disabled=draftBusy||draftRevision===null; }
+$("#draft-load").addEventListener("click",async()=>{
+  if(draftBusy)return;
+  draftBusy=true;draftControls();
+  try{
+    if(!confirm("Caricare la bozza? I parametri attualmente visualizzati saranno sostituiti se esiste una bozza salvata."))return;
+    const res=await fieldFetch("/api/field/settings");
+    const values=await res.json(),rev=res.headers.get("X-Config-Revision");
+    if(!rev)throw Error("Revisione assente");
+    if(values!==null)draftApply(values);
+    draftRevision=rev;draftStatus(values===null?"Nessuna bozza salvata; inserire i parametri.":"Bozza letta dal dispositivo.");
+  }catch(e){draftRevision=null;draftStatus("Caricamento non riuscito: "+e.message);}
+  finally{draftBusy=false;draftControls();}
+});
+$("#draft-save").addEventListener("click",async()=>{
+  if(draftBusy||draftRevision===null)return;
+  draftBusy=true;draftControls();
+  try{
+    config(settings()); // same validation as the analytical engine; no demo defaults added
+    const values=Object.fromEntries(draftIds.map(id=>{const el=$("#"+id);return [id,el.type==="checkbox"?el.checked:el.value];}));
+    const res=await fetch("/api/field/settings",{method:"POST",cache:"no-store",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Write":"report-draft","X-Config-Revision":draftRevision,"Content-Type":"application/json"},body:JSON.stringify(values)});
+    if(!res.ok)throw Error(res.status+" "+await res.text());
+    const rev=res.headers.get("X-Config-Revision");await res.json();
+    if(!rev)throw Error("Conferma di revisione assente");
+    draftRevision=rev;draftStatus("Bozza salvata nella NVS del dispositivo. Verificare dopo riavvio.");
+  }catch(e){draftRevision=null;draftStatus("Salvataggio non confermato: "+e.message+" · Ricaricare prima di riprovare.");}
+  finally{draftBusy=false;draftControls();}
+});
+async function fieldFetch(url,headers={}){
+  const res=await fetch(url,{headers:{"X-Field-Read":"yes",...headers},cache:"no-store"});
+  if(!res.ok)throw Error(res.status+" "+await res.text());
+  return res;
+}
+function fieldHex(path){return [...new TextEncoder().encode(path)].map(v=>v.toString(16).padStart(2,"0")).join("");}
+async function fieldList(scope){
+  const data=await (await fieldFetch("/api/field/list?scope="+scope)).json();
+  if(!Array.isArray(data.entries)||typeof data.revision!=="string")throw Error("Elenco non valido");
+  return data;
+}
+async function fieldBytes(entry,revision){
+  if(!revision||entry.size>1024*1024)throw Error("File oltre limite PoC 1 MiB o revisione assente");
+  const res=await fieldFetch("/api/field/file?id="+fieldHex(entry.path),{"X-Field-Revision":revision});
+  const data=new Uint8Array(await res.arrayBuffer());
+  if(data.length!==entry.size)throw Error("Dimensione file differente dall'elenco");
+  return data;
+}
+async function fieldRefresh(){
+  try{
+    const status=await (await fetch("/api/status",{cache:"no-store"})).json();
+    field.owner=status.error?"ERROR":status.owner;
+    const mode={USB_HOST:"Acquisizione USB",FIRMWARE:"Consultazione",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
+    document.querySelector(".mode strong").textContent=mode;
+    document.querySelector(".mode").className="mode "+({USB_HOST:"green",FIRMWARE:"blue",ERROR:"red",NONE:"amber"}[field.owner]||"neutral");
+    fieldPill("usb",field.owner==="USB_HOST"?"Disponibile":field.owner==="FIRMWARE"?"In pausa":"Non disponibile",field.owner==="USB_HOST"?"green":field.owner==="ERROR"?"red":"amber");
+    fieldPill("wifi",status.sta_connected?"STA connessa":status.ap_active?"Access point":"Assente",status.sta_connected||status.ap_active?"green":"amber");
+    fieldPill("sd",status.error?"Errore":field.owner==="FIRMWARE"?"Montata":field.owner==="USB_HOST"?"Host USB":"Non assegnata",status.error?"red":field.owner==="FIRMWARE"?"green":"neutral");
+    fieldPill("backup","Non operativo","neutral");
+    $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+(status.busy?" · Operazione in corso":"");
+    $("#field-technical-status").textContent="Heap libero "+status.heap_free+" B · Rete: "+(status.network_result||"—")+(status.button_ready?" · Pulsante: "+(status.button_result||"—"):"");
+    $("#field-archive-unavailable").hidden=false;
+    const ready=field.owner==="FIRMWARE"&&!status.busy;
+    $("#archive-test-run").disabled=!ready||!status.archive_test;
+    $("#smb-test-run").disabled=!ready||!status.smb_test||!status.sta_connected;
+    $("#field-consult").disabled=field.owner!=="USB_HOST"||status.busy||!status.experimental_handoff||field.loading;
+    $("#field-return").disabled=!ready||field.loading||!status.experimental_handoff;
+    $("#field-load").disabled=!ready||field.loading;$("#field-archive").disabled=!ready||field.loading;
+  }catch(e){field.owner=null;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");}
+}
+$("#field-load").addEventListener("click",async()=>{
+  if(field.loading)return;
+  field.loading=true;$("#field-load").disabled=true;$("#field-archive").disabled=true;
+  const epoch=state.epoch;
+  try{
+    const data=await fieldList("logger");
+    if(data.entries.reduce((n,e)=>n+e.size,0)>8*1024*1024)throw Error("Totale CSV oltre limite collaudo 8 MiB");
+    const incoming=[];
+    for(const entry of data.entries){
+      const bytes=await fieldBytes(entry,data.revision);
+      incoming.push(new File([bytes],entry.path.split("/").pop(),{type:"text/csv"}));
+    }
+    if(epoch!==state.epoch)throw Error("Importazione annullata: dati modificati nel frattempo");
+    if(!incoming.length){fieldMsg("Nessun CSV in logger; dati precedenti conservati.");return;}
+    await loadFiles(incoming);field.revision=data.revision;
+    fieldMsg("Lettura dal dongle completata. Controllare l'esito di importazione nel riquadro CSV.");
+  }catch(e){fieldMsg("Lettura interrotta: "+e.message);}
+  finally{field.loading=false;void fieldRefresh();}
+});
+$("#field-archive").addEventListener("click",async()=>{
+  if(field.loading)return;field.loading=true;$("#field-load").disabled=true;$("#field-archive").disabled=true;
+  const epoch=archiveState.epoch;
+  try{
+    const data=await fieldList("archive");
+    const entries=data.entries.map(entry=>({...archiveEntry(entry.path),size:entry.size}));
+    if(epoch!==archiveState.epoch)throw Error("Archivio cambiato nel frattempo");
+    // Lazy adapters: existing V9 preview and search read only requested bytes.
+    const adapters=entries.map(entry=>({
+      name:entry.name,webkitRelativePath:entry.path,size:entry.size,
+      async arrayBuffer(){return (await fieldBytes(entry,data.revision)).buffer;}
+    }));
+    selectArchiveFiles(adapters);
+    archiveStatus(entries.length+" CSV sul dongle · lettura su richiesta");
+  }catch(e){archiveStatus("Lettura interrotta: "+e.message);}
+  finally{field.loading=false;void fieldRefresh();}
+});
+// The V9 local download function expects a File. Handle lazy remote entries separately.
+const localArchiveDownload=downloadArchive;
+downloadArchive=function(path){
+  const f=archiveState.files.get(path);
+  if(!f||f instanceof Blob)return localArchiveDownload(path);
+  void (async()=>{try{
+    const data=await f.arrayBuffer(),url=URL.createObjectURL(new Blob([data],{type:"text/csv"}));
+    const a=document.createElement("a");a.href=url;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(e){archiveStatus("Download non riuscito: "+e.message);}})();
+};
+$("#field-export").addEventListener("click",()=>{
+  try{
+    if(!state.report)throw Error("Nessun report elaborato");
+    const data=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:$("#print-site").value,asset:$("#print-asset").value});
+    const url=URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"}));
+    const a=document.createElement("a");a.href=url;a.download="cumulativo-COLLAUDO.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    fieldMsg("Cumulativo di prova scaricato sul PC. Nessuna scrittura SD.");
+  }catch(e){fieldMsg("Esportazione non riuscita: "+e.message);}
+});
+// One settings panel based on approved mockup CSS; keep existing V9 controls and listeners.
+const settingsDialog=document.createElement("dialog");settingsDialog.id="field-settings-dialog";
+settingsDialog.className="dialog settings-dialog";
+settingsDialog.setAttribute("aria-label","Impostazioni Smart USB Manager");
+settingsDialog.style.cssText="margin:auto;color:var(--text);padding:0;max-width:calc(100vw - 24px)";
+settingsDialog.innerHTML='<div class="dialog-head"><h2>Impostazioni</h2><button class="btn secondary" id="field-settings-close" type="button">Chiudi</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot"><span class="small muted">Profilo pre-rilascio: usare esclusivamente credenziali di prova.</span></div>';
+document.body.append(settingsDialog);
+const style=document.createElement("style");style.textContent="#field-settings-dialog:not([open]){display:none!important}#field-settings-dialog::backdrop{background:#192c40aa}#field-settings-dialog [hidden]{display:none!important}@media(max-width:700px){#field-settings-dialog .settings-grid{display:block}#field-settings-dialog .settings-nav{flex-direction:row;flex-wrap:wrap;border-right:0}}";
+document.head.append(style);
+const analytic=$("#lab-settings").closest("details"),print=$("#print-company").closest("details");
+const devicePanel=document.createElement("section");devicePanel.className="card lab-config";
+devicePanel.innerHTML='<div style="padding:14px;display:grid;gap:12px"><h3>Display e LED</h3><p class="small muted">Luminosità, risparmio energetico, rotazione e LED di stato.</p><form id="device-form"><div class="lab-fields"><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità ridotta (%)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Timeout (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label><input id="dev-save" type="checkbox">Risparmio LCD</label><label><input id="dev-led-on" type="checkbox">LED attivo</label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label><label>Rotazione LCD<select id="dev-rotation"><option value="0">0°</option><option value="180">180°</option></select></label></div><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva</button></div></form><p id="dev-msg" role="status"></p></div>';
+let deviceRevision=null,deviceBusy=false;
+function deviceApply(s){
+  if(typeof s.revision!=="string"||!s.valid)throw Error("Configurazione non valida");
+  const lcd=Boolean(s.lcd_pwm&&s.auto_refresh),led=Boolean(s.led_ready);
+  for(const [id,key] of [["dev-normal","lcd_normal"],["dev-dim","lcd_dim"],["dev-timeout","timeout_seconds"],["dev-led","led_brightness"]])$("#"+id).value=s[key];
+  $("#dev-save").checked=s.power_save;$("#dev-led-on").checked=s.led_enabled;$("#dev-rotation").value=s.rotated?"180":"0";$("#dev-rotation").disabled=!s.lcd_ready;
+  for(const id of ["dev-normal","dev-dim","dev-timeout","dev-save"])$("#"+id).disabled=!lcd;
+  for(const id of ["dev-led","dev-led-on"])$("#"+id).disabled=!led;
+  deviceRevision=s.revision;
+  $("#dev-msg").textContent="LCD PWM: "+(lcd?"disponibile":"non disponibile")+" · LED: "+(led?"disponibile":"non disponibile")+" · verifica fisica necessaria";
+}
+async function deviceRequest(save){
+  if(deviceBusy||save&&!deviceRevision)return;
+  deviceBusy=true;$("#dev-store").disabled=true;$("#dev-load").disabled=true;
+  try{
+    const headers={"X-Field-Read":"yes",...testAdminHeaders()};
+    const options={cache:"no-store",headers};
+    if(save){options.method="POST";Object.assign(headers,{"X-Field-Write":"device-settings","X-Config-Revision":deviceRevision,"Content-Type":"application/json"});
+      options.body=JSON.stringify({lcd_normal:Number($("#dev-normal").value),lcd_dim:Number($("#dev-dim").value),timeout_seconds:Number($("#dev-timeout").value),power_save:$("#dev-save").checked,led_enabled:$("#dev-led-on").checked,led_brightness:Number($("#dev-led").value),rotated:$("#dev-rotation").value==="180"});}
+    const res=await fetch("/api/field/device-settings",options);
+    if(!res.ok)throw Error(res.status+" "+await res.text());
+    deviceApply(await res.json());
+    if(save)$("#dev-msg").textContent="Salvataggio confermato dal dispositivo. Verificare display e riavvio.";
+  }catch(e){deviceRevision=null;$("#dev-msg").textContent="Esito non confermato: "+e.message;}
+  finally{deviceBusy=false;$("#dev-load").disabled=false;$("#dev-store").disabled=!deviceRevision;}
+}
+devicePanel.querySelector("#dev-load").addEventListener("click",()=>void deviceRequest(false));
+devicePanel.querySelector("#device-form").addEventListener("submit",e=>{e.preventDefault();void deviceRequest(true);});
+// Preserve existing listeners and backend guards; move engineering controls
+// out of operator pages. This is presentation separation, not authorization.
+const technicalPanel=document.createElement("section");technicalPanel.className="card lab-config";
+technicalPanel.innerHTML='<div style="padding:14px"><h3>Diagnostica e collaudo</h3><p class="small muted">Funzioni riservate alla verifica tecnica. Solo PC e dati sintetici. Nessuna autorizzazione produttiva.</p><p id="field-technical-status" role="status">Connessione…</p><div class="lab-files"><a class="btn secondary" href="/diagnostics">Diagnostica firmware</a></div></div>';
+technicalPanel.querySelector(".lab-files").append($("#test-settings"));
+const keyLabel=$("#field-admin-key").closest("label");
+const authBar=document.createElement("div");authBar.className="lab-fields";
+authBar.style.cssText="padding:10px 14px;border-bottom:1px solid var(--line)";
+authBar.append(keyLabel);settingsDialog.querySelector(".dialog-head").after(authBar);
+const networkNotice=document.createElement("section");networkNotice.className="card lab-config";
+networkNotice.innerHTML='<div style="padding:14px"><h3>Rete e backup</h3><p>Configurazione permanente protetta non disponibile in questa build.</p><p class="small muted">Le prove temporanee sono nella categoria Diagnostica e collaudo. Non utilizzare credenziali aziendali.</p></div>';
+const archiveNotice=document.createElement("p");archiveNotice.id="field-archive-unavailable";archiveNotice.className="small muted";
+archiveNotice.textContent="Lettura archivio disponibile in consultazione PC; chiusura e backup operativi non ancora abilitati.";
+fieldArchive.after(archiveNotice);
+const localHeading=$("#csv-input").closest("section").querySelector("h3");localHeading.textContent="Importazione CSV da PC";
+analytic.querySelector("summary").textContent="Parametri analitici e QC — configurare i valori approvati";
+print.querySelector("summary").textContent="Intestazione e stampa";
+const categoryNodes=[["Report e QC",[analytic,draftPanel]],["Stampa e logo",[print]],["Display e LED",[devicePanel]],["Rete e backup",[networkNotice]],["Diagnostica e collaudo",[technicalPanel,networkPanel,archiveTestPanel,smbPanel]]];
+const categoryButtons=[];
+function category(index){
+  categoryNodes.forEach(([,nodes],i)=>{for(const n of nodes)n.hidden=i!==index;categoryButtons[i].classList.toggle("active",i===index);});
+}
+for(const [index,[label,nodes]] of categoryNodes.entries()){
+  const b=document.createElement("button");b.type="button";b.textContent=label;
+  b.addEventListener("click",()=>category(index));settingsDialog.querySelector(".settings-nav").append(b);categoryButtons.push(b);
+  for(const n of nodes){settingsDialog.querySelector(".settings-form").append(n);if(n.tagName==="DETAILS")n.open=true;}
+}
+category(0);
+gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();});
+$("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
+settingsDialog.addEventListener("close",()=>{gear.focus();});
+document.querySelector(".nav-caption").textContent="Pre-rilascio";
+void fieldRefresh();setInterval(fieldRefresh,3000);
+
+// Preview-only controls, kept outside operator UI.
+document.title="Smart USB Manager — mockup allineato al firmware";
+const previewStrip=document.createElement("aside");
+previewStrip.setAttribute("aria-label","Controlli anteprima");
+previewStrip.style.cssText="position:sticky;bottom:0;z-index:90;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:#fff3d4;color:#392a0b;border-top:1px solid #d5bb78;font:13px system-ui";
+previewStrip.innerHTML='<strong>MOCKUP OFFLINE · dati sintetici</strong><span>Credenziale demo: demo1234. Nessuna comunicazione con il dongle.</span><button type="button" class="btn secondary" id="preview-demo-config">Prepara dati dimostrativi</button><button type="button" class="btn secondary" id="preview-reset">Ripristina anteprima</button>';
+document.body.append(previewStrip);
+document.getElementById("preview-demo-config").addEventListener("click",()=>{
+  document.getElementById("field-admin-key").value="demo1234";
+  document.getElementById("test-settings").click();
+  document.getElementById("report-operator").value="Operatore demo";
+  document.getElementById("print-site").value="Sede demo";
+  document.getElementById("print-asset").value="TURB-01";
+});
+document.getElementById("preview-reset").addEventListener("click",()=>location.reload());
+for(const a of document.querySelectorAll('a[href="/diagnostics"]')){
+  a.addEventListener("click",e=>{e.preventDefault();alert("Diagnostica simulata: nessun dispositivo collegato.");});
+}
+
+</script></body></html>
