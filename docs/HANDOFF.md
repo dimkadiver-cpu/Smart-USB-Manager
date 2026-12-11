@@ -1,5 +1,11 @@
 # Handoff — Smart USB Manager
 
+## Ripartenza corrente — credenziali c3 semplificate (11/12/2026)
+
+- Decisione utente approvata: PSK AP iniziale 12 caratteri casuali (alfabeto di 32 simboli maiuscoli/numerici non ambigui; 60 bit = 12 × 5), admin scelto dall'utente 8–63 byte, SSID SmartUSB-XXXXXX dagli ultimi 3 byte MAC. Non assumere unicità globale: verificare collisioni locali, estendere suffisso se necessario. SPEC 04 v1.1 e piano allineati.
+- Aggiornati record/generatore, validazione KDF, form e limite body HTTP, schermata LCD (password su una riga) e test. Record NVS v1 compatibile, vecchia PSK 24 hex mantenuta e ancora visualizzabile su due righe; nessuna rigenerazione o reset automatico. PBKDF2, rate limit, WPA2, CSRF e interlock invariati.
+- CI precedente [48885717779](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/48885717779): native, SMB, signed c1/c2 e c3f-setup success, esp32s3 in_progress al controllo. Ultimo commit codice/test [953239a](https://github.com/dimkadiver-cpu/Smart-USB-Manager/commit/953239a726ecd69ffca158e795707ec2682887ee). Nuova CI [48888619676](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/48888619676) in_progress al controllo. Nessuna prova fisica. Prossimo: STA/trial persistente e AP off/recovery come piano. Nessun flash, eFuse o merge.
+
 ## Ripartenza corrente — C3 commissioning HTTP isolato (11/12/2026)
 
 - Incremento precedente [48884693801](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/48884693801): native-tests success, altri cinque job ancora in_progress al controllo. KDF Mbed TLS e build target di quell'incremento non ancora verificati.
