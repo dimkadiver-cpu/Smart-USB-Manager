@@ -134,20 +134,28 @@ public:
             if(n==12?!strchr(alphabet,ch):
                 !((ch>='0'&&ch<='9')||(ch>='a'&&ch<='f')))return false;
         }
+        // Reuse the approved SETUP state, including heading, icon, footer
+        // and palette. Only its network/central content is extended.
         invalidate();
-        text(5,2,"WIFI SETUP",0xffff,2,2,1);
-        text(panel_center(strlen(ssid),2,1),17,ssid,0xffff,2,2,1);
-        text(5,32,"PASSWORD",0xffff,2,2,1);
+        show(PanelMode::SETUP,"192.168.4.1","SD ?","AP");
+        const auto style=panel_style(PanelMode::SETUP);
+        fill(0,15,160,46,0);
+        text(5,17,"WIFI AP",0xffff,2,2,1);
+        text(76,17,"192.168.4.1",0xffff,2,2,1);
+        text(panel_center(strlen(ssid),2,1),31,ssid,0xffff,2,2,1);
+        text(5,47,"PWD",style.color,1,1,1);
         if(n==12){
-            text(panel_center(n,3,1),47,password,0xffff,3,3,1);
+            text(22,45,password,0xffff,3,3,1);
         }else{
             char first[13]{},second[13]{};
             memcpy(first,password,12);memcpy(second,password+12,12);
-            text(5,43,first,0xffff,3,2,1);
-            text(5,55,second,0xffff,3,2,1);
+            text(22,42,first,0xffff,3,1,1);
+            text(22,52,second,0xffff,3,1,1);
             memset(first,0,sizeof(first));memset(second,0,sizeof(second));
         }
-        text(5,69,"192.168.4.1",0xffff,2,2,1);
+        // Force a complete ordinary-state redraw when credentials expire.
+        // Never cache any portion of the password in the LCD snapshot.
+        drawn_=false;
         return true;
 #else
         (void)ssid;(void)password;return false;
