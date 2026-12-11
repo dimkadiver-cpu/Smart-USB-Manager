@@ -1,4 +1,4 @@
-#include "c3_config_store.hpp"
+#include "c3_factory_setup.hpp"
 #include <cassert>
 #include <iostream>
 using namespace smartusb;
@@ -42,5 +42,32 @@ int main(){
     assert(reboot.factory(g)==LoadState::ABSENT);
     f.admin_configured=false;f.salt[0]=0;f.digest[0]=0;
     assert(!reboot.initialize_factory(f)); // orphan network cannot auto-reset
+    fake_nvs::reset();unsigned rng_calls=0;
+    auto rng=[&](uint8_t *p,size_t n){++rng_calls;std::memset(p,42,n);return true;};
+    assert(ensure_factory(s,g,rng)==SetupState::NEED_ADMIN&&rng_calls==1);
+    assert(ensure_factory(s,g,rng)==SetupState::NEED_ADMIN&&rng_calls==1);
+    g.admin_configured=true;g.salt[0]=1;g.digest[0]=2;
+    assert(s.configure_admin(g,true));
+    SmbProfile backup,check;
+    std::strcpy(backup.server,"files.lab");std::strcpy(backup.share,"Lab Data");
+    std::strcpy(backup.path,"Sede 1/Torbidita");std::strcpy(backup.user,"tester");
+    std::strcpy(backup.password,"fixture");
+    assert(!s.save_smb(backup,false)&&s.save_smb(backup,true));
+    assert(s.smb(check)==LoadState::VALID&&std::strcmp(check.path,backup.path)==0);
+    assert(ensure_factory(s,g,rng)==SetupState::CONFIGURED&&rng_calls==1);
+    g.salt[0]=3;g.digest[0]=4;
+    assert(!s.change_admin(g,false)&&s.change_admin(g,true));
+    assert(!s.change_admin(g,true));
+    std::strcpy(g.ap_password,"replacement-psk");
+    assert(!s.change_ap(g,false)&&s.change_ap(g,true));
+    fake_nvs::values["smb_v1"][3]=2;
+    assert(ensure_factory(s,g,rng)==SetupState::RECOVERY&&rng_calls==1);
+    assert(!s.save_smb(backup,true));
+    fake_nvs::values.erase("factory_v1");
+    assert(ensure_factory(s,g,rng)==SetupState::RECOVERY&&rng_calls==1);
+    fake_nvs::reset();
+    auto failed_rng=[](uint8_t *,size_t){return false;};
+    assert(ensure_factory(s,g,failed_rng)==SetupState::RECOVERY);
+    assert(s.factory(g)==LoadState::ABSENT);
     std::cout<<"c3 store PASS (mock NVS, not power-loss hardware evidence)\n";
 }
