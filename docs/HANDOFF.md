@@ -2,6 +2,10 @@
 
 Aggiornato 2026-12-11 — prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei, 403 admin con fix candidato CI PASS ma non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Prossimo incremento C4 + C5 (piano v1.9). Nessun rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5 e mockup approvato restano baseline.
 
+## Aggiornamento documentale C5 — 11/12/2026
+
+Creata [SPEC 03 v0.1 — OTA, migrazione flash e manutenzione](specs/03-ota-migration.md), commit 2e49f8d; link in SPEC 01 commit e593b04. Contratto candidato **da revisionare prima del codice**: due slot da 3 MiB, preservazione NVS storica, partizione separata per segreti proposta, firma nativa ESP-IDF senza Secure Boot hardware per collaudo, HTTPS verificato, manutenzione esclusiva e rollback. Nessuna programmazione eFuse autorizzata; HMAC NVS richiede procedura e approvazione separata. Il rilascio Hach non è risolto e l'OTA con USB_HOST resta bloccato. Prossimo passo: revisione SPEC 03, poi piano operativo e implementazione separabile C4/C5 sul branch esistente. Nessuna modifica firmware, flash, nuovo test, gate PASS o merge.
+
 ## Ripartenza prioritaria — dopo il primo collaudo TL2310 (11/12/2026, circa 10:15)
 
 **Prevale sulle sezioni storiche. Prima sessione di acquisizione sullo strumento riuscita secondo l'operatore; non ripartire da fase A.** Procedere con le correzioni emerse e con C4 + C5 del piano v1.9. Non dichiarare completato il gate 2 o 3 senza evidenze indipendenti di integrità e rilascio host.
