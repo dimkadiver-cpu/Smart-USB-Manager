@@ -56,6 +56,11 @@ int main() {
     assert(!reset.release(safe,false,true));
     assert(reset.release(safe,true,true));
     assert(!reset.blocks_storage());
+    Maintenance mismatch(true,BootInterlock::RELEASED,true);
+    assert(mismatch.state()==MaintenanceState::ERROR);
+    assert(!mismatch.confirm(true,true,true));
+    Maintenance missing(true,BootInterlock::ABSENT,true);
+    assert(missing.state()==MaintenanceState::ERROR);
     Maintenance pending(true,BootInterlock::HOLD,true);
     assert(!pending.confirm(true,false,true));
     assert(!pending.release(safe,true,true));

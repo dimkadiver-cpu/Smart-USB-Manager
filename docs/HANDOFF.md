@@ -2,6 +2,12 @@
 
 Aggiornato 2026-12-11 — prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei, 403 admin con fix candidato CI PASS ma non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Prossimo incremento C4 + C5 (piano v1.9). Nessun rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5 e mockup approvato restano baseline.
 
+## Incremento P0/P1/P2 — 11/12/2026
+
+P0: estratto il controllo indirizzo AP/password in helper puro (2baaf7a), integrato nell'admin PoC e aggiunti test IPv4, mapped IPv6, STA, IPv6 nativo, lunghezza/password errata. È una verifica dell'indirizzo di destinazione, non prova dell'interfaccia di ingresso; 403 fisico ancora da verificare. P1: modello puro Maintenance e test (bcd7406), HOLD fail-closed, rifiuto USB_HOST anche non busy, quiescenza, staging, cancel, conferma, rollback e release esplicito; **non ancora collegato a NVS, coordinatore, USB o endpoint OTA**. Corretto anche mismatch PENDING_VERIFY senza record HOLD e documentata generazione process-local (adapter dovrà aggiungere nonce di boot/sessione). P2: redraw LCD selettivo dei campi modificati, soppressione scritture LED identiche (26d0665), senza cambiare layout attuale, pin o luminosità; otto stati/attenuazione/PWM/rotazione/pulsante e refresh autonomo ancora aperti. Nessuna riduzione consumi misurata.
+
+Evidenze CI consultate: native-tests PASS per 2b4df63 (run 48755403105), 2baaf7a (48755640887), bcd7406 (48755738433); build esp32s3/SMB ancora in corso al controllo. Verificare anche CI HEAD dopo correzione e LCD/LED. Non flashare ancora. Nessun gate fisico nuovo; nessun merge, eFuse o layout OTA attivato. Proseguire P1 con profilo OTA separato fail-closed e adapter persistente/boot prima di start_usb, P2 e P3; non autorizzare handoff Hach o OTA su LAN fino ai rispettivi gate.
+
 ## Avvio implementazione C4/C5 — 11/12/2026
 
 SPEC 03 revisionata v0.2 (bf31401): bootstrap A, interlock persistente anche dopo rollback, NVS custom senza cifratura globale/auto-burn. [Piano operativo P0–P5](plans/2026-12-11-c4-c5-ota-implementation.md), commit 01c9a68. Avviato P1: partitions_ota.csv candidato NON attivo (87022cc), test statici (d506ae8), inclusione suite nativa (2b4df63). Esiti CI da verificare; nessun test fisico nuovo. Prossimo: verificare CI, profilo OTA separato e modello manutenzione, P0 regressioni admin, poi P2/P3/P4. Default legacy invariato; nessun flash/merge/eFuse. P1 non completato, OTA non funzionante.

@@ -21,7 +21,9 @@ class Maintenance {
 public:
     Maintenance(bool ota_profile, BootInterlock record, bool pending_verify) {
         // Even the first OTA boot starts held; only explicit reconciliation releases.
-        if (record == BootInterlock::INVALID) state_ = MaintenanceState::ERROR;
+        if (record == BootInterlock::INVALID ||
+            (pending_verify && record != BootInterlock::HOLD))
+            state_ = MaintenanceState::ERROR;
         else if (pending_verify) state_ = MaintenanceState::PENDING_VERIFY;
         else if (record == BootInterlock::HOLD ||
                  (ota_profile && record == BootInterlock::ABSENT))
@@ -38,7 +40,10 @@ public:
         state_ = MaintenanceState::HOLD;
         return true;
     }
-    // After reset all previous tokens are invalid; fresh trusted re-evaluation.
+    // This generation is process-local, not an HTTP authorization token.
+    // Adapters must bind it to a new boot/session nonce; after reboot, old
+    // external tokens must be rejected even if the generation repeats.
+    // Resume requires fresh trusted re-evaluation.
     bool resume_hold(const MaintenanceFacts &f, bool durable_hold) {
         if (state_ != MaintenanceState::HOLD || generation_ != 0 ||
             !entry_safe(f) || !durable_hold) return false;
