@@ -189,7 +189,7 @@ $("#field-originals").addEventListener("click",async()=>{
 const draftIds=["qc10","target","q10min","q10max","qc02","q02min","q02max","decimals","loq","high",
   "report-order","print-company","print-site","print-instrument","print-asset","print-logo-layout","loq-on","high-on","print-signature"];
 const draftPanel=document.createElement("section");draftPanel.className="card lab-card";
-draftPanel.innerHTML='<div class="card-head"><div><h3>Salvataggio impostazioni report</h3><p class="small muted">Parametri analitici e intestazione condivisi sul dispositivo. Logo immagine, operatore e data report restano temporanei.</p></div></div><div class="lab-files"><button id="draft-load" class="btn secondary">Carica configurazione</button><button id="draft-save" class="btn primary" disabled>Salva configurazione</button></div><p id="draft-status" class="small muted" role="status">Caricare prima la versione corrente.</p>';
+draftPanel.innerHTML='<div class="card-head"><div><h3>Salvataggio impostazioni report</h3><p class="small muted">Salvataggio condiviso tra Strumento, Personalizzazione e Report Manager. Richiede parametri analitici validi. Logo immagine, operatore e data report restano temporanei.</p></div></div><div class="lab-files"><button id="draft-load" class="btn secondary">Carica configurazione</button><button id="draft-save" class="btn primary" disabled>Salva configurazione</button></div><p id="draft-status" class="small muted" role="status">Caricare prima la versione corrente.</p>';
 fieldPanel.after(draftPanel);
 let draftRevision=null,draftBusy=false;
 const draftStatus=t=>$("#draft-status").textContent=t;
@@ -350,9 +350,9 @@ const settingsDialog=document.createElement("dialog");settingsDialog.id="field-s
 settingsDialog.className="dialog settings-dialog";
 settingsDialog.setAttribute("aria-label","Impostazioni Smart USB Manager");
 settingsDialog.style.cssText="margin:auto;color:var(--text);padding:0;max-width:calc(100vw - 24px)";
-settingsDialog.innerHTML='<div class="dialog-head"><h2>Impostazioni</h2><button class="btn secondary" id="field-settings-close" type="button">Chiudi</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot"><span class="small muted">Profilo pre-rilascio: usare esclusivamente credenziali di prova.</span></div>';
+settingsDialog.innerHTML='<div class="dialog-head"><div><div class="eyebrow">AMMINISTRAZIONE</div><h2>Impostazioni</h2></div><button class="icon-btn neutral-btn" id="field-settings-close" type="button" aria-label="Chiudi">'+fieldIcon("close",23)+'</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot"><span class="small muted">Pre-rilascio: usare solo credenziali di prova. Salvataggi separati per report e display; nessun salvataggio globale.</span></div>';
 document.body.append(settingsDialog);
-const style=document.createElement("style");style.textContent="#field-settings-dialog:not([open]){display:none!important}#field-settings-dialog::backdrop{background:#192c40aa}#field-settings-dialog [hidden]{display:none!important}@media(max-width:700px){#field-settings-dialog .settings-grid{display:block}#field-settings-dialog .settings-nav{flex-direction:row;flex-wrap:wrap;border-right:0}}";
+const style=document.createElement("style");style.textContent="#field-settings-dialog:not([open]){display:none!important}#field-settings-dialog::backdrop{background:#192c40aa}#field-settings-dialog [hidden]{display:none!important}#field-settings-dialog .settings-grid{min-height:0}#field-settings-dialog .settings-form{min-width:0}#field-settings-dialog .field-settings-section{display:grid;gap:12px}#field-settings-dialog .lab-fields{grid-template-columns:repeat(2,minmax(0,1fr))}#field-settings-dialog .lab-fields input,#field-settings-dialog .lab-fields select{min-width:0;max-width:100%}#field-settings-dialog .lab-files{flex-wrap:wrap}@media(max-width:700px){#field-settings-dialog .settings-grid{display:block}#field-settings-dialog .settings-nav{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}}@media(max-width:480px){#field-settings-dialog .lab-fields{grid-template-columns:minmax(0,1fr)}}";
 document.head.append(style);
 const analytic=$("#lab-settings").closest("details"),print=$("#print-company").closest("details");
 const devicePanel=document.createElement("section");devicePanel.className="card lab-config";
@@ -394,24 +394,60 @@ const keyLabel=$("#field-admin-key").closest("label");
 const authBar=document.createElement("div");authBar.className="lab-fields";
 authBar.style.cssText="padding:10px 14px;border-bottom:1px solid var(--line)";
 authBar.append(keyLabel);settingsDialog.querySelector(".dialog-head").after(authBar);
-const networkNotice=document.createElement("section");networkNotice.className="card lab-config";
-networkNotice.innerHTML='<div style="padding:14px"><h3>Rete e backup</h3><p>Configurazione permanente protetta non disponibile in questa build.</p><p class="small muted">Le prove temporanee sono nella categoria Diagnostica e collaudo. Non utilizzare credenziali aziendali.</p></div>';
+// Product categories match the approved mockup; do not expose simulated fields.
+function settingsSection(title,description){
+  const node=document.createElement("section");node.className="field-settings-section";
+  const heading=document.createElement("h3");heading.textContent=title;
+  const note=document.createElement("p");note.className="muted small";note.textContent=description;
+  node.append(heading,note);return node;
+}
+function settingsFields(section,ids){
+  const grid=document.createElement("div");grid.className="lab-fields";
+  for(const id of ids)grid.append($("#"+id).closest("label"));
+  section.append(grid);return grid;
+}
+const networkNotice=settingsSection("Rete e connessione","Configurazione permanente protetta, IP statico, DNS, fuso orario e NTP non disponibili in questa build. Le prove STA temporanee sono in Sistema e diagnostica. Non utilizzare credenziali aziendali.");
+const instrumentSettings=settingsSection("Configurazione strumento","Identità usata nell’intestazione del report. Cartella di acquisizione ed estensioni non configurabili in questa build.");
+settingsFields(instrumentSettings,["print-site","print-instrument","print-asset"]);
+const behaviorSettings=settingsSection("Comportamento operativo","L’apertura dell’interfaccia non sospende l’acquisizione. Ritorno automatico per inattività non disponibile; consultazione e ritorno restano limitati alle prove PC autorizzate.");
+const buttonNote=document.createElement("p");buttonNote.className="small muted";buttonNote.textContent="Pulsante fisico, se disponibile: pressione breve per risveglio LCD, da 3 a meno di 10 s per ritorno senza archiviare, da 10 s per setup AP. Collaudo fisico ancora necessario.";behaviorSettings.append(buttonNote);
+const brandingSettings=settingsSection("Personalizzazione aziendale","Nome del laboratorio e posizione del logo fanno parte della configurazione report; immagine del logo temporanea. Tema configurabile non disponibile.");
+settingsFields(brandingSettings,["print-company"]);
+brandingSettings.append($("#print-logo").closest(".lab-files"));
+const backupSettings=settingsSection("Backup SMB mensile","Backup operativo, pianificazione mensile, credenziali protette e pulizia dopo verifica non disponibili. Le prove SMB isolate restano in Sistema e diagnostica.");
+const reportSettings=settingsSection("Report Manager","Configurare soglie e valori approvati dal laboratorio. NTU fissa. Operatore e ordinamento corrente restano nella schermata Misurazioni; alias e titolo personalizzato non disponibili.");
+settingsFields(reportSettings,["print-date","print-signature"]);
+reportSettings.append(analytic);
+print.remove();
 const archiveNotice=document.createElement("p");archiveNotice.id="field-archive-unavailable";archiveNotice.className="small muted";
 archiveNotice.textContent="Lettura archivio disponibile in consultazione PC; chiusura e backup operativi non ancora abilitati.";
 fieldArchive.after(archiveNotice);
 const localHeading=$("#csv-input").closest("section").querySelector("h3");localHeading.textContent="Importazione CSV da PC";
 analytic.querySelector("summary").textContent="Parametri analitici e QC — configurare i valori approvati";
-print.querySelector("summary").textContent="Intestazione e stampa";
-const categoryNodes=[["Report e QC",[analytic,draftPanel]],["Stampa e logo",[print]],["Display e LED",[devicePanel]],["Rete e backup",[networkNotice]],["Diagnostica e collaudo",[technicalPanel,networkPanel,archiveTestPanel,smbPanel]]];
+analytic.open=true;
+const categoryNodes=[
+  ["Rete e connessione","wifi",[networkNotice]],
+  ["Strumento","flask",[instrumentSettings]],
+  ["Comportamento","sliders",[behaviorSettings]],
+  ["Display e LED","monitor",[devicePanel]],
+  ["Personalizzazione","building",[brandingSettings]],
+  ["Backup SMB","cloud",[backupSettings]],
+  ["Report Manager","table",[reportSettings]],
+  ["Sistema e diagnostica","cpu",[technicalPanel,networkPanel,archiveTestPanel,smbPanel]],
+];
 const categoryButtons=[];
 function category(index){
-  categoryNodes.forEach(([,nodes],i)=>{for(const n of nodes)n.hidden=i!==index;categoryButtons[i].classList.toggle("active",i===index);});
+  categoryNodes.forEach(([, ,nodes],i)=>{for(const n of nodes)n.hidden=i!==index;categoryButtons[i].classList.toggle("active",i===index);categoryButtons[i].setAttribute("aria-current",i===index?"true":"false");});
+  // One real report record spans these three categories; never imply an atomic save of unrelated APIs.
+  draftPanel.hidden=![1,4,6].includes(index);
 }
-for(const [index,[label,nodes]] of categoryNodes.entries()){
-  const b=document.createElement("button");b.type="button";b.textContent=label;
+for(const [index,[label,icon,nodes]] of categoryNodes.entries()){
+  const b=document.createElement("button");b.type="button";b.innerHTML=fieldIcon(icon);
+  const caption=document.createElement("span");caption.textContent=label;b.append(caption);
   b.addEventListener("click",()=>category(index));settingsDialog.querySelector(".settings-nav").append(b);categoryButtons.push(b);
   for(const n of nodes){settingsDialog.querySelector(".settings-form").append(n);if(n.tagName==="DETAILS")n.open=true;}
 }
+settingsDialog.querySelector(".settings-form").append(draftPanel);
 category(0);
 gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();});
 $("#field-settings-close").addEventListener("click",()=>settingsDialog.close());

@@ -154,7 +154,18 @@ const test=async function(csv,fieldMode){
       throw Error("Unexpected request "+url);
     };
     try{
-      gear.click();assert(settingsDialog.open,"single settings dialog opens");$("#field-settings-close").click();assert(!settingsDialog.open,"settings dialog closes");
+      gear.click();assert(settingsDialog.open,"single settings dialog opens");
+      const expectedCategories=["Rete e connessione","Strumento","Comportamento","Display e LED","Personalizzazione","Backup SMB","Report Manager","Sistema e diagnostica"];
+      assert(categoryButtons.map(b=>b.textContent).join("|")===expectedCategories.join("|"),"approved settings category order");
+      assert(!networkNotice.hidden&&draftPanel.hidden&&networkPanel.hidden,"network production notice without test controls");
+      categoryButtons[1].click();assert(!instrumentSettings.hidden&&!draftPanel.hidden&&instrumentSettings.contains($("#print-instrument")),"instrument and shared draft");
+      categoryButtons[3].click();assert(!devicePanel.hidden&&draftPanel.hidden,"separate device save");
+      categoryButtons[4].click();assert(brandingSettings.contains($("#print-company"))&&brandingSettings.contains($("#print-logo"))&&!draftPanel.hidden,"branding preserves controls");
+      categoryButtons[5].click();assert(!backupSettings.hidden&&smbPanel.hidden&&draftPanel.hidden,"backup availability explicit");
+      categoryButtons[6].click();assert(reportSettings.contains($("#qc10"))&&reportSettings.contains($("#print-signature"))&&!draftPanel.hidden,"report fields and shared draft");
+      categoryButtons[7].click();assert(!technicalPanel.hidden&&!networkPanel.hidden&&!archiveTestPanel.hidden&&!smbPanel.hidden&&draftPanel.hidden,"diagnostics isolated");
+      for(const id of draftIds)assert(document.querySelectorAll("#"+id).length===1,"unique settings control "+id);
+      $("#field-settings-close").click();assert(!settingsDialog.open,"settings dialog closes");
       await fieldRefresh();assert($("#field-load").disabled,"USB owner denies read control");
       assert(!$("#field-gate").hidden&&$("#field-gate-title").textContent==="Acquisizione in corso","acquisition state card");
       assert($("#measurements-view .field-workspace").hidden,"results hidden during acquisition");
