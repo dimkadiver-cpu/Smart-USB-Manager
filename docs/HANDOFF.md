@@ -2,6 +2,10 @@
 
 Aggiornato 2026-12-11 — prima acquisizione TL2310 riuscita secondo operatore, USB MSC + AP/HTTP simultanei, 403 admin con fix candidato CI PASS ma non installato. Gate 1–3 PARTIAL, gate 4 BLOCKED, gate 5 NOT-RUN. Prossimo incremento C4 + C5 (piano v1.9). Nessun rilascio o merge. SPEC 01 v1.7, SPEC 02 v0.5 e mockup approvato restano baseline.
 
+## Avvio implementazione C4/C5 — 11/12/2026
+
+SPEC 03 revisionata v0.2 (bf31401): bootstrap A, interlock persistente anche dopo rollback, NVS custom senza cifratura globale/auto-burn. [Piano operativo P0–P5](plans/2026-12-11-c4-c5-ota-implementation.md), commit 01c9a68. Avviato P1: partitions_ota.csv candidato NON attivo (87022cc), test statici (d506ae8), inclusione suite nativa (2b4df63). Esiti CI da verificare; nessun test fisico nuovo. Prossimo: verificare CI, profilo OTA separato e modello manutenzione, P0 regressioni admin, poi P2/P3/P4. Default legacy invariato; nessun flash/merge/eFuse. P1 non completato, OTA non funzionante.
+
 ## Aggiornamento documentale C5 — 11/12/2026
 
 Creata [SPEC 03 v0.1 — OTA, migrazione flash e manutenzione](specs/03-ota-migration.md), commit 2e49f8d; link in SPEC 01 commit e593b04. Contratto candidato **da revisionare prima del codice**: due slot da 3 MiB, preservazione NVS storica, partizione separata per segreti proposta, firma nativa ESP-IDF senza Secure Boot hardware per collaudo, HTTPS verificato, manutenzione esclusiva e rollback. Nessuna programmazione eFuse autorizzata; HMAC NVS richiede procedura e approvazione separata. Il rilascio Hach non è risolto e l'OTA con USB_HOST resta bloccato. Prossimo passo: revisione SPEC 03, poi piano operativo e implementazione separabile C4/C5 sul branch esistente. Nessuna modifica firmware, flash, nuovo test, gate PASS o merge.
