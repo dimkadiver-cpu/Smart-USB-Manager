@@ -7,11 +7,51 @@ static smartusb::AdminSession probe_session;
 static uint8_t probe_admin_digest[32]{};
 static uint8_t probe_cert[4096]{},probe_key[4096]{};
 static size_t probe_cert_len=0,probe_key_len=0;
-static constexpr const char *PROBE_ORIGIN="https://192.168.4.1";
+static smartusb::SecureStaStore *probe_store=nullptr;
+static std::atomic<bool> probe_tick_queued{false};
 static uint64_t probe_now(){return static_cast<uint64_t>(esp_timer_get_time()/1000);}
 static bool probe_header(httpd_req_t *req,const char *key,const char *expected){
     char buf[128]{};
     return httpd_req_get_hdr_value_str(req,key,buf,sizeof(buf))==ESP_OK&&strcmp(buf,expected)==0;
+}
+// Socket destination and peer, not a client-provided interface label.
+// Direct IPv4 only (including mapped IPv6); overlapping AP/STA networks
+// cannot establish a distinct STA proof in this test profile.
+static bool probe_ipv4(const sockaddr_storage &s,socklen_t n,uint32_t &out){
+    if(s.ss_family==AF_INET&&n>=sizeof(sockaddr_in)){
+        out=reinterpret_cast<const sockaddr_in*>(&s)->sin_addr.s_addr;return true;
+    }
+#if CONFIG_LWIP_IPV6
+    if(s.ss_family==AF_INET6&&n>=sizeof(sockaddr_in6)){
+        const auto *v=reinterpret_cast<const sockaddr_in6*>(&s);
+        const uint8_t prefix[12]={0,0,0,0,0,0,0,0,0,0,255,255};
+        if(memcmp(v->sin6_addr.s6_addr,prefix,12)==0){memcpy(&out,v->sin6_addr.s6_addr+12,4);return true;}
+    }
+#endif
+    return false;
+}
+static bool probe_socket(httpd_req_t *req,bool require_sta){
+    sockaddr_storage local{},peer{};socklen_t n=sizeof(local),pn=sizeof(peer);
+    const int fd=httpd_req_to_sockfd(req);
+    uint32_t dst=0,src=0;
+    if(getsockname(fd,reinterpret_cast<sockaddr*>(&local),&n)!=0||
+       getpeername(fd,reinterpret_cast<sockaddr*>(&peer),&pn)!=0||
+       !probe_ipv4(local,n,dst)||!probe_ipv4(peer,pn,src))return false;
+    esp_netif_ip_info_t ap{},sta{};
+    const bool ap_ok=field_ap&&esp_netif_is_netif_up(field_ap)&&esp_netif_get_ip_info(field_ap,&ap)==ESP_OK&&ap.ip.addr;
+    const bool sta_ok=field_network_connected()&&esp_netif_get_ip_info(field_sta,&sta)==ESP_OK&&sta.ip.addr;
+    const bool via_ap=ap_ok&&dst==ap.ip.addr&&(src&ap.netmask.addr)==(ap.ip.addr&ap.netmask.addr);
+    const bool via_sta=sta_ok&&ap_ok&&dst==sta.ip.addr&&dst!=ap.ip.addr&&sta.netmask.addr&&ap.netmask.addr&&
+        (src&sta.netmask.addr)==(sta.ip.addr&sta.netmask.addr)&&
+        (src&ap.netmask.addr)!=(ap.ip.addr&ap.netmask.addr)&&
+        (sta.ip.addr&ap.netmask.addr)!=(ap.ip.addr&ap.netmask.addr)&&
+        (ap.ip.addr&sta.netmask.addr)!=(sta.ip.addr&sta.netmask.addr);
+    if(require_sta?!via_sta:!(via_ap||via_sta))return false;
+    esp_ip4_addr_t ip{};ip.addr=dst;
+    char host[16]{},origin[32]{};
+    snprintf(host,sizeof(host),IPSTR,IP2STR(&ip));
+    snprintf(origin,sizeof(origin),"https://%s",host);
+    return probe_header(req,"Host",host)&&probe_header(req,"Origin",origin);
 }
 static bool probe_cookie(httpd_req_t *req,char (&token)[65]){
     // One exact cookie only, never accept a substring or duplicate cookie.
@@ -38,7 +78,7 @@ static esp_err_t probe_reject(httpd_req_t *req,const char *status,const char *bo
     probe_reply(req,status,body);return ESP_FAIL; // close if unread body
 }
 static esp_err_t probe_login(httpd_req_t *req){
-    if(!probe_header(req,"Origin",PROBE_ORIGIN)||!probe_header(req,"Content-Type","text/plain")||req->content_len!=64)
+    if(!probe_socket(req,false)||!probe_header(req,"Content-Type","text/plain")||req->content_len!=64)
         return probe_reject(req,"400 Bad Request","Invalid login request");
     const auto now=probe_now();
     if(!probe_session.may_login(now))return probe_reject(req,"429 Too Many Requests","Login temporarily blocked");
@@ -69,18 +109,89 @@ static esp_err_t probe_login(httpd_req_t *req){
     if(err!=ESP_OK)probe_session.clear();
     return err;
 }
+static bool probe_mutation(httpd_req_t *req,bool sta){
+    char token[65]{},csrf[65]{};
+    const bool valid=probe_cookie(req,token)&&
+        httpd_req_get_hdr_value_str(req,"X-CSRF-Token",csrf,sizeof(csrf))==ESP_OK&&
+        probe_session.mutation(token,64,csrf,strlen(csrf),probe_socket(req,sta),probe_now());
+    smartusb::wipe_secret(token,sizeof(token));smartusb::wipe_secret(csrf,sizeof(csrf));
+    return valid;
+}
+static esp_err_t probe_trial(httpd_req_t *req){
+    if(!probe_mutation(req,false)||!probe_header(req,"Content-Type","application/json"))
+        return probe_reject(req,"403 Forbidden","Authentication or origin rejected");
+    if(!probe_store||!probe_store->ready()||network_trial||ownership.busy())
+        return probe_reject(req,"409 Conflict","Trial unavailable");
+    cJSON *root=field_read_json(req,512);
+    smartusb::StaProfile p;
+    const bool valid=cJSON_IsObject(root)&&cJSON_GetArraySize(root)==3&&
+        field_str(root,"ssid",32,p.ssid,1)&&field_str(root,"password",63,p.password,8)&&
+        field_str(root,"hostname",31,p.hostname,1)&&smartusb::valid_sta(p);
+    if(root){
+        auto *pw=cJSON_GetObjectItemCaseSensitive(root,"password");
+        if(cJSON_IsString(pw))smartusb::wipe_secret(pw->valuestring,strlen(pw->valuestring));
+        cJSON_Delete(root);
+    }
+    const bool started=valid&&field_network_begin(p.ssid,p.password,p.hostname,true);
+    smartusb::wipe_secret(&p,sizeof(p));
+    if(!started)return probe_reject(req,"409 Conflict","Invalid or unavailable trial");
+    return probe_reply(req,"202 Accepted","Trial started; authenticate and confirm via STA within 120 s. AP retained.");
+}
+static esp_err_t probe_confirm(httpd_req_t *req){
+    const bool auth=!req->content_len&&probe_mutation(req,true);
+    const bool current=field_network_connected()&&network_ip_epoch.load()!=network_trial_epoch;
+    if(!smartusb::sta_commit_allowed(auth,auth,network_trial&&network_secure_trial,
+            field_trial_matches(),current,probe_now(),network_trial_deadline)||
+       !probe_store||!probe_store->ready()||ownership.busy())
+        return probe_reject(req,"409 Conflict","Authenticated current STA trial required");
+    wifi_config_t cfg{};
+    smartusb::StaProfile p;
+    const char *host=nullptr;
+    bool valid=esp_wifi_get_config(WIFI_IF_STA,&cfg)==ESP_OK&&
+        esp_netif_get_hostname(field_sta,&host)==ESP_OK&&host&&strlen(host)<sizeof(p.hostname);
+    if(valid){
+        memcpy(p.ssid,cfg.sta.ssid,sizeof(cfg.sta.ssid));
+        memcpy(p.password,cfg.sta.password,sizeof(cfg.sta.password));
+        strcpy(p.hostname,host);
+        valid=smartusb::valid_sta(p)&&memcmp(cfg.sta.ssid,network_trial_ssid,32)==0;
+    }
+    smartusb::wipe_secret(&cfg,sizeof(cfg));
+    const auto epoch=network_ip_epoch.load();
+    valid=valid&&field_network_connected()&&field_trial_matches()&&probe_socket(req,true)&&
+        epoch==network_ip_epoch.load()&&probe_now()<network_trial_deadline;
+    const auto err=valid?probe_store->save_confirmed(p,true):ESP_ERR_INVALID_STATE;
+    smartusb::wipe_secret(&p,sizeof(p));
+    if(err!=ESP_OK){
+        // An uncertain flash commit is not claimed to have rolled back.
+        // Leave AP on and report failure; inspect protected storage on reboot.
+        field_network_restore();network_result="SAVE_UNCERTAIN";
+        return probe_reject(req,"503 Service Unavailable","Save not confirmed; inspect protected storage");
+    }
+    network_trial=false;network_secure_trial=false;
+    smartusb::wipe_secret(&network_previous,sizeof(network_previous));
+    smartusb::wipe_secret(network_previous_host,sizeof(network_previous_host));
+    network_result="PERSISTED";
+    return probe_reply(req,"200 OK","STA configuration persisted and read back. AP retained.");
+}
 static esp_err_t probe_status(httpd_req_t *req){
     char token[65]{};
     bool valid=probe_cookie(req,token)&&probe_session.authorized(token,64,probe_now());
     smartusb::wipe_secret(token,sizeof(token));
     if(!valid)return probe_reply(req,"403 Forbidden","Authentication required");
-    return probe_reply(req,"200 OK","HTTPS maintenance probe; MSC disabled; no OTA");
+    esp_netif_ip_info_t info{};char ip[16]="";
+    if(field_network_connected()&&esp_netif_get_ip_info(field_sta,&info)==ESP_OK)
+        snprintf(ip,sizeof(ip),IPSTR,IP2STR(&info.ip));
+    char body[256]{};
+    snprintf(body,sizeof(body),"{\"sta_ip\":\"%s\",\"result\":\"%s\",\"trial\":%s,\"ap_retained\":true,\"msc\":false}",
+        ip,network_result,network_trial?"true":"false");
+    httpd_resp_set_type(req,"application/json");httpd_resp_set_hdr(req,"Cache-Control","no-store");
+    return httpd_resp_sendstr(req,body);
 }
 static esp_err_t probe_logout(httpd_req_t *req){
     char token[65]{},csrf[65]{};
     bool valid=!req->content_len&&probe_cookie(req,token)&&
         httpd_req_get_hdr_value_str(req,"X-CSRF-Token",csrf,sizeof(csrf))==ESP_OK&&
-        probe_session.mutation(token,64,csrf,strlen(csrf),probe_header(req,"Origin",PROBE_ORIGIN),probe_now());
+        probe_session.mutation(token,64,csrf,strlen(csrf),probe_socket(req,false),probe_now());
     smartusb::wipe_secret(token,sizeof(token));smartusb::wipe_secret(csrf,sizeof(csrf));
     if(!valid)return probe_reject(req,"403 Forbidden","Logout rejected");
     probe_session.clear();
@@ -95,7 +206,16 @@ static bool probe_read(nvs_handle_t h,const char *key,uint8_t *buf,size_t cap,si
     len=cap;
     return nvs_get_blob(h,key,buf,&len)==ESP_OK&&len>0&&len<=cap;
 }
-static bool start_https_probe(){
+static void probe_tick_work(void *){
+    field_network_tick();
+    probe_tick_queued.store(false);
+}
+static void probe_tick(void *server){
+    if(probe_tick_queued.exchange(true))return;
+    if(httpd_queue_work(static_cast<httpd_handle_t>(server),probe_tick_work,nullptr)!=ESP_OK)
+        probe_tick_queued.store(false);
+}
+static bool start_https_probe(smartusb::SecureStaStore &store){
     nvs_handle_t h;
     if(nvs_open_from_partition("secure_cfg","https_probe",NVS_READONLY,&h)!=ESP_OK)return false;
     uint8_t ap_password[64]{};size_t ap_len=0,digest_len=0;
@@ -108,37 +228,63 @@ static bool start_https_probe(){
     valid=valid&&digest_or&&memchr(ap_password,0,ap_len)==nullptr&&
         probe_cert[probe_cert_len-1]==0&&probe_key[probe_key_len-1]==0;
     if(!valid){smartusb::wipe_secret(ap_password,sizeof(ap_password));smartusb::wipe_secret(probe_key,sizeof(probe_key));smartusb::wipe_secret(probe_admin_digest,sizeof(probe_admin_digest));return false;}
-    // Open only the isolated AP, using a previously provisioned secret, no STA.
+    // Protected AP remains active throughout STA trial and confirmation.
     if(!ok(esp_netif_init(),"Probe netif")||!ok(esp_event_loop_create_default(),"Probe event loop")){
         smartusb::wipe_secret(ap_password,sizeof(ap_password));return false;
     }
     field_ap=esp_netif_create_default_wifi_ap();
-    wifi_init_config_t init=WIFI_INIT_CONFIG_DEFAULT();
+    field_sta=esp_netif_create_default_wifi_sta();
+    wifi_init_config_t init=WIFI_INIT_CONFIG_DEFAULT();init.nvs_enable=0;
     wifi_config_t cfg{};
     constexpr char name[]="SmartUSB-Secure-Test";
     memcpy(cfg.ap.ssid,name,sizeof(name)-1);cfg.ap.ssid_len=sizeof(name)-1;
     memcpy(cfg.ap.password,ap_password,ap_len);
     cfg.ap.authmode=WIFI_AUTH_WPA2_PSK;cfg.ap.max_connection=1;cfg.ap.channel=1;
     smartusb::wipe_secret(ap_password,sizeof(ap_password));
-    bool up=field_ap&&esp_wifi_init(&init)==ESP_OK&&esp_wifi_set_storage(WIFI_STORAGE_RAM)==ESP_OK&&
+    bool up=field_ap&&field_sta&&esp_netif_set_hostname(field_sta,"smartusb-test")==ESP_OK&&esp_wifi_init(&init)==ESP_OK&&esp_wifi_set_storage(WIFI_STORAGE_RAM)==ESP_OK&&
         esp_wifi_set_mode(WIFI_MODE_AP)==ESP_OK&&esp_wifi_set_config(WIFI_IF_AP,&cfg)==ESP_OK;
     smartusb::wipe_secret(&cfg,sizeof(cfg));
-    if(!up||esp_wifi_start()!=ESP_OK){esp_wifi_stop();return false;}
+    if(!up||esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,field_network_event,nullptr)!=ESP_OK||
+       esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,field_network_event,nullptr)!=ESP_OK||
+       esp_wifi_start()!=ESP_OK){esp_wifi_stop();return false;}
+    network_event_ready=true;probe_store=&store;
+    smartusb::StaProfile saved;
+    const auto load=store.load(saved);
+    if(load==ESP_OK){
+        wifi_config_t sta{};
+        memcpy(sta.sta.ssid,saved.ssid,strlen(saved.ssid));
+        memcpy(sta.sta.password,saved.password,strlen(saved.password));
+        sta.sta.threshold.authmode=WIFI_AUTH_WPA2_PSK;
+        network_configured=esp_netif_set_hostname(field_sta,saved.hostname)==ESP_OK&&
+            esp_wifi_set_mode(WIFI_MODE_APSTA)==ESP_OK&&esp_wifi_set_config(WIFI_IF_STA,&sta)==ESP_OK;
+        smartusb::wipe_secret(&sta,sizeof(sta));
+        if(network_configured){
+            network_attempted=true;network_last_attempt=probe_now();
+            esp_wifi_connect();network_result="LOADED";
+        }else{esp_wifi_set_mode(WIFI_MODE_AP);network_result="LOAD_CONFIG_FAILED";}
+    }else if(load!=ESP_ERR_NVS_NOT_FOUND)network_result="LOAD_FAILED";
+    smartusb::wipe_secret(&saved,sizeof(saved));
+    network_policy.reset(probe_now());
     httpd_ssl_config_t ssl=HTTPD_SSL_CONFIG_DEFAULT();
     ssl.servercert=probe_cert;ssl.servercert_len=probe_cert_len;
     ssl.prvtkey_pem=probe_key;ssl.prvtkey_len=probe_key_len;
-    ssl.httpd.max_open_sockets=2;ssl.httpd.max_uri_handlers=5;
+    ssl.httpd.max_open_sockets=2;ssl.httpd.max_uri_handlers=8;
     ssl.httpd.stack_size=12288;ssl.session_tickets=false;ssl.tls_handshake_timeout_ms=5000;
     httpd_handle_t server=nullptr;
     if(httpd_ssl_start(&server,&ssl)!=ESP_OK){esp_wifi_stop();return false;}
     const struct {const char *path;httpd_method_t method;esp_err_t(*fn)(httpd_req_t*);} routes[]={
         {"/",HTTP_GET,probe_root},{"/api/admin/login",HTTP_POST,probe_login},
-        {"/api/admin/status",HTTP_GET,probe_status},{"/api/admin/logout",HTTP_POST,probe_logout}
+        {"/api/admin/status",HTTP_GET,probe_status},{"/api/admin/logout",HTTP_POST,probe_logout},
+        {"/api/admin/network/trial",HTTP_POST,probe_trial},{"/api/admin/network/confirm",HTTP_POST,probe_confirm}
     };
     for(const auto &r:routes){
         httpd_uri_t u{};u.uri=r.path;u.method=r.method;u.handler=r.fn;
         if(httpd_register_uri_handler(server,&u)!=ESP_OK){httpd_ssl_stop(server);esp_wifi_stop();return false;}
     }
+    esp_timer_create_args_t tick{};tick.callback=probe_tick;tick.arg=server;tick.name="secure_net";
+    esp_timer_handle_t handle=nullptr;
+    if(esp_timer_create(&tick,&handle)!=ESP_OK){httpd_ssl_stop(server);esp_wifi_stop();return false;}
+    if(esp_timer_start_periodic(handle,500000)!=ESP_OK){esp_timer_delete(handle);httpd_ssl_stop(server);esp_wifi_stop();return false;}
     ESP_LOGI(TAG,"Isolated HTTPS probe started; no HTTP fallback, no MSC");
     return true;
 }

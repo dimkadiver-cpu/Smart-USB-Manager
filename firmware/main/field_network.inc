@@ -5,6 +5,7 @@
 static smartusb::NetworkPolicy network_policy;
 static bool network_configured=false;
 static bool network_trial=false;
+static bool network_secure_trial=false;
 static bool network_previous_configured=false;
 static wifi_config_t network_previous{};
 static char network_previous_host[32]{};
@@ -30,7 +31,7 @@ static bool field_network_connected(){
     return network_event_ready&&network_got_ip.load()&&field_sta_connected();
 }
 static bool field_network_restore(){
-    network_trial=false;
+    network_trial=false;network_secure_trial=false;
     network_got_ip.store(false);
     esp_wifi_disconnect();
     esp_err_t err=esp_netif_set_hostname(field_sta,network_previous_host);
@@ -49,22 +50,28 @@ static bool field_network_restore(){
 static uint32_t network_trial_epoch=0;
 static uint8_t network_trial_ssid[32]{};
 static uint64_t network_no_ip_since=0;
+static bool field_trial_matches(){
+    wifi_ap_record_t associated{};
+    return esp_wifi_sta_get_ap_info(&associated)==ESP_OK&&
+        memcmp(associated.ssid,network_trial_ssid,sizeof(network_trial_ssid))==0;
+}
 static void field_network_tick(){
     if(!network_event_ready||ownership.busy())return;
     const uint64_t now=static_cast<uint64_t>(esp_timer_get_time()/1000);
     const bool ready=field_network_connected();
     if(network_trial){
         // A fresh DHCP event is mandatory, not a stale IP from previous STA.
-        wifi_ap_record_t associated{};
-        const bool matching=esp_wifi_sta_get_ap_info(&associated)==ESP_OK&&
-            memcmp(associated.ssid,network_trial_ssid,sizeof(network_trial_ssid))==0;
-        if(ready&&matching&&network_ip_epoch.load()!=network_trial_epoch){
-            network_trial=false;network_result="CONNECTED_RAM";
-            memset(&network_previous,0,sizeof(network_previous));
-            memset(network_previous_host,0,sizeof(network_previous_host));
-        }else if(now>=network_trial_deadline){
+        if(now>=network_trial_deadline){
             field_network_restore();return;
         }
+        if(ready&&field_trial_matches()&&network_ip_epoch.load()!=network_trial_epoch){
+            if(network_secure_trial)network_result="AWAITING_STA_CONFIRM";
+            else{
+                network_trial=false;network_result="CONNECTED_RAM";
+                memset(&network_previous,0,sizeof(network_previous));
+                memset(network_previous_host,0,sizeof(network_previous_host));
+            }
+        }else if(network_secure_trial)network_result="CONNECTING";
     }
     smartusb::NetworkFacts facts;
     facts.configured=network_configured;facts.sta_ready=ready;
@@ -93,7 +100,7 @@ static void field_network_tick(){
         if(esp_wifi_connect()!=ESP_OK&&!network_trial)network_result="RETRY";
     }
 }
-static bool field_network_begin(const char *ssid,const char *password,const char *hostname){
+static bool field_network_begin(const char *ssid,const char *password,const char *hostname,bool secure=false){
     if(!network_event_ready||network_trial||!field_ap||!esp_netif_is_netif_up(field_ap))return false;
     const char *prior=nullptr;
     if(esp_netif_get_hostname(field_sta,&prior)!=ESP_OK||!prior||strlen(prior)>=sizeof(network_previous_host))return false;
@@ -118,7 +125,8 @@ static bool field_network_begin(const char *ssid,const char *password,const char
     memcpy(network_trial_ssid,ssid,strlen(ssid));
     network_no_ip_since=0;
     network_trial=true;network_configured=true;
-    network_trial_deadline=now+60000;
+    network_secure_trial=secure;
+    network_trial_deadline=now+(secure?120000:60000);
     network_policy.reset(now);
     network_attempted=true;network_last_attempt=now;
     network_result="CONNECTING";

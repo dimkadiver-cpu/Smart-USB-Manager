@@ -7,6 +7,12 @@ struct NetworkFacts {
     bool recovery_available=false, admin_ready=false, proof=false, ap_clients=true;
     bool setup=false, auto_off=false;
 };
+// The HTTPS adapter supplies authenticated request and observed socket facts.
+// No client-provided "reachable" flag can authorize persistence.
+inline bool sta_commit_allowed(bool authenticated,bool sta_socket,bool trial,
+        bool matching,bool current_ip,uint64_t now,uint64_t deadline){
+    return authenticated&&sta_socket&&trial&&matching&&current_ip&&now<deadline;
+}
 class NetworkPolicy {
 public:
     void reset(uint64_t now){next_=now;delay_=1000;stable_=false;}

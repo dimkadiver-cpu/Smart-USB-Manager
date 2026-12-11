@@ -362,7 +362,7 @@ refresh();setInterval(refresh,2000);
     const bool sta_enabled=strlen(sta_ssid)>0&&strlen(sta_ssid)<=32&&strlen(sta_password)>=8&&strlen(sta_password)<=63;
     field_sta=esp_netif_create_default_wifi_sta();
     if(!field_sta||esp_netif_set_hostname(field_sta,CONFIG_SMART_USB_POC_HOSTNAME)!=ESP_OK)return false;
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();init.nvs_enable=0;
     if (!ok(esp_wifi_init(&init), "Wi-Fi init") ||
         !ok(esp_wifi_set_storage(WIFI_STORAGE_RAM), "Wi-Fi RAM config") ||
         !ok(esp_wifi_set_mode(sta_enabled?WIFI_MODE_APSTA:WIFI_MODE_AP), "Wi-Fi AP mode")) return false;
@@ -458,7 +458,7 @@ extern "C" void app_main() {
     ESP_LOGI(TAG,"Secure partition probe: %s (no credentials written)",esp_err_to_name(secure_result));
 #ifdef CONFIG_SMART_USB_HTTPS_PROBE
     if(secure_result==ESP_OK){
-        if(!start_https_probe())ESP_LOGW(TAG,"HTTPS probe unavailable; no HTTP fallback");
+        if(!start_https_probe(secure_store))ESP_LOGW(TAG,"HTTPS probe unavailable; no HTTP fallback");
     }
 #endif
 #endif

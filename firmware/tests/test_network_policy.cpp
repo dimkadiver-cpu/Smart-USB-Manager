@@ -24,5 +24,12 @@ int main(){
     assert(p.tick(f,100000)==NetworkAction::NONE);
     p.reset(110000);f.sta_ready=false;
     assert(p.tick(f,110000)==NetworkAction::CONNECT);
+    assert(sta_commit_allowed(true,true,true,true,true,99,100));
+    assert(!sta_commit_allowed(true,true,true,true,true,100,100));
+    assert(!sta_commit_allowed(true,false,true,true,true,99,100));
+    assert(!sta_commit_allowed(false,true,true,true,true,99,100));
+    assert(!sta_commit_allowed(true,true,true,false,true,99,100));
+    assert(!sta_commit_allowed(true,true,true,true,false,99,100));
+    assert(!sta_commit_allowed(true,true,false,true,true,99,100));
     std::puts("network policy PASS");
 }
