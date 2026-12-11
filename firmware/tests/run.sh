@@ -37,6 +37,8 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/c3_smb_record"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_http_session.cpp -o "$tmp/c3_http_session"
 "$tmp/c3_http_session"
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_network_policy.cpp -o "$tmp/c3_network_policy"
+"$tmp/c3_network_policy"
 python3 tests/test_secure_admin_page.py
 python3 tests/test_operator_ui.py
 python3 tests/test_recovery_scenarios.py
