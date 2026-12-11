@@ -1,5 +1,6 @@
 // Isolated AP administration only. Not a substitute for production HTTPS/encrypted NVS.
 #include "lwip/sockets.h"
+#include "field_admin_policy.hpp"
 static bool field_admin(httpd_req_t *req){
     if(!field_ap)return false;
     // ESP-IDF HTTPD uses a dual-stack listener when LWIP_IPV6 is enabled.
@@ -9,27 +10,26 @@ static bool field_admin(httpd_req_t *req){
     if(getsockname(httpd_req_to_sockfd(req),reinterpret_cast<sockaddr*>(&local),&size)!=0||
        esp_netif_get_ip_info(field_ap,&info)!=ESP_OK||!info.ip.addr)return false;
     bool ap_address=false;
+    const auto *ap=reinterpret_cast<const uint8_t*>(&info.ip.addr);
+    // A destination-address check, not an independent proof of ingress interface.
     if(local.ss_family==AF_INET&&size>=sizeof(sockaddr_in)){
         const auto *v4=reinterpret_cast<const sockaddr_in*>(&local);
-        ap_address=v4->sin_addr.s_addr==info.ip.addr;
+        ap_address=smartusb::admin_ap_address(
+            reinterpret_cast<const uint8_t*>(&v4->sin_addr.s_addr),4,ap);
     }
 #if CONFIG_LWIP_IPV6
     else if(local.ss_family==AF_INET6&&size>=sizeof(sockaddr_in6)){
         const auto *v6=reinterpret_cast<const sockaddr_in6*>(&local);
-        const uint8_t prefix[12]={0,0,0,0,0,0,0,0,0,0,0xff,0xff};
-        const auto *bytes=v6->sin6_addr.s6_addr;
-        ap_address=memcmp(bytes,prefix,sizeof(prefix))==0&&
-                   memcmp(bytes+sizeof(prefix),&info.ip.addr,4)==0;
+        ap_address=smartusb::admin_ap_address(v6->sin6_addr.s6_addr,16,ap);
     }
 #endif
     if(!ap_address)return false;
     char actual[64]{};
-    const char *expected=CONFIG_SMART_USB_POC_AP_PASSWORD;
-    const size_t n=strlen(expected);
-    if(n<8||n>63||httpd_req_get_hdr_value_str(req,"X-Test-Admin",actual,sizeof(actual))!=ESP_OK)return false;
-    unsigned mismatch=static_cast<unsigned>(strlen(actual)^n);
-    for(size_t i=0;i<n;++i)mismatch|=static_cast<unsigned char>(actual[i])^static_cast<unsigned char>(expected[i]);
-    return mismatch==0;
+    const size_t length=httpd_req_get_hdr_value_len(req,"X-Test-Admin");
+    if(length<8||length>=sizeof(actual)||
+       httpd_req_get_hdr_value_str(req,"X-Test-Admin",actual,sizeof(actual))!=ESP_OK||
+       strlen(actual)!=length)return false;
+    return smartusb::admin_password(actual,length,CONFIG_SMART_USB_POC_AP_PASSWORD);
 }
 static cJSON *field_read_json(httpd_req_t *req,size_t limit){
     if(req->content_len==0||req->content_len>limit)return nullptr;
