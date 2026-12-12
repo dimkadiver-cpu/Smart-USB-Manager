@@ -152,7 +152,7 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     release=sta&&!lease&&state==M::HOLD&&d==D::READY&&f.owner==Owner::NONE&&
         !f.busy&&!f.fault&&f.host_release_verified&&f.msc_stopped&&f.fat_unmounted;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    release=false;
+    release=release&&smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read());
 #endif
 #endif
     const bool pending=d==D::PENDING_BOOTSTRAP||d==D::PENDING_UPDATE;
@@ -320,7 +320,7 @@ static esp_err_t probe_ota_ack(httpd_req_t *req){
     probe_ota_boot=smartusb::ota_boot_snapshot();probe_ota_timed_out=false;
     return probe_reply(req,"200 OK","Expected record reconciled; USB remains disabled");
 }
-#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+#ifdef SMARTUSB_STORAGE_COORDINATOR
 static esp_err_t probe_ota_release(httpd_req_t *req){
     ProbeOtaLock lock;if(!lock)return probe_reject(req,"503 Service Unavailable","OTA busy");
     probe_ota_expire();
@@ -335,6 +335,11 @@ static esp_err_t probe_ota_release(httpd_req_t *req){
        facts.owner!=Owner::NONE||facts.busy||facts.fault||!facts.host_release_verified||
        !facts.msc_stopped||!facts.fat_unmounted)
         return probe_reject(req,"409 Conflict","Unreconciled maintenance or storage state");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!probe_header(req,"X-OTA-PC-Ejected","yes")||
+       !smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read()))
+        return probe_reject(req,"409 Conflict","Explicit disposable PC-test authorization and clean guard required");
+#endif
     const bool durable=smartusb::InterlockNvs::release_from_hold();
     if(!durable||!probe_ota_maintenance.release(facts,true,durable)){
         probe_ota_maintenance.fault();ownership.fault();

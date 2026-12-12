@@ -13,8 +13,8 @@ static bool c3_field_allowed(httpd_req_t *req){
     using namespace smartusb::c3;
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);
     c3_session_facts(req,f,src,dst);
-    // No production archive or host-release authorization in this increment.
-    f.field_test=false;
+    // PC/SD test only; never infer Hach release from the request.
+    f.field_test=runtime_storage_allowed;
     if(req->method==HTTP_POST&&(!probe_ota_network_allowed()||
        httpd_req_get_hdr_value_len(req,"Transfer-Encoding")))return false;
     return allows(c3_route_access(req),f);
@@ -41,11 +41,19 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         esp_ip4_addr_t addr{};addr.addr=htonl(c3_sta_subnet().ip);
         snprintf(ip,sizeof(ip),IPSTR,IP2STR(&addr));
     }else if(ap)strcpy(ip,"192.168.4.1");
-    char body[512]{};
-    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":false,\"archive_test\":false,\"smb_test\":false,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":true,\"button_ready\":%s}",
+    char body[720]{};
+    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\"}",
         owner_name(),ownership.busy()?"true":"false",ownership.failed()?"true":"false",
         ip,sta?"true":"false",ap?"true":"false",c3_trial.active()?"true":"false",
-        c3_net_result,c3_button_available?"true":"false");
+        c3_net_result,runtime_storage_allowed?"true":"false",
+        runtime_storage_allowed?"true":"false",
+#ifdef SMARTUSB_SMB_TEST
+        runtime_storage_allowed?"true":"false",
+#else
+        "false",
+#endif
+        runtime_storage_allowed?"false":"true",c3_button_available?"true":"false",
+        static_cast<unsigned long>(field_revision));
     return c3_response(req,"200 OK",body,"application/json");
 }
 static esp_err_t c3_diagnostics(httpd_req_t *req){

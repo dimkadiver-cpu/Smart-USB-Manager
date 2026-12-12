@@ -48,7 +48,7 @@ assert "esp_restart()" in ota and 'if(err==ESP_OK){probe_ota_clear_lease()' in o
 assert "start_usb(" not in ota and "mount_fat(" not in ota
 routes = Path("main/secure_https_probe.inc").read_text()
 assert '#ifdef CONFIG_SMART_USB_OTA_INTEGRATED\n        {"/api/admin/firmware/release",HTTP_POST,probe_ota_release},\n#endif' in routes
-assert '#ifdef CONFIG_SMART_USB_OTA_INTEGRATED\nstatic esp_err_t probe_ota_release' in ota
+assert '#ifdef SMARTUSB_STORAGE_COORDINATOR\nstatic esp_err_t probe_ota_release' in ota
 assert "ExpectedImageNvs::read(expected)!=smartusb::ExpectedState::ABSENT" in ota
 assert "InterlockNvs::release_from_hold()" in ota
 assert 'probe_header(req,"X-OTA-PC-Ejected","yes")' in ota

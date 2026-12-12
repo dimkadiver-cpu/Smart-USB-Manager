@@ -469,7 +469,7 @@ static bool c3_start_setup(){
        esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,c3_connection_event,nullptr)!=ESP_OK)return false;
     network_event_ready=true;
     if(esp_wifi_start()!=ESP_OK)return false;
-    httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.stack_size=12288;config.max_uri_handlers=32;
+    httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.stack_size=12288;config.max_uri_handlers=40;
     config.recv_wait_timeout=5;config.send_wait_timeout=5;
     httpd_handle_t server=nullptr;
     if(httpd_start(&server,&config)!=ESP_OK){c3_rf_ready=false;esp_wifi_stop();return false;}
@@ -511,8 +511,14 @@ static bool c3_start_setup(){
         {"/api/admin/firmware/cancel",HTTP_POST,probe_ota_cancel},
         {"/api/admin/firmware/reboot",HTTP_POST,probe_ota_reboot},
         {"/api/admin/firmware/confirm",HTTP_POST,probe_ota_confirm},
-        {"/api/admin/firmware/acknowledge",HTTP_POST,probe_ota_ack}
-        // No release route until C3 storage/API integration is complete.
+        {"/api/admin/firmware/acknowledge",HTTP_POST,probe_ota_ack},
+        {"/api/admin/firmware/release",HTTP_POST,probe_ota_release},
+        {"/api/consult",HTTP_POST,consult_handler},{"/api/return",HTTP_POST,return_handler},
+        {"/api/field/list",HTTP_GET,field_list_handler},{"/api/field/file",HTTP_GET,field_file_handler},
+        {"/api/field/archive-test",HTTP_POST,field_archive_test_handler},
+        {"/api/field/smb-test",HTTP_POST,field_smb_test_handler},
+        {"/api/field/smb-config-test",HTTP_POST,field_smb_config_handler}
+        // Experimental PC tests only. Real Hach handoff remains unvalidated.
 #endif
     };
     for(const auto &r:routes){
@@ -544,6 +550,6 @@ static bool c3_start_setup(){
         }else c3_net_result="RECONNECTING";
     }
     c3_rf_ready=true;
-    ESP_LOGI(TAG,"C3 isolated commissioning network started; no storage or OTA");
+    ESP_LOGI(TAG,"C3 local network ready; storage remains governed by durable interlock");
     return true;
 }

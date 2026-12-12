@@ -9,9 +9,11 @@ assert 'secure-tls-controls").hidden=c3Mode()' in src
 assert 'classify(req->method==HTTP_GET?Method::GET:Method::POST,path)' in routes
 assert 'return allows(c3_route_access(req),f)' in routes
 assert 'probe_ota_network_allowed()' in routes
-assert 'f.field_test=false' in routes
+assert 'f.field_test=runtime_storage_allowed' in routes
 for path in ('/report','/api/status','/api/field/settings','/api/field/device-settings','/diagnostics'):
     assert f'"{path}"' in setup
 assert 'c3_operator_page(req)' in setup
-assert '"/api/admin/firmware/release"' not in setup
+assert '"/api/admin/firmware/release"' in setup
+for path in ('/api/consult','/api/return','/api/field/list','/api/field/file','/api/field/archive-test','/api/field/smb-test'):
+    assert f'"{path}"' in setup
 print("PASS C3 operator HTTP integration contract (static); physical validation outstanding")

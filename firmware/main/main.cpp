@@ -8,6 +8,9 @@
 #include "esp_random.h"
 #include "sdkconfig.h"
 #include "runtime_profile.hpp"
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+#include "c3_storage_guard_nvs.hpp"
+#endif
 #if defined(CONFIG_PARTITION_TABLE_CUSTOM) && !defined(CONFIG_SMART_USB_OTA_FOUNDATION)
 #error "Custom OTA layout requires isolated foundation profile until release adapter is implemented"
 #endif
@@ -166,9 +169,7 @@ static bool start_usb() {
 #endif
 #ifdef SMARTUSB_STORAGE_COORDINATOR
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    // Deliberate pre-integration gate. No USB release before the C3 OTA and
-    // field route authorization are wired and verified.
-    return false;
+    if(!smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read()))return false;
 #endif
     if(!runtime_storage_allowed||smartusb::InterlockNvs::read()!=smartusb::BootInterlock::RELEASED)return false;
     runtime_host_exposed=true;runtime_pc_ejected=false;
@@ -220,7 +221,12 @@ static bool runtime_unmount_for_hold(){
     const auto token=ownership.begin_quiesce();
     const bool unmounted=token&&ok(esp_vfs_fat_sdcard_unmount(MOUNT,fat_card),"Maintenance FAT unmount");
     if(unmounted)fat_card=nullptr;
-    const bool complete=token&&ownership.complete_quiesce(token,unmounted);
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    const bool clean=unmounted&&smartusb::c3::StorageGuardNvs::finish();
+#else
+    const bool clean=unmounted;
+#endif
+    const bool complete=token&&ownership.complete_quiesce(token,clean);
     if(!complete)ownership.fault();
     field_revision=esp_random();refresh_field_led();return complete;
 }
@@ -244,6 +250,9 @@ static bool runtime_unmount_for_hold(){
 [[maybe_unused]] static bool return_to_usb() {
     if (!fat_card || !ok(esp_vfs_fat_sdcard_unmount(MOUNT, fat_card), "FAT unmount")) return false;
     fat_card = nullptr;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!smartusb::c3::StorageGuardNvs::finish())return false;
+#endif
     return start_usb();
 }
 static esp_err_t reply(httpd_req_t *req, const char *status, const char *body) {
@@ -303,6 +312,7 @@ static bool field_admin(httpd_req_t *req);
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 static bool c3_field_allowed(httpd_req_t *req);
 static bool c3_field_admin(httpd_req_t *req);
+static bool field_revision_matches(httpd_req_t *req);
 #endif
 #ifdef CONFIG_SMART_USB_OTA_INTEGRATED
 static bool secure_field_local(httpd_req_t *req);
@@ -319,6 +329,12 @@ static esp_err_t consult_handler(httpd_req_t *req) {
 #endif
     if (req->content_len || !header_is(req, "X-PoC-Host-Ejected", "yes"))
         return reply(req, "400 Bad Request", "First safely eject disposable PC media; explicit confirmation required");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!field_revision_matches(req)||ownership.owner()!=Owner::USB_HOST||ownership.busy()||ownership.failed())
+        return reply(req,"409 Conflict","Reload current PC-test state");
+    if(!smartusb::c3::StorageGuardNvs::begin())
+        return reply(req,"503 Service Unavailable","Consultation guard not confirmed; USB unchanged");
+#endif
     ++button_context;
     auto token = ownership.begin(Owner::FIRMWARE, true);
     if (!token) return reply(req, "409 Conflict", "Storage state does not permit consult");
@@ -371,6 +387,9 @@ static esp_err_t return_handler(httpd_req_t *req) {
     if (!field_admin(req)) return reply(req,"403 Forbidden","Direct test AP and its password required");
     if (req->content_len || !header_is(req, "X-PoC-Command", "return"))
         return reply(req, "400 Bad Request", "Explicit return command required");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!field_revision_matches(req))return reply(req,"409 Conflict","Reload current PC-test state");
+#endif
     const auto result=field_return_command();
     if(result==FieldReturn::FAILED)return reply(req,"500 Internal Server Error","Return failed; inspect UART");
     if(result!=FieldReturn::OK)return reply(req,"409 Conflict","Not in consultation, busy or pending archive work");
@@ -547,13 +566,26 @@ extern "C" void app_main() {
         }
         if(smartusb::InterlockNvs::initialize_hold())c3_hold=smartusb::InterlockNvs::read();
     }
-    if(c3_hold==smartusb::BootInterlock::RELEASED&&smartusb::InterlockNvs::enter_hold_from_released())
-        c3_hold=smartusb::InterlockNvs::read();
-    if(c3_hold!=smartusb::BootInterlock::HOLD){
+    const bool clean=smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read());
+    if(c3_hold==smartusb::BootInterlock::RELEASED&&
+       (!clean||smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY)){
+        if(smartusb::InterlockNvs::enter_hold_from_released())c3_hold=smartusb::InterlockNvs::read();
+        else c3_hold=smartusb::BootInterlock::INVALID;
+    }
+    if(c3_hold!=smartusb::BootInterlock::HOLD&&c3_hold!=smartusb::BootInterlock::RELEASED){
         ownership.fault();refresh_field_led();return;
     }
     field_device_load();
-    device_starting=false;panel_work=smartusb::PanelWork::RECOVERY;
+    if(!clean){
+        ownership.fault();
+        ESP_LOGE(TAG,"Interrupted consultation: no automatic USB release; inspect disposable SD offline");
+    }
+    if(c3_hold==smartusb::BootInterlock::RELEASED&&clean){
+        if(!runtime_start_released_storage())ownership.fault();
+        c3_hold=smartusb::InterlockNvs::read();
+    }else{
+        device_starting=false;panel_work=smartusb::PanelWork::RECOVERY;
+    }
     const auto c3_snapshot=smartusb::ota_boot_snapshot();
     ESP_LOGI(TAG,"C3 integrated durable HOLD; native boot disposition=%d",
         static_cast<int>(c3_snapshot.disposition));
