@@ -219,8 +219,9 @@ inline bool safe_to_return(const string &jobs){
     if(closedir(d)!=0)safe=false;
     return safe;
 }
+inline string cleanup_marker(const string &root){return root+"/.smartusb-cleanup";}
 inline bool all_work_safe(const string &root){
-    return safe_to_return(root+"/FieldTest/work")&&safe_to_return(work_root(root,Mode::PC_WORKFLOW));
+    return absent(cleanup_marker(root))&&safe_to_return(root+"/FieldTest/work")&&safe_to_return(work_root(root,Mode::PC_WORKFLOW));
 }
 inline bool name_taken(const string &dir,const string &name){
     DIR *d=opendir(dir.c_str());if(!d)return true;
@@ -285,6 +286,7 @@ inline const char *run(const string &root,const string &job,const string &month,
                        bool (*stop)(int)=nullptr,Mode mode=Mode::FIELD_TEST,
                        const Corrections &corrections={}){
     if(!test_marker(root,mode))return "TEST_MARKER_REQUIRED";
+    if(mode==Mode::PC_WORKFLOW&&!absent(cleanup_marker(root)))return "CLEANUP_PENDING";
     string edits_manifest;
     if(!valid_job(job)||!valid_month(month)||!payload_ok(payload)||
        !corrections_manifest(corrections,edits_manifest)||
@@ -450,9 +452,85 @@ inline bool find_pending(const string &root,Mode mode,vector<PendingJob> &out){
     if(closedir(d)!=0)good=false;
     return good;
 }
+// Remove ONLY redundant working copies of an already verified completed
+// PC job. A durable, separate cleanup marker precedes removal. The final
+// done marker is deleted last, and the cleanup marker survives until the
+// job directory is gone. Nothing under logger or Backup is ever removed here.
+inline bool remove_if_present(const string &path){
+    return absent(path)||(regular(path)&&unlink(path.c_str())==0);
+}
+inline bool cleanup_entries(const string &work,vector<string> &files,vector<string> &dirs){
+    DIR *d=opendir(work.c_str());if(!d)return false;
+    bool good=true;unsigned visited=0;
+    for(;;){
+        errno=0;dirent *e=readdir(d);if(!e){good=errno==0;break;}
+        const string n=e->d_name;
+        if(n=="."||n=="..")continue;
+        if(++visited>10){good=false;break;}
+        const string path=work+"/"+n;
+        if(n=="raw"||n=="corrected"){
+            vector<string> list;
+            if(!directory(path)||!names(path,list)){good=false;break;}
+            for(const auto &name:list)files.push_back(path+"/"+name);
+            dirs.push_back(path);
+        }else if(n=="plan"||n=="payload"||n=="edits"||n=="old"||n=="new"||n=="previous"){
+            if(!regular(path)){good=false;break;}
+            files.push_back(path);
+        }else if(n=="ready"||n=="done"){
+            string value;
+            if(!small(path,value,16)||value!=(n=="ready"?"READY\n":"DONE\n")){good=false;break;}
+        }else{good=false;break;}
+    }
+    if(closedir(d)!=0)good=false;
+    return good;
+}
+inline bool finish_pc_cleanup(const string &root,bool (*stop)(int)=nullptr){
+    const string marker=cleanup_marker(root);
+    if(absent(marker))return true;
+    if(!test_marker(root,Mode::PC_WORKFLOW))return false;
+    string data;
+    if(!small(marker,data,32)||data.size()!=18||data.compare(0,9,"C3CLEAN1\t")||
+       data.back()!='\n')return false;
+    const string job=data.substr(9,8);
+    if(!valid_job(job)||data!="C3CLEAN1\t"+job+"\n")return false;
+    const string work=work_root(root,Mode::PC_WORKFLOW)+"/"+job;
+    if(!absent(work)){
+        vector<string> files,dirs;
+        if(!directory(work)||!cleanup_entries(work,files,dirs))return false;
+        // A missing DONE is allowed only after the last removal step,
+        // with no working copies or READY left to delete.
+        if(absent(work+"/done")&&(!files.empty()||!dirs.empty()||!absent(work+"/ready")))return false;
+        for(const auto &p:files)if(!remove_if_present(p))return false;
+        if(stop&&stop(1))return false;
+        for(const auto &p:dirs)if(rmdir(p.c_str())!=0)return false;
+        if(stop&&stop(2))return false;
+        if(!remove_if_present(work+"/ready"))return false;
+        if(stop&&stop(3))return false;
+        if(!remove_if_present(work+"/done"))return false;
+        if(stop&&stop(4))return false;
+        if(rmdir(work.c_str())!=0)return false;
+    }
+    if(stop&&stop(5))return false;
+    return remove_if_present(marker);
+}
+inline bool cleanup_completed_pc(const string &root,const string &job,const string &month,
+                                  const string &payload,const Corrections &edits,
+                                  bool (*stop)(int)=nullptr){
+    if(!test_marker(root,Mode::PC_WORKFLOW)||!valid_job(job)||
+       !all_work_safe(root))return false;
+    const string work=work_root(root,Mode::PC_WORKFLOW)+"/"+job;
+    string done;
+    if(!small(work+"/done",done,16)||done!="DONE\n"||
+       strcmp(run(root,job,month,payload,nullptr,Mode::PC_WORKFLOW,edits),"ALREADY_DONE"))return false;
+    vector<string> files,dirs;
+    if(!cleanup_entries(work,files,dirs))return false;
+    if(!save(cleanup_marker(root),"C3CLEAN1\t"+job+"\n"))return false;
+    return finish_pc_cleanup(root,stop);
+}
 inline const char *recover_pc_work(const string &root){
     if(!test_marker(root,Mode::PC_WORKFLOW)&&!test_marker(root+"/FieldTest",Mode::FIELD_TEST))
         return "TEST_MARKER_REQUIRED";
+    if(!finish_pc_cleanup(root))return "CLEANUP_RECOVERY_BLOCKED";
     vector<PendingJob> pending;
     if(!find_pending(root+"/FieldTest",Mode::FIELD_TEST,pending)||
        !find_pending(root,Mode::PC_WORKFLOW,pending))return "AMBIGUOUS_OR_UNPREPARED_WORK";
@@ -467,8 +545,11 @@ inline const char *recover_pc_work(const string &root){
     if(!valid_month(month)||(p.mode==Mode::PC_WORKFLOW&&!load_corrections(work,corrections)))
         return "RECOVERY_PLAN_INVALID";
     const char *result=run(p.root,p.job,month,payload,nullptr,p.mode,corrections);
-    if((!strcmp(result,"DONE")||!strcmp(result,"ALREADY_DONE"))&&all_work_safe(root))
+    if((!strcmp(result,"DONE")||!strcmp(result,"ALREADY_DONE"))&&all_work_safe(root)){
+        if(p.mode==Mode::PC_WORKFLOW&&!cleanup_completed_pc(p.root,p.job,month,payload,corrections))
+            return "ARCHIVE_DONE_CLEANUP_PENDING";
         return "RECOVERED";
+    }
     return result;
 }
 }

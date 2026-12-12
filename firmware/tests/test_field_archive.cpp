@@ -123,5 +123,31 @@ int main(){
     assert(regular(pc+"/logger/Test.csv"));
     assert(mkdir_ok(work_root(pc,Mode::PC_WORKFLOW)+"/00000006"));
     assert(!strcmp(recover_pc_work(pc),"AMBIGUOUS_OR_UNPREPARED_WORK"));
+    // Cleanup interruption at every checkpoint leaves published outputs
+    // intact. Restarting cleanup is idempotent and removes only work copies.
+    const string clean=root+"/clean";
+    assert(mkdir_ok(clean)&&mkdir_ok(clean+"/logger"));
+    assert(save(clean+"/C3-PC-TEST.txt","SMARTUSB-C3-PC-TEST\n"));
+    for(int i=1;i<=5;++i){
+        const string job="0000000"+std::to_string(i);
+        assert(save(clean+"/logger/Test.csv",h+reading("old")));
+        assert(!strcmp(run(clean,job,"2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits),"DONE"));
+        cut=i;
+        assert(!cleanup_completed_pc(clean,job,"2026-12",payload,edits,interrupt));
+        assert(!all_work_safe(clean));
+        assert(!strcmp(recover_pc_work(clean),"NO_PENDING_WORK"));
+        assert(all_work_safe(clean));
+        assert(absent(work_root(clean,Mode::PC_WORKFLOW)+"/"+job));
+        assert(absent(cleanup_marker(clean)));
+        string cumulative;assert(small(clean+"/Backup/2026/12/2026-12.csv",cumulative,10000));
+        string oracle=HEADER;for(int n=0;n<i;++n)oracle+=row;
+        assert(cumulative==oracle);
+    }
+    assert(save(clean+"/logger/Test.csv",h+reading("old")));
+    assert(!strcmp(run(clean,"12345678","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits),"DONE"));
+    const string donework=work_root(clean,Mode::PC_WORKFLOW)+"/12345678";
+    assert(save(donework+"/unexpected","keep"));
+    assert(!cleanup_completed_pc(clean,"12345678","2026-12",payload,edits));
+    assert(regular(donework+"/unexpected")&&regular(donework+"/raw/Test.csv"));
     std::filesystem::remove_all(root);std::cout<<"PASS real filesystem test archive, retries, collisions, zero results and interrupted stages\n";
 }

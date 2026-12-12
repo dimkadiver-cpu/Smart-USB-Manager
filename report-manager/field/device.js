@@ -797,7 +797,7 @@ closeTest.addEventListener("click",async()=>{
     const response=await fetch("/api/field/close-test",{method:"POST",headers:{...headers,"X-Field-Revision":closePending.rev},body:closePending.body,cache:"no-store"});
     const result=await response.text();
     fieldMsg(result);
-    if(response.ok||result==="ARCHIVE_DONE_USB_NOT_RESTORED")closePending=null;
+    if(response.ok||result==="ARCHIVE_DONE_USB_NOT_RESTORED"||result==="ARCHIVE_DONE_CLEANUP_PENDING")closePending=null;
   }catch(e){fieldMsg("Chiusura non confermata: "+e.message);}
   finally{field.commanding=false;void fieldRefresh();}
 });

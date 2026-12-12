@@ -202,12 +202,18 @@ static esp_err_t c3_pc_close(httpd_req_t *req){
         result=run("/sd",job->valuestring,month->valuestring,payload->valuestring,nullptr,Mode::PC_WORKFLOW,corrections);
         panel_work=smartusb::PanelWork::NONE;
     }
+    const bool archived=!strcmp(result,"DONE")||!strcmp(result,"ALREADY_DONE");
+    bool cleaned=false;
+    if(archived){
+        // No stale retry may create a new job after the completed temporary
+        // directory has been deleted. Keep HOLD on interrupted cleanup.
+        field_revision=esp_random();
+        cleaned=cleanup_completed_pc("/sd",job->valuestring,month->valuestring,payload->valuestring,corrections);
+    }
     if(root)cJSON_Delete(root);
     ownership.end_io();refresh_field_led();
-    if(strcmp(result,"DONE")&&strcmp(result,"ALREADY_DONE"))
-        return c3_reject(req,"409 Conflict",result);
-    // Invalidate the input revision before any attempt to return to USB.
-    field_revision=esp_random();
+    if(!archived)return c3_reject(req,"409 Conflict",result);
+    if(!cleaned)return c3_reject(req,"409 Conflict","ARCHIVE_DONE_CLEANUP_PENDING");
     const auto returned=field_return_command();
     if(returned!=FieldReturn::OK)
         return c3_reject(req,"409 Conflict","ARCHIVE_DONE_USB_NOT_RESTORED");
