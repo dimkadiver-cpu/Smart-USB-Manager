@@ -54,6 +54,7 @@ python3 tests/test_operator_ui.py
 python3 tests/test_c3_operator_ui.py
 python3 tests/test_recovery_scenarios.py
 python3 tests/test_ota_layout.py
+python3 tests/test_c3_build_package.py
 python3 tools/build_field_report.py "$tmp/field.html"
 python3 tools/build_field_report.py "$tmp/field_report_generated.h"
 grep -q "field-load" "$tmp/field.html"
