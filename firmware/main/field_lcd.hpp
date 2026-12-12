@@ -144,7 +144,7 @@ public:
         text(76,17,"192.168.4.1",0xffff,2,2,1);
         text(panel_center(strlen(ssid),2,1),31,ssid,0xffff,2,2,1);
         if(n==8){
-            text(5,43,"PWD",style.color,1,1,1);
+            text(1,47,"PWD",style.color,1,1,1);
             text(panel_center(n,5,2),45,password,0xffff,5,3,2);
         }else if(n==12){
             text(5,47,"PWD",style.color,1,1,1);
