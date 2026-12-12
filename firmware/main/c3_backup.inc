@@ -67,6 +67,11 @@ static bool c3_record_backup(const char *month){
 static void c3_reset_backup_window(){
     c3_backup_attempted.clear();c3_backup_window=false;c3_backup_next=0;
 }
+static void c3_backup_destination_changed(){
+    c3_backup_month[0]=0;
+    c3_backup_result=c3_backup_schedule.enabled?"WAITING":"DISABLED";
+    c3_reset_backup_window();
+}
 static bool c3_due_months(const char *current,unsigned day,std::vector<std::string> &out){
     using namespace smartusb::archive_test;
     DIR *years=opendir("/sd/Backup");if(!years)return errno==ENOENT;

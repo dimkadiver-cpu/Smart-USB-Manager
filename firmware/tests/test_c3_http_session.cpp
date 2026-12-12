@@ -19,6 +19,16 @@ int main(){
     for(char ch='a';ch<='d';++ch){std::memset(a,ch,64);assert(p.issue(a,1,2,100));}
     std::memset(a,'e',64);assert(!p.issue(a,1,2,100));
     assert(p.issue(a,1,2,60100));
+    // Admin and operator challenges occupy independent stores. A token
+    // issued for one role cannot authorize the other role.
+    PreAuth login,operation;
+    assert(login.issue(a,1,2,100));
+    assert(!operation.consume(a,64,1,2,101));
+    assert(operation.issue(b,1,2,100));
+    assert(!login.consume(b,64,1,2,101));
+    assert(operation.consume(b,64,1,2,101));
+    assert(!operation.consume(b,64,1,2,102));
+    login.clear();assert(!login.consume(a,64,1,2,102));
     char cookie[128]{},token[65]{};
     std::snprintf(cookie,sizeof(cookie),"smartusb_c3=%s",a);
     assert(c3_cookie(cookie,token)&&std::strcmp(token,a)==0);

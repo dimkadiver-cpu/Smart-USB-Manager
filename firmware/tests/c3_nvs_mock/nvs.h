@@ -37,6 +37,13 @@ inline esp_err_t nvs_set_blob(nvs_handle_t,const char *key,const void *data,size
     const auto *p=static_cast<const uint8_t*>(data);
     fake_nvs::pending[key]=std::vector<uint8_t>(p,p+n);++fake_nvs::writes;return ESP_OK;
 }
+inline esp_err_t nvs_get_u64(nvs_handle_t h,const char *key,uint64_t *value){
+    size_t n=sizeof(*value);auto e=nvs_get_blob(h,key,value,&n);
+    return e==ESP_OK&&n!=sizeof(*value)?ESP_ERR_NVS_INVALID_LENGTH:e;
+}
+inline esp_err_t nvs_set_u64(nvs_handle_t h,const char *key,uint64_t value){
+    return nvs_set_blob(h,key,&value,sizeof(value));
+}
 inline esp_err_t nvs_commit(nvs_handle_t){
     if(fake_nvs::fail_commit)return ESP_FAIL;
     for(const auto &p:fake_nvs::pending)fake_nvs::values[p.first]=p.second;
