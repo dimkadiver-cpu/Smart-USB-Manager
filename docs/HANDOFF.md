@@ -1,5 +1,14 @@
 # Handoff — Smart USB Manager
 
+## Ripartenza corrente — C3 recupero e pulizia dei lavori PC (12/12/2026)
+
+- Baseline c088d11 [CI 48957289405](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/48957289405): 7/7 firmware PASS; browser del precedente dcc6ae0 PASS. Nessuna prova fisica.
+- `28be502`: recupero da AP amministratore della singola chiusura già preparata (READY), con mese, piano, payload ed edit Commento ricostruiti dai file persistenti, senza browser. Validazione canonica delle correzioni; se una sorgente è assente, tutte le destinazioni devono già coincidere con le copie verificate. Rifiuto di lavori multipli, non preparati, marker invalidi e conflitti. USB resta in HOLD dopo recupero; rilascio separato. Non è recupero universale di corruzione FAT o di staging senza READY.
+- `d7ebd51` + `8a80e44`: guardia consultazione ABSENT distinta da CLEAN, inizializzata esplicitamente solo alla prima migrazione verificata in slot A con otadata fresca, prima del commit HOLD. Record mancante/corrotto successivamente non libera USB. Test NVS mock con errori open/read/write/commit (non atomicità flash reale). CI 48958910857 e 48959091484 c3-integrated e native PASS al controllo.
+- `755c3f2`: pulizia dei soli duplicati tecnici del lavoro PC completato e riverificato, dopo invalidazione revisione. Marker di pulizia separato, lista chiusa di file/directory, rimozione READY/DONE per ultima e marker rimosso dopo directory. Recupero ripete pulizia interrotta; nessuna eliminazione archivi Backup da questa procedura, nessun cleanup remoto. Test host checkpoint recupero chiusura 1–4, pulizia 1–5, marker malformati e file inattesi. FieldTest legacy conserva evidenze; i vecchi job completi senza marker di pulizia non vengono cancellati automaticamente. Staging incompleto o destinazione incoerente richiedono ispezione offline; non promettere ripristino da qualsiasi power loss.
+- Ultima CI [48959312626](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/48959312626): native PASS, altri job in_progress al controllo. [Browser 48959312636](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/48959312636) PASS. Ultimo commit codice `755c3f2c72d2a274ab043f93ee2579b396a6ec9b`.
+- Restano: policy e CSRF operatore per percorso produttivo (endpoint sperimentali ancora admin come SPEC04), orologio chiusura e persistenza riscontro backup, revisione finale e build privata firmata con chiave esistente; test fisici indipendenti PC e TL2310 prima di abilitare uso reale. Nessun flash, eFuse, merge o release.
+
 ## Ripartenza corrente — C3 integrato, ciclo completo candidato PC (12/12/2026)
 
 Obiettivo confermato dall'utente: preparare software e firmware prima di concentrare il collaudo fisico in una sessione. Branch feature/firmware-foundation, ultimo commit codice `c088d11ce922a6dbf205afe110bf342e0af9f1b6`. Nessun flash, merge, nuova eFuse o rilascio produttivo.
