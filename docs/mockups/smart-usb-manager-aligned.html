@@ -938,7 +938,7 @@ function testAdminHeaders(){
   return {"X-Test-Admin":password};
 }
 const networkPanel=document.createElement("details");networkPanel.className="card lab-config";
-networkPanel.innerHTML='<summary><strong>Rete e backup — configurazione temporanea di prova</strong></summary><div style="padding:14px;display:grid;gap:12px"><p class="small muted">Collegarsi direttamente a SmartUSB-PoC. Solo rete di prova autorizzata, non credenziali aziendali. Password non salvate su flash; occorre riconfigurare dopo riavvio.</p><label>Password amministrazione test (password AP) <input id="field-admin-key" type="password" autocomplete="off"></label><form id="field-network-form"><div class="lab-fields"><label>SSID di prova<input id="field-network-ssid" maxlength="32" required></label><label>Password Wi-Fi<input id="field-network-pass" type="password" autocomplete="off" minlength="8" maxlength="63" required></label><label>Hostname DHCP<input id="field-network-host" value="smartusb-poc" maxlength="31" required></label></div><button class="btn primary" type="submit">Connetti rete di prova</button></form><form id="field-smb-form"><div class="lab-fields"><label>IPv4 server<input id="field-smb-server" maxlength="15" required></label><label>Share dedicata<input id="field-smb-share" maxlength="64" required></label><label>Utente test<input id="field-smb-user" maxlength="64" required></label><label>Password SMB<input id="field-smb-pass" type="password" autocomplete="off" maxlength="127"></label><label>Dominio (opz.)<input id="field-smb-domain" maxlength="64"></label></div><button class="btn secondary" type="submit">Configura share in RAM</button></form><p id="field-setup-msg" class="small muted" role="status"></p></div>';
+networkPanel.innerHTML='<summary><strong>Rete e backup — configurazione temporanea di prova</strong></summary><div style="padding:14px;display:grid;gap:12px"><p class="small muted">Collegarsi direttamente a SmartUSB-PoC. Solo rete di prova autorizzata, non credenziali aziendali. Password non salvate su flash; occorre riconfigurare dopo riavvio.</p><label>Password amministrazione test (password AP) <input id="field-admin-key" type="password" autocomplete="off"></label><form id="field-network-form"><div class="lab-fields"><label>SSID di prova<input id="field-network-ssid" maxlength="32" required></label><label>Password Wi-Fi<input id="field-network-pass" type="password" autocomplete="off" minlength="8" maxlength="63" required></label><label>Hostname DHCP<input id="field-network-host" value="smartusb-poc" maxlength="31" required></label></div><button class="btn primary" type="submit">Connetti rete di prova</button></form><form id="field-smb-form"><div class="lab-fields"><label>Server SMB<input id="field-smb-server" maxlength="15" required></label><label>Share dedicata<input id="field-smb-share" maxlength="64" required></label><label id="field-smb-path-label" hidden>Percorso relativo alla share<input id="field-smb-path" maxlength="255"></label><label>Utente test<input id="field-smb-user" maxlength="64" required></label><label>Password SMB<input id="field-smb-pass" type="password" autocomplete="off" maxlength="127"></label><label>Dominio (opz.)<input id="field-smb-domain" maxlength="64"></label></div><button class="btn secondary" type="submit"><span id="field-smb-save-text">Configura share in RAM</span></button></form><p id="field-setup-msg" class="small muted" role="status"></p></div>';
 fieldPanel.after(networkPanel);
 async function testSetup(path,body,clear){
   const msg=$("#field-setup-msg");
@@ -950,7 +950,7 @@ async function testSetup(path,body,clear){
   finally{$("#"+clear).value="";void fieldRefresh();}
 }
 $("#field-network-form").addEventListener("submit",e=>{e.preventDefault();void testSetup("/api/field/network-test",{ssid:$("#field-network-ssid").value,password:$("#field-network-pass").value,hostname:$("#field-network-host").value},"field-network-pass");});
-$("#field-smb-form").addEventListener("submit",e=>{e.preventDefault();void testSetup("/api/field/smb-config-test",{server:$("#field-smb-server").value,share:$("#field-smb-share").value,user:$("#field-smb-user").value,password:$("#field-smb-pass").value,domain:$("#field-smb-domain").value},"field-smb-pass");});
+$("#field-smb-form").addEventListener("submit",e=>{e.preventDefault();void testSetup("/api/field/smb-config-test",{server:$("#field-smb-server").value,share:$("#field-smb-share").value,user:$("#field-smb-user").value,password:$("#field-smb-pass").value,domain:$("#field-smb-domain").value,...(c3Mode()?{path:$("#field-smb-path").value}:{})},"field-smb-pass");});
 const archiveTestPanel=document.createElement("details");archiveTestPanel.className="card lab-config";
 archiveTestPanel.innerHTML='<summary><strong>Chiusura persistente — test isolato</strong></summary><div style="padding:14px;display:grid;gap:8px"><p class="small muted">Solo PC, FAT32 sacrificabile, firmware test abilitato. Preparare FieldTest/ENABLE-TEST.txt con SMARTUSB-FIELD-TEST e LF, FieldTest/logger con copie sintetiche. Non tocca logger Hach. Non applica correzioni ID ai file SD.</p><div class="lab-fields"><label>Mese test<input id="archive-test-month" type="month"></label><label>Codice lavoro (8 hex)<input id="archive-test-job" maxlength="8"></label></div><button id="archive-test-run" class="btn secondary">Archivia copie sintetiche</button><p id="archive-test-message" role="status"></p></div>';
 fieldPanel.after(archiveTestPanel);
@@ -998,6 +998,10 @@ header.querySelector(".brandline").remove();
 fieldPanel.append(commands);
 async function fieldCommand(url,headers){
   if(field.commanding||field.loading)return;
+  if(c3Mode()){
+    if(!field.status?.revision){fieldMsg("Rileggere lo stato del dispositivo.");return;}
+    headers={...headers,"X-Field-Revision":field.status.revision};
+  }
   field.commanding=true;
   $("#field-consult").disabled=true;$("#field-return").disabled=true;
   $("#field-load").disabled=true;$("#field-archive").disabled=true;
@@ -1364,6 +1368,7 @@ function secureRender(){
   const configAllowed=logged&&n&&!o?.lease&&(!o||["READY","BOOTSTRAP_REQUIRED"].includes(o.state));
   $("#secure-trial").disabled=!configAllowed||n.trial||secureBusy||(c3Mode()&&n.via_sta);
   $("#secure-network-cancel").hidden=c3Mode()&&n?.via_sta===true;
+  $("#field-smb-form").querySelector("button").disabled=c3Mode()&&(!configAllowed||n?.via_sta!==false||n?.trial===true);
   $("#secure-tls-controls").hidden=c3Mode();
   const confirmable=n&&(c3Mode()?(n.via_sta&&((n.trial&&n.result==="AWAITING_STA_CONFIRM")||(!n.trial&&n.ap_active))):(n.trial&&n.result==="AWAITING_STA_CONFIRM"&&(n.via_sta===true||(n.via_sta===undefined&&n.sta_ip===location.hostname))));
   $("#secure-network-confirm").disabled=!configAllowed||!confirmable||secureBusy;
@@ -1406,7 +1411,10 @@ function secureUiSync(refresh=true){
   buttonNote.textContent=c3?"Pulsante: pressione breve per risveglio LCD, da 3 a meno di 5 s nessuna azione, da 5 s recupero AP al rilascio. Nessuna commutazione USB dal pulsante. Collaudo fisico necessario.":"Pulsante fisico, se disponibile: pressione breve per risveglio LCD, da 3 a meno di 10 s per ritorno senza archiviare, da 10 s per setup AP. Collaudo fisico ancora necessario.";
   networkNotice.querySelector("p").textContent=c3?"Rete locale autorizzata, DHCP e indirizzo IP sul display. Credenziali Wi-Fi configurabili solo da AP protetto. HTTP non cifrato.":secure?"STA persistente protetta su rete autorizzata. DHCP e identità HTTPS stabile; AP di recupero mantenuto. DNS aziendale da configurare esternamente. IP statico, NTP e spegnimento AP automatico non disponibili.":networkNoticeLegacy;
   $("#field-network-form").hidden=secure;networkTestIntro.hidden=secure;
-  networkTestTitle.textContent=secure?"Configurazione SMB di prova — RAM":"Rete e backup — configurazione temporanea di prova";
+  $("#field-smb-path-label").hidden=!c3;
+  $("#field-smb-server").maxLength=c3?253:15;
+  $("#field-smb-save-text").textContent=c3?"Salva destinazione SMB di prova":"Configura share in RAM";
+  networkTestTitle.textContent=c3?"Configurazione SMB di prova — persistente":secure?"Configurazione SMB di prova — RAM":"Rete e backup — configurazione temporanea di prova";
   secureRender();
   if(refresh&&secure&&secureCsrf&&settingsDialog.open&&!secureBusy&&!secureRefreshing)void secureAdminRefresh();
 }
@@ -1540,7 +1548,7 @@ $("#secure-ota-ack").addEventListener("click",()=>void secureExclusive(async()=>
 }));
 $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async()=>{
   if(!secureFirmware?.can_release||!confirm("Rilasciare HOLD e avviare USB su PC e SD di prova autorizzati?"))return;
-  const r=await secureRequest("/api/admin/firmware/release","POST",undefined,undefined,{"X-OTA-Confirm":"release"},60000);
+  const r=await secureRequest("/api/admin/firmware/release","POST",undefined,undefined,{"X-OTA-Confirm":"release",...(c3Mode()?{"X-OTA-PC-Ejected":"yes"}:{})},60000);
   secureMessage(r.ok?"MSC disponibile; verificare sul PC.":"Rilascio non confermato.");
 }));
 gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();secureUiSync();});

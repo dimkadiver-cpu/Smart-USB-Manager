@@ -15,6 +15,9 @@ static bool c3_field_allowed(httpd_req_t *req){
     c3_session_facts(req,f,src,dst);
     // PC/SD test only; never infer Hach release from the request.
     f.field_test=runtime_storage_allowed;
+#ifdef SMARTUSB_SMB_TEST
+    if(strcmp(req->uri,"/api/field/smb-config-test")==0)f.field_test=true;
+#endif
     if(req->method==HTTP_POST&&(!probe_ota_network_allowed()||
        httpd_req_get_hdr_value_len(req,"Transfer-Encoding")))return false;
     return allows(c3_route_access(req),f);

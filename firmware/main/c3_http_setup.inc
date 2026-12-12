@@ -348,6 +348,9 @@ static esp_err_t c3_network_confirm(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);c3_session_facts(req,f,src,dst);
     if(req->content_len||!allows(Access::ADMIN_STA_WRITE,f))
         return c3_reject(req,"403 Forbidden","Authenticated STA required");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!probe_ota_network_allowed())return c3_reject(req,"409 Conflict","Maintenance or storage operation active");
+#endif
     const auto proof_ip=c3_sta_subnet().ip,proof_epoch=network_ip_epoch.load();
     if(proof_ip!=ntohl(dst))return c3_reject(req,"409 Conflict","STA address changed");
     if(c3_persistence_uncertain)return c3_reject(req,"409 Conflict","Persistence uncertain; restart for recovery");

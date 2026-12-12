@@ -133,6 +133,11 @@ static bool c3_recover_ap(){
     wifi_mode_t mode{};
     if(esp_wifi_get_mode(&mode)!=ESP_OK)return false;
     if(mode==WIFI_MODE_STA&&esp_wifi_set_mode(WIFI_MODE_APSTA)!=ESP_OK)return false;
+    if(!c3_protected_ap()){
+        if(mode==WIFI_MODE_STA)esp_wifi_set_mode(WIFI_MODE_STA);
+        else{c3_rf_ready=false;esp_wifi_stop();}
+        return false;
+    }
     if(mode!=WIFI_MODE_STA&&mode!=WIFI_MODE_AP&&mode!=WIFI_MODE_APSTA)return false;
     c3_ap_off_pending=false;c3_recovery_active=true;
     if(!c3_persistence_uncertain)c3_net_result="RECOVERY_AP";

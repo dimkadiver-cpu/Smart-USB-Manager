@@ -113,13 +113,25 @@ static const char *run(const string &month){
     using namespace smartusb::archive_test;
     if(!valid_month(month))return "INVALID_MONTH";
     string marker;if(!small("/sd/FieldTest/ENABLE-TEST.txt",marker,64)||marker!="SMARTUSB-FIELD-TEST\n")return "TEST_MARKER_REQUIRED";
-    if(pending_work("/sd/FieldTest/work"))return "ARCHIVE_JOB_PENDING";
+    if(!safe_to_return("/sd/FieldTest/work"))return "ARCHIVE_JOB_PENDING";
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    struct ScopedProfile {
+        smartusb::c3::SmbProfile value;
+        ~ScopedProfile(){smartusb::wipe_secret(&value,sizeof(value));}
+    } profile;
+    smartusb::c3::ConfigStore store;
+    if(store.smb(profile.value)!=smartusb::c3::LoadState::VALID)return "TEST_SHARE_NOT_CONFIGURED";
+    const auto &credentials=profile.value;
+    const string base=credentials.path[0]?string(credentials.path)+"/SmartUSB-FieldTest":"SmartUSB-FieldTest";
+#else
     init_credentials();
     if(!ipv4(credentials.server)||!safe_share(credentials.share)||!strlen(credentials.user))return "TEST_SHARE_NOT_CONFIGURED";
+    const string base="SmartUSB-FieldTest";
+#endif
     esp_netif_ip_info_t info{};
     if(!field_network_connected()||esp_netif_get_ip_info(field_sta,&info)!=ESP_OK||!info.ip.addr)return "STA_NOT_CONNECTED";
     const string year=month.substr(0,4),mon=month.substr(5);
-    const string local="/sd/FieldTest/Backup/"+year+"/"+mon,remote="SmartUSB-FieldTest/"+year+"/"+mon;
+    const string local="/sd/FieldTest/Backup/"+year+"/"+mon,remote=base+"/"+year+"/"+mon;
     std::vector<string> originals;
     if(!names(local+"/Originali",originals)||originals.empty()||!header_ok(local+"/"+month+".csv"))return "INVALID_TEST_ARCHIVE";
     const int64_t deadline=esp_timer_get_time()+60000000;
@@ -132,7 +144,7 @@ static const char *run(const string &month){
     if(strlen(credentials.domain))smb2_set_domain(conn.ctx,credentials.domain);
     if(smb2_connect_share(conn.ctx,credentials.server,credentials.share,credentials.user)!=0)return "CONNECT_ERROR";
     conn.connected=true;
-    if(!dir(conn.ctx,"SmartUSB-FieldTest")||!dir(conn.ctx,"SmartUSB-FieldTest/"+year)||!dir(conn.ctx,remote)||!dir(conn.ctx,remote+"/Originali"))return "REMOTE_DIRECTORY_ERROR";
+    if(!dir(conn.ctx,base)||!dir(conn.ctx,base+"/"+year)||!dir(conn.ctx,remote)||!dir(conn.ctx,remote+"/Originali"))return "REMOTE_DIRECTORY_ERROR";
     for(const auto &name:originals)if(!publish(conn.ctx,local+"/Originali/"+name,remote+"/Originali/"+name,deadline))return "COPY_OR_CONFLICT";
     if(!publish(conn.ctx,local+"/"+month+".csv",remote+"/"+month+".csv",deadline))return "COPY_OR_CONFLICT";
     return "VERIFIED_TEST_COPY";
@@ -159,6 +171,26 @@ static esp_err_t field_smb_config_handler(httpd_req_t *req){
 #else
     if(!field_request(req)||!field_admin(req))return reply(req,"403 Forbidden","Test administration requires direct AP and its password");
     if(ownership.busy())return reply(req,"409 Conflict","Storage operation active");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    cJSON *root=field_read_json(req,2048);
+    smartusb::c3::SmbProfile next{};
+    const bool good=cJSON_IsObject(root)&&cJSON_GetArraySize(root)==6&&
+        field_str(root,"server",253,next.server,1)&&field_str(root,"share",64,next.share,1)&&
+        field_str(root,"path",255,next.path)&&field_str(root,"user",64,next.user,1)&&
+        field_str(root,"password",127,next.password)&&field_str(root,"domain",64,next.domain)&&
+        smartusb::c3::valid_smb(next);
+    if(root){
+        const auto *pw=cJSON_GetObjectItemCaseSensitive(root,"password");
+        if(cJSON_IsString(pw)&&pw->valuestring)smartusb::wipe_secret(pw->valuestring,strlen(pw->valuestring));
+        cJSON_Delete(root);
+    }
+    smartusb::c3::ConfigStore store;
+    const bool saved=good&&store.save_smb(next,true);
+    smartusb::wipe_secret(&next,sizeof(next));
+    if(!good)return reply(req,"400 Bad Request","Invalid dedicated test destination");
+    return reply(req,saved?"200 OK":"503 Service Unavailable",
+        saved?"Test destination saved and verified; no connection or write yet":"NVS save uncertain; inspect after restart");
+#else
     cJSON *root=field_read_json(req,1536);
     field_smb::Credentials next{};
     bool good=cJSON_IsObject(root)&&cJSON_GetArraySize(root)==5&&
@@ -170,5 +202,6 @@ static esp_err_t field_smb_config_handler(httpd_req_t *req){
     if(!good){memset(&next,0,sizeof(next));return reply(req,"400 Bad Request","Invalid test share credentials");}
     field_smb::credentials=next;field_smb::credentials_initialized=true;memset(&next,0,sizeof(next));
     return reply(req,"200 OK","Test share configured in RAM only; no connection or write yet");
+#endif
 #endif
 }

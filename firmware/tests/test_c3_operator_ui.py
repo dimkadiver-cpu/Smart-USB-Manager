@@ -16,4 +16,7 @@ assert 'c3_operator_page(req)' in setup
 assert '"/api/admin/firmware/release"' in setup
 for path in ('/api/consult','/api/return','/api/field/list','/api/field/file','/api/field/archive-test','/api/field/smb-test'):
     assert f'"{path}"' in setup
+assert '"X-Field-Revision":field.status.revision' in src
+assert '"X-OTA-PC-Ejected":"yes"' in src
+assert "store.save_smb(next,true)" in Path("main/field_smb.inc").read_text()
 print("PASS C3 operator HTTP integration contract (static); physical validation outstanding")
