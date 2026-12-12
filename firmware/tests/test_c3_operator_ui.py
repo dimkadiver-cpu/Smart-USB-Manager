@@ -22,4 +22,10 @@ assert "store.save_smb(next,true)" in Path("main/field_smb.inc").read_text()
 assert '"/api/field/close-test"' in setup and '"/api/field/close-test"' in src
 assert 'test_marker("/sd",Mode::PC_WORKFLOW)' in routes
 assert 'field_return_command()' in routes
+assert 'c3_operator_tokens.consume' in routes
+assert 'c3_active_operator_request' in routes
+assert '"X-C3-Operator":data.challenge' in src
+for path in ('/api/operator/consult','/api/operator/return','/api/operator/close','/api/operator/challenge'):
+    assert f'"{path}"' in setup and f'"{path}"' in src
+assert 'c3_same_card(c3_pc_cid,fat_card->cid)' in routes
 print("PASS C3 operator HTTP integration contract (static); physical validation outstanding")

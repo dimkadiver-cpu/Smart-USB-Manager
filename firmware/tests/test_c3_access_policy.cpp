@@ -13,6 +13,10 @@ int main(){
     assert(allows(Access::OPERATOR_WRITE,f));
     assert(!allows(classify(Method::POST,"/api/field/settings"),f));
     assert(!allows(classify(Method::POST,"/api/consult"),f));
+    assert(!allows(classify(Method::POST,"/api/field/close-test"),f));
+    assert(allows(classify(Method::POST,"/api/operator/consult"),f));
+    assert(allows(classify(Method::POST,"/api/operator/return"),f));
+    assert(allows(classify(Method::POST,"/api/operator/close"),f));
     assert(!allows(classify(Method::POST,"/api/field/archive-test"),f));
     assert(!allows(classify(Method::GET,"/diagnostics"),f));
     assert(!allows(classify(Method::POST,"/api/admin/firmware/release"),f));
@@ -26,6 +30,7 @@ int main(){
     assert(allows(classify(Method::POST,"/api/field/archive-test"),f));
     f.csrf_valid=false;
     assert(!allows(Access::OPERATOR_WRITE,f));
+    assert(!allows(classify(Method::POST,"/api/operator/close"),f));
     assert(!allows(Access::ADMIN_WRITE,f));
     assert(!allows(Access::FIELD_TEST_WRITE,f));
     f.csrf_valid=true;f.origin_valid=false;

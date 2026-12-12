@@ -80,6 +80,18 @@ static Ownership ownership; // app_main before server start, then single HTTP se
 static sdmmc_card_t usb_card{};
 static sdmmc_card_t *fat_card = nullptr;
 static tinyusb_msc_storage_handle_t storage = nullptr;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+// Qualification is volatile, for an explicitly authorized disposable PC card.
+// It is not proof of safe TL2310 cache release and never enables production.
+static bool c3_pc_qualified=false;
+static sdmmc_cid_t c3_pc_cid{};
+static bool c3_same_card(const sdmmc_cid_t &a,const sdmmc_cid_t &b){
+    return a.mfg_id==b.mfg_id&&a.oem_id==b.oem_id&&
+        memcmp(a.name,b.name,sizeof(a.name))==0&&a.revision==b.revision&&
+        a.serial==b.serial&&a.date==b.date;
+}
+static void c3_unqualify_pc(){c3_pc_qualified=false;c3_pc_cid={};}
+#endif
 #ifdef SMARTUSB_STORAGE_COORDINATOR
 static bool runtime_storage_allowed=false;
 static bool runtime_host_exposed=false;
@@ -179,6 +191,9 @@ static bool start_usb() {
     if (!ok(sdmmc_host_init(), "SD host init")) return false;
     if (!ok(sdmmc_host_init_slot(host.slot, &slot), "SD slot init")) return false;
     if (!ok(sdmmc_card_init(&host, &usb_card), "SD card init")) return false;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(c3_pc_qualified&&!c3_same_card(c3_pc_cid,usb_card.cid))c3_unqualify_pc();
+#endif
     tinyusb_msc_driver_config_t msc{};
     msc.user_flags.auto_mount_off = 1;
     msc.callback = msc_event;
@@ -200,6 +215,9 @@ static bool runtime_start_released_storage(){
     if(smartusb::InterlockNvs::read()!=smartusb::BootInterlock::RELEASED||
        smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY||
        ownership.owner()!=Owner::NONE||ownership.busy()||ownership.failed())return false;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    c3_unqualify_pc();
+#endif
     runtime_storage_allowed=true;device_starting=true;panel_work=smartusb::PanelWork::NONE;
     const auto token=ownership.begin(Owner::USB_HOST);
     const bool success=token&&start_usb();
@@ -213,6 +231,9 @@ static bool runtime_start_released_storage(){
     refresh_field_led();return complete;
 }
 static bool runtime_unmount_for_hold(){
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    c3_unqualify_pc();
+#endif
     runtime_storage_allowed=false;
     if(!runtime_pc_ejected||storage||!fat_card||smartusb::InterlockNvs::read()!=smartusb::BootInterlock::HOLD){
         ownership.fault();return false;
@@ -312,6 +333,8 @@ static bool field_admin(httpd_req_t *req);
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 static bool c3_field_allowed(httpd_req_t *req);
 static bool c3_field_admin(httpd_req_t *req);
+static bool c3_storage_command_allowed(httpd_req_t *req);
+static bool c3_operator_command(httpd_req_t *req);
 static bool field_revision_matches(httpd_req_t *req);
 #endif
 #ifdef CONFIG_SMART_USB_OTA_INTEGRATED
@@ -323,7 +346,12 @@ static esp_err_t consult_handler(httpd_req_t *req) {
 #ifndef CONFIG_SMART_USB_POC_HANDOFF
     return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
 #else
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!c3_storage_command_allowed(req))return reply(req,"403 Forbidden","Authorized PC workflow required");
+    const bool operator_request=c3_operator_command(req);
+#else
     if (!field_admin(req)) return reply(req,"403 Forbidden","Authorized PC test administration required");
+#endif
 #ifdef SMARTUSB_STORAGE_COORDINATOR
     if(!runtime_storage_allowed)return reply(req,"409 Conflict","Maintenance HOLD");
 #endif
@@ -346,6 +374,21 @@ static esp_err_t consult_handler(httpd_req_t *req) {
     field_revision=esp_random();
 #ifdef SMARTUSB_STORAGE_COORDINATOR
     runtime_pc_ejected=true;
+#endif
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    const bool marked=fat_card&&c3_same_card(usb_card.cid,fat_card->cid)&&
+        smartusb::archive_test::test_marker("/sd",smartusb::archive_test::Mode::PC_WORKFLOW);
+    if(operator_request){
+        if(!marked||!c3_pc_qualified||!c3_same_card(c3_pc_cid,fat_card->cid)){
+            c3_unqualify_pc();
+            return reply(req,"409 Conflict","PC card identity or marker changed; FAT retained for admin inspection");
+        }
+    }else{
+        c3_unqualify_pc();
+        if(marked&&header_is(req,"X-C3-Qualify-PC","yes")){
+            c3_pc_cid=fat_card->cid;c3_pc_qualified=true;
+        }
+    }
 #endif
     return reply(req, "200 OK", "FAT mounted; experimental only, host cache not certified");
 #endif
@@ -391,7 +434,11 @@ static esp_err_t return_handler(httpd_req_t *req) {
 #ifndef CONFIG_SMART_USB_POC_HANDOFF
     return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
 #else
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!c3_storage_command_allowed(req))return reply(req,"403 Forbidden","Authorized PC workflow required");
+#else
     if (!field_admin(req)) return reply(req,"403 Forbidden","Direct test AP and its password required");
+#endif
     if (req->content_len || !header_is(req, "X-PoC-Command", "return"))
         return reply(req, "400 Bad Request", "Explicit return command required");
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED

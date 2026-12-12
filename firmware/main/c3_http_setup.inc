@@ -8,6 +8,9 @@
 static smartusb::c3::ConfigStore c3_setup_store;
 static smartusb::c3::FactoryRecord c3_factory;
 static smartusb::c3::PreAuth c3_preauth;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+static smartusb::c3::PreAuth c3_operator_tokens;
+#endif
 static smartusb::AdminSession c3_admin;
 static char c3_ap_name[22]{};
 static std::atomic<bool> c3_rf_ready{false};
@@ -524,6 +527,10 @@ static bool c3_start_setup(){
         {"/api/admin/firmware/acknowledge",HTTP_POST,probe_ota_ack},
         {"/api/admin/firmware/release",HTTP_POST,probe_ota_release},
         {"/api/consult",HTTP_POST,consult_handler},{"/api/return",HTTP_POST,return_handler},
+        {"/api/operator/challenge",HTTP_GET,c3_operator_challenge},
+        {"/api/operator/consult",HTTP_POST,c3_operator_dispatch},
+        {"/api/operator/return",HTTP_POST,c3_operator_dispatch},
+        {"/api/operator/close",HTTP_POST,c3_operator_dispatch},
         {"/api/field/list",HTTP_GET,field_list_handler},{"/api/field/file",HTTP_GET,field_file_handler},
         {"/api/field/archive-test",HTTP_POST,field_archive_test_handler},
         {"/api/field/close-test",HTTP_POST,c3_pc_close},

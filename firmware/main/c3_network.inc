@@ -55,6 +55,9 @@ static bool c3_protected_ap(){
 }
 static void c3_revoke(){
     c3_admin.clear();c3_preauth.clear();c3_admin_src=c3_admin_dst=0;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    c3_operator_tokens.clear();
+#endif
 }
 static bool c3_apply_sta(const smartusb::StaProfile &p,bool keep_ap){
     if(!smartusb::valid_sta(p))return false;

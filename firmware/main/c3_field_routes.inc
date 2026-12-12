@@ -9,6 +9,15 @@ static smartusb::c3::Access c3_route_access(httpd_req_t *req){
     memcpy(path,req->uri,n);
     return classify(req->method==HTTP_GET?Method::GET:Method::POST,path);
 }
+// One-use CSRF is consumed at the dispatcher, not again in nested shared
+// handlers. HTTP task serialization and exact request scope prevent reuse.
+static httpd_req_t *c3_active_operator_request=nullptr;
+static bool c3_operator_command(httpd_req_t *req){return req&&c3_active_operator_request==req;}
+static bool c3_pc_operator_ready(){
+    return c3_pc_qualified&&runtime_storage_allowed&&!ownership.failed()&&
+        (ownership.owner()==Owner::USB_HOST?c3_same_card(c3_pc_cid,usb_card.cid):
+         ownership.owner()==Owner::FIRMWARE&&fat_card&&c3_same_card(c3_pc_cid,fat_card->cid));
+}
 static bool c3_field_allowed(httpd_req_t *req){
     using namespace smartusb::c3;
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);
@@ -20,6 +29,9 @@ static bool c3_field_allowed(httpd_req_t *req){
 #endif
     if(req->method==HTTP_POST&&(!probe_ota_network_allowed()||
        httpd_req_get_hdr_value_len(req,"Transfer-Encoding")))return false;
+    if(c3_route_access(req)==Access::OPERATOR_WRITE){
+        f.csrf_valid=c3_operator_command(req)&&c3_pc_operator_ready();
+    }
     return allows(c3_route_access(req),f);
 }
 static bool c3_field_admin(httpd_req_t *req){
@@ -27,6 +39,28 @@ static bool c3_field_admin(httpd_req_t *req){
     const auto a=c3_route_access(req);
     return (a==A::ADMIN_READ||a==A::ADMIN_WRITE||a==A::ADMIN_AP_WRITE||
         a==A::FIELD_TEST_WRITE||a==A::FIELD_TEST_AP_WRITE)&&c3_field_allowed(req);
+}
+static bool c3_storage_command_allowed(httpd_req_t *req){
+    using A=smartusb::c3::Access;
+    if(c3_route_access(req)==A::OPERATOR_WRITE)
+        return c3_operator_command(req)&&c3_field_allowed(req);
+    return c3_field_admin(req);
+}
+static esp_err_t c3_operator_challenge(httpd_req_t *req){
+    using namespace smartusb::c3;
+    uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);
+    if(!allows(Access::OPERATOR_READ,f)||!c3_pc_operator_ready()||
+       req->content_len||!c3_header(req,"X-C3-Request","yes"))
+        return c3_reject(req,"403 Forbidden","Qualified local PC workflow required");
+    char token[65]{},body[96]{};
+    if(!c3_random_hex(token)||!c3_operator_tokens.issue(token,src,dst,c3_now())){
+        smartusb::wipe_secret(token,sizeof(token));
+        return c3_reject(req,"429 Too Many Requests","Retry after challenge expiry");
+    }
+    snprintf(body,sizeof(body),"{\"challenge\":\"%s\"}",token);
+    smartusb::wipe_secret(token,sizeof(token));
+    const auto rc=c3_response(req,"200 OK",body,"application/json");
+    smartusb::wipe_secret(body,sizeof(body));return rc;
 }
 static esp_err_t c3_operator_page(httpd_req_t *req){
     if(!c3_field_allowed(req)||!c3_factory.admin_configured)
@@ -52,7 +86,7 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
     }
     char current[8]{};unsigned day=0;const bool clock=c3_local_month(current,day);
     char body[1024]{};
-    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\"}",
+    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\"}",
         owner_name(),ownership.busy()?"true":"false",ownership.failed()?"true":"false",
         ip,sta?"true":"false",ap?"true":"false",c3_trial.active()?"true":"false",
         c3_net_result,runtime_storage_allowed?"true":"false",
@@ -65,7 +99,7 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         runtime_storage_allowed?"false":"true",c3_button_available?"true":"false",
         static_cast<unsigned long>(field_revision),
         !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false",pc_workflow?"true":"false",
-        clock?"true":"false",current,c3_backup_result,c3_backup_month);
+        c3_pc_operator_ready()?"true":"false",clock?"true":"false",current,c3_backup_result,c3_backup_month);
     return c3_response(req,"200 OK",body,"application/json");
 }
 static esp_err_t c3_diagnostics(httpd_req_t *req){
@@ -180,7 +214,7 @@ static bool c3_pc_edits(const cJSON *array,smartusb::archive_test::Corrections &
 }
 static esp_err_t c3_pc_close(httpd_req_t *req){
     using namespace smartusb::archive_test;
-    if(!c3_field_admin(req)||!field_request(req)||!field_revision_matches(req)||
+    if(!c3_storage_command_allowed(req)||!field_request(req)||!field_revision_matches(req)||
        !c3_header(req,"X-Field-Write","close-test")||!c3_header(req,"Content-Type","application/json"))
         return c3_reject(req,"403 Forbidden","Authorized current PC-test consultation required");
     if(!ownership.begin_io())return c3_reject(req,"409 Conflict","FAT unavailable");
@@ -218,4 +252,37 @@ static esp_err_t c3_pc_close(httpd_req_t *req){
     if(returned!=FieldReturn::OK)
         return c3_reject(req,"409 Conflict","ARCHIVE_DONE_USB_NOT_RESTORED");
     return c3_response(req,"200 OK","ARCHIVE_DONE_USB_RESTORED");
+}
+
+// Separate operator routes exercise the production role boundary on a qualified
+// disposable PC card only. The legacy experimental/admin routes remain admin.
+static esp_err_t c3_operator_dispatch(httpd_req_t *req){
+    using namespace smartusb::c3;
+    using namespace smartusb::archive_test;
+    uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);
+    if(c3_route_access(req)!=Access::OPERATOR_WRITE||!c3_pc_operator_ready()||
+       !f.local_verified||!f.host_valid||!f.origin_valid||!f.configured||
+       !probe_ota_network_allowed()||!field_revision_matches(req)||
+       httpd_req_get_hdr_value_len(req,"Transfer-Encoding"))
+        return c3_reject(req,"403 Forbidden","Qualified current PC workflow required");
+    char token[65]{};
+    f.csrf_valid=httpd_req_get_hdr_value_str(req,"X-C3-Operator",token,sizeof(token))==ESP_OK&&
+        c3_operator_tokens.consume(token,strlen(token),src,dst,c3_now());
+    smartusb::wipe_secret(token,sizeof(token));
+    if(!allows(Access::OPERATOR_WRITE,f)||c3_active_operator_request)
+        return c3_reject(req,"403 Forbidden","Operator challenge rejected");
+    if(ownership.owner()==Owner::FIRMWARE){
+        if(!ownership.begin_io())return c3_reject(req,"409 Conflict","FAT unavailable");
+        const bool marked=test_marker("/sd",Mode::PC_WORKFLOW);
+        ownership.end_io();
+        if(!marked){c3_unqualify_pc();return c3_reject(req,"409 Conflict","PC marker changed");}
+    }
+    struct Scope {
+        explicit Scope(httpd_req_t *r){c3_active_operator_request=r;}
+        ~Scope(){c3_active_operator_request=nullptr;}
+    } scope(req);
+    if(!strcmp(req->uri,"/api/operator/consult"))return consult_handler(req);
+    if(!strcmp(req->uri,"/api/operator/return"))return return_handler(req);
+    if(!strcmp(req->uri,"/api/operator/close"))return c3_pc_close(req);
+    return c3_reject(req,"403 Forbidden","Unknown operator command");
 }

@@ -996,6 +996,13 @@ compactDevice.append(header.querySelector(".device-name"),actions);
 compactHeader.append(modeAction,compactDevice);
 header.querySelector(".brandline").remove();
 fieldPanel.append(commands);
+async function c3OperatorHeaders(){
+  const r=await fetch("/api/operator/challenge",{headers:{"X-C3-Request":"yes"},cache:"no-store"});
+  if(!r.ok)throw Error("Contesto operatore non disponibile: "+r.status);
+  const data=await r.json();
+  if(!/^[0-9a-f]{64}$/.test(data.challenge))throw Error("Contesto operatore non valido");
+  return {"X-C3-Operator":data.challenge};
+}
 async function fieldCommand(url,headers){
   if(field.commanding||field.loading)return;
   if(c3Mode()){
@@ -1006,14 +1013,19 @@ async function fieldCommand(url,headers){
   $("#field-consult").disabled=true;$("#field-return").disabled=true;
   $("#field-load").disabled=true;$("#field-archive").disabled=true;
   fieldSyncView(false);
-  try{const r=await fetch(url,{method:"POST",headers,cache:"no-store"});fieldMsg(r.status+" "+await r.text());}
+  try{
+    if(c3Mode()&&field.status?.operator_pc_ready){
+      url=url==="/api/consult"?"/api/operator/consult":"/api/operator/return";
+      headers={...headers,...await c3OperatorHeaders()};
+    }else headers={...headers,...testAdminHeaders(),...(c3Mode()&&url==="/api/consult"?{"X-C3-Qualify-PC":"yes"}:{})};
+    const r=await fetch(url,{method:"POST",headers,cache:"no-store"});fieldMsg(r.status+" "+await r.text());}
   catch(e){fieldMsg("Esito non confermato: "+e.message);}
   finally{field.commanding=false;void fieldRefresh();}
 }
 $("#field-consult").addEventListener("click",()=>{
-  try{if(confirm("Solo PC e SD di prova: espulsione sicura Windows già completata? Non usare sul TL2310."))void fieldCommand("/api/consult",{"X-PoC-Host-Ejected":"yes",...testAdminHeaders()});}catch(e){fieldMsg(e.message);}
+  try{if(confirm("Solo PC e SD di prova: espulsione sicura Windows già completata? Non usare sul TL2310."))void fieldCommand("/api/consult",{"X-PoC-Host-Ejected":"yes"});}catch(e){fieldMsg(e.message);}
 });
-$("#field-return").addEventListener("click",()=>{try{if(confirm("Tornare in acquisizione senza archiviare?"))void fieldCommand("/api/return",{"X-PoC-Command":"return",...testAdminHeaders()});}catch(e){fieldMsg(e.message);}});
+$("#field-return").addEventListener("click",()=>{try{if(confirm("Tornare in acquisizione senza archiviare?"))void fieldCommand("/api/return",{"X-PoC-Command":"return"});}catch(e){fieldMsg(e.message);}});
 // Preserve original File handles only after a successful import. No file writes.
 const localLoadFiles=loadFiles;
 loadFiles=async function(fileList){
@@ -1621,7 +1633,7 @@ reportActions.append(closeTest);
 closeTest.addEventListener("click",async()=>{
   if(field.loading||field.commanding||field.owner!=="FIRMWARE"||!field.status?.pc_workflow)return;
   try{
-    const headers={"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Write":"close-test","Content-Type":"application/json"};
+    const headers={"X-Field-Read":"yes","X-Field-Write":"close-test","Content-Type":"application/json"};
     if(!closePending){
       if(!field.revision||!state.report||!state.files.length)throw Error("Caricare e confermare i CSV dal dispositivo.");
       const epoch=state.epoch,report=state.report,rev=field.revision;
@@ -1655,7 +1667,9 @@ closeTest.addEventListener("click",async()=>{
       closePending={rev,body};
     }else if(!confirm("Ripetere esattamente il lavoro persistente precedente?"))return;
     field.commanding=true;fieldSyncView(false);
-    const response=await fetch("/api/field/close-test",{method:"POST",headers:{...headers,"X-Field-Revision":closePending.rev},body:closePending.body,cache:"no-store"});
+    const operator=c3Mode()&&field.status?.operator_pc_ready;
+    const auth=operator?await c3OperatorHeaders():testAdminHeaders();
+    const response=await fetch(operator?"/api/operator/close":"/api/field/close-test",{method:"POST",headers:{...headers,...auth,"X-Field-Revision":closePending.rev},body:closePending.body,cache:"no-store"});
     const result=await response.text();
     fieldMsg(result);
     if(response.ok||result==="ARCHIVE_DONE_USB_NOT_RESTORED"||result==="ARCHIVE_DONE_CLEANUP_PENDING")closePending=null;
@@ -1740,7 +1754,7 @@ function fieldSyncView(auto){
   const consulting=owner==="FIRMWARE";
   if(owner==="USB_HOST")closePending=null;
   closeTest.hidden=!c3Mode()||!status?.pc_workflow;
-  closeTest.disabled=!consulting||!!status?.busy||field.commanding||field.loading||!secureCsrf||(!closePending&&(!field.revision||!state.report));
+  closeTest.disabled=!consulting||!!status?.busy||field.commanding||field.loading||(!status?.operator_pc_ready&&!secureCsrf)||(!closePending&&(!field.revision||!state.report));
   closeTest.textContent=closePending?"Riprova chiusura PC":"Archivia e torna in acquisizione (PC test)";
   for(const work of workspaces.values())work.hidden=!consulting;
   view.prepend(fieldGate);fieldGate.hidden=consulting;
@@ -1754,7 +1768,7 @@ function fieldSyncView(auto){
   $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Sistema e diagnostica.":"Verificare lo stato del dispositivo.";
   $("#field-gate-action").hidden=!acquiring;
   $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
-  $("#field-gate-hint").textContent=acquiring?"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"";
+  $("#field-gate-hint").textContent=acquiring?(status?.operator_pc_ready?"PC di prova abilitato per questa sessione. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Prima consultazione con amministratore. Non usare sul TL2310."):"";
   const notices=[["alert","Consultazione TL2310 non validata","Usare esclusivamente PC e microSD di prova.","amber"],["cloud","Backup non operativo","Chiusura e backup non ancora abilitati.","neutral"]];
   if(owner===null)notices.unshift(["wifi","Dispositivo non raggiungibile","Verificare la connessione.","red"]);
   else if(owner==="ERROR")notices.unshift(["sd","Errore memoria","Controllare la microSD.","red"]);
