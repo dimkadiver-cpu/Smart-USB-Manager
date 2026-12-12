@@ -10,7 +10,7 @@ int main(){
     for(size_t i=0;i<sizeof(entropy);++i)entropy[i]=static_cast<uint8_t>(i+1);
     assert(factory_from_random(entropy,f));
     assert(std::strlen(f.ap_password)==ap_password_chars&&!f.admin_configured);
-    assert(std::strcmp(f.ap_password,"BCDEFGHJKLMN")==0);
+    assert(std::strcmp(f.ap_password,"67305985")==0);
     uint8_t buf[factory_size]{};
     assert(encode_factory(f,buf)&&decode_factory(buf,sizeof(buf),g));
     assert(std::strcmp(f.ap_password,g.ap_password)==0);
@@ -30,10 +30,14 @@ int main(){
     assert(std::strcmp(f.ap_password,g.ap_password)==0);
     for(unsigned b=0;b<256;++b){
         std::memset(entropy,b,sizeof(entropy));entropy[0]=1;
-        assert(factory_from_random(entropy,g));
-        assert(std::strlen(g.ap_password)==12);
+        if(!factory_from_random(entropy,g))continue; // rejected upper tail
+        assert(numeric_setup_password(g.ap_password));
+        assert(std::strlen(g.ap_password)==8);
         for(char ch:g.ap_password){if(!ch)break;assert(std::strchr(ap_alphabet,ch));}
     }
+    std::memset(entropy,0xff,sizeof(entropy));assert(!factory_from_random(entropy,g));
+    std::memset(entropy,0,sizeof(entropy));entropy[0]=1;
+    assert(factory_from_random(entropy,g)&&std::strcmp(g.ap_password,"00000001")==0);
     StaProfile p,q;
     std::strcpy(p.ssid,"TestLab");std::strcpy(p.password,"test-only-123");
     std::strcpy(p.hostname,"smartusb-01");

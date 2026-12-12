@@ -42,6 +42,23 @@ int main(){
     assert(reboot.factory(g)==LoadState::ABSENT);
     f.admin_configured=false;f.salt[0]=0;f.digest[0]=0;
     assert(!reboot.initialize_factory(f)); // orphan network cannot auto-reset
+    fake_nvs::reset();
+    FactoryRecord legacy;std::strcpy(legacy.ap_password,"BCDEFGHJKLMN");
+    assert(s.initialize_factory(legacy));
+    auto migrate_rng=[](uint8_t *p,size_t n){std::memset(p,0,n);p[0]=1;return true;};
+    fake_nvs::fail_commit=true;
+    assert(ensure_factory(s,g,migrate_rng)==SetupState::RECOVERY);
+    fake_nvs::fail_commit=false;
+    assert(s.factory(g)==LoadState::VALID&&std::strcmp(g.ap_password,legacy.ap_password)==0);
+    assert(ensure_factory(s,g,migrate_rng)==SetupState::NEED_ADMIN&&std::strcmp(g.ap_password,"00000001")==0);
+    assert(ensure_factory(s,g,migrate_rng)==SetupState::NEED_ADMIN&&std::strcmp(g.ap_password,"00000001")==0);
+    assert(!s.migrate_unconfigured_ap(g));
+    fake_nvs::reset();
+    legacy.admin_configured=false;
+    assert(s.initialize_factory(legacy));
+    legacy.admin_configured=true;legacy.salt[0]=1;legacy.digest[0]=2;
+    assert(s.configure_admin(legacy,true));
+    assert(ensure_factory(s,g,migrate_rng)==SetupState::CONFIGURED&&std::strcmp(g.ap_password,legacy.ap_password)==0);
     fake_nvs::reset();unsigned rng_calls=0;
     auto rng=[&](uint8_t *p,size_t n){++rng_calls;std::memset(p,42,n);return true;};
     assert(ensure_factory(s,g,rng)==SetupState::NEED_ADMIN&&rng_calls==1);

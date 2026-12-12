@@ -8,9 +8,8 @@ namespace smartusb::c3 {
 // Canonical, versioned factory record. No ABI padding or implicit defaults.
 // NVS is deliberately not encrypted in c3. No eFuse or secure_cfg access.
 constexpr size_t ap_random_bytes=12;
-constexpr size_t ap_password_chars=12;
-inline constexpr char ap_alphabet[]="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-static_assert(sizeof(ap_alphabet)==33);
+constexpr size_t ap_password_chars=8;
+inline constexpr char ap_alphabet[]="0123456789";
 constexpr size_t admin_salt_bytes=16, admin_digest_bytes=32;
 constexpr uint32_t admin_kdf_rounds=120000; // candidate; measure on target
 struct FactoryRecord {
@@ -34,14 +33,25 @@ inline bool valid_factory(const FactoryRecord &r){
           (!nonzero(r.salt,sizeof(r.salt))&&!nonzero(r.digest,sizeof(r.digest))));
 }
 inline constexpr char hex_digit(unsigned v){return "0123456789abcdef"[v&15];}
+inline bool numeric_setup_password(const char (&p)[64]){
+    for(size_t i=0;i<ap_password_chars;++i)if(p[i]<'0'||p[i]>'9')return false;
+    return p[ap_password_chars]==0;
+}
 inline bool factory_from_random(const uint8_t (&random)[ap_random_bytes],FactoryRecord &out){
     wipe_secret(&out,sizeof(out));
     if(!nonzero(random,sizeof(random)))return false;
-    // 32 unambiguous characters: each independent uniform byte supplies
-    // five unbiased bits. Twelve characters provide 60 random bits.
-    for(size_t i=0;i<ap_password_chars;++i)
-        out.ap_password[i]=ap_alphabet[random[i]&31u];
-    return valid_factory(out);
+    // Three independent 32-bit candidates. Reject the upper tail instead
+    // of introducing modulo bias. Preserve leading zeroes.
+    constexpr uint32_t range=100000000u,limit=4200000000u;
+    for(size_t j=0;j<ap_random_bytes;j+=4){
+        uint32_t v=uint32_t(random[j])|(uint32_t(random[j+1])<<8)|
+            (uint32_t(random[j+2])<<16)|(uint32_t(random[j+3])<<24);
+        if(v>=limit)continue;
+        v%=range;
+        for(size_t i=ap_password_chars;i>0;--i){out.ap_password[i-1]=ap_alphabet[v%10];v/=10;}
+        return valid_factory(out);
+    }
+    return false;
 }
 // Use the last three MAC bytes for a shorter visible name. Not globally
 // collision-free; check duplicate SSIDs at deployment.

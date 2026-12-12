@@ -38,6 +38,17 @@ public:
         if(!absent||candidate.admin_configured)return false;
         return write_factory(candidate);
     }
+    // One-time migration of uncommissioned legacy setup credentials only.
+    // No reset of configured units, network, SMB, maintenance or storage.
+    bool migrate_unconfigured_ap(const FactoryRecord &candidate){
+        FactoryRecord old;StaProfile net;SmbProfile backup;
+        const bool allowed=factory(old)==LoadState::VALID&&!old.admin_configured&&
+            !numeric_setup_password(old.ap_password)&&network(net)==LoadState::ABSENT&&
+            smb(backup)==LoadState::ABSENT&&!candidate.admin_configured&&
+            numeric_setup_password(candidate.ap_password);
+        wipe_secret(&old,sizeof(old));wipe_secret(&net,sizeof(net));wipe_secret(&backup,sizeof(backup));
+        return allowed&&write_factory(candidate);
+    }
     bool configure_admin(const FactoryRecord &candidate,bool protected_setup_proof){
         if(!protected_setup_proof||!candidate.admin_configured)return false;
         FactoryRecord old;

@@ -121,17 +121,17 @@ public:
         (void)mode;(void)ip;(void)sd;(void)network;
 #endif
     }
-    // Initial generated password is 12 unambiguous uppercase characters.
-    // Previously persisted 24-char lowercase hex credentials remain usable.
+    // New initial password: eight digits, rendered in a single large row.
+    // Legacy formats remain supported for compatibility.
     bool show_factory_setup(const char *ssid,const char *password){
 #ifdef CONFIG_SMART_USB_POC_LCD
         if(!ready_||!ssid||!password||strlen(ssid)!=15)return false;
         const size_t n=strlen(password);
-        if(n!=12&&n!=24)return false;
+        if(n!=8&&n!=12&&n!=24)return false;
         constexpr char alphabet[]="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         for(size_t i=0;i<n;++i){
             const char ch=password[i];
-            if(n==12?!strchr(alphabet,ch):
+            if(n==8?(ch<'0'||ch>'9'):n==12?!strchr(alphabet,ch):
                 !((ch>='0'&&ch<='9')||(ch>='a'&&ch<='f')))return false;
         }
         // Reuse the approved SETUP state, including heading, icon, footer
@@ -143,10 +143,14 @@ public:
         text(5,17,"WIFI AP",0xffff,2,2,1);
         text(76,17,"192.168.4.1",0xffff,2,2,1);
         text(panel_center(strlen(ssid),2,1),31,ssid,0xffff,2,2,1);
-        text(5,47,"PWD",style.color,1,1,1);
-        if(n==12){
+        if(n==8){
+            text(5,43,"PWD",style.color,1,1,1);
+            text(panel_center(n,5,2),45,password,0xffff,5,3,2);
+        }else if(n==12){
+            text(5,47,"PWD",style.color,1,1,1);
             text(22,45,password,0xffff,3,3,1);
         }else{
+            text(5,47,"PWD",style.color,1,1,1);
             char first[13]{},second[13]{};
             memcpy(first,password,12);memcpy(second,password+12,12);
             text(22,42,first,0xffff,3,1,1);
