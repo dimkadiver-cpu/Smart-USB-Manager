@@ -571,6 +571,15 @@ extern "C" void app_main() {
             ESP_LOGE(TAG,"C3 first migration requires signed slot A and fresh initial otadata; no automatic erase");
             return;
         }
+        // Initialize a missing guard only during the verified first migration,
+        // before writing HOLD. A reset between the two commits is harmless.
+        using G=smartusb::c3::StorageGuard;
+        using Guard=smartusb::c3::StorageGuardNvs;
+        const auto initial=Guard::read();
+        if(initial==G::ABSENT&&!Guard::initialize()){
+            ownership.fault();refresh_field_led();return;
+        }
+        if(Guard::read()!=G::CLEAN){ownership.fault();refresh_field_led();return;}
         if(smartusb::InterlockNvs::initialize_hold())c3_hold=smartusb::InterlockNvs::read();
     }
     const auto guard=smartusb::c3::StorageGuardNvs::read();
@@ -585,7 +594,7 @@ extern "C" void app_main() {
     }
     field_device_load();
     if(!clean){
-        if(guard==smartusb::c3::StorageGuard::INVALID)ownership.fault();
+        if(guard!=smartusb::c3::StorageGuard::CONSULTING)ownership.fault();
         ESP_LOGE(TAG,"Interrupted or invalid consultation guard: no automatic USB release; inspect disposable SD offline");
     }
     if(c3_hold==smartusb::BootInterlock::RELEASED&&clean){

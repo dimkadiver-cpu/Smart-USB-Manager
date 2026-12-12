@@ -3,6 +3,7 @@
 #include <cstdio>
 using namespace smartusb::c3;
 int main(){
+    assert(!storage_boot_allowed(StorageGuard::ABSENT));
     assert(storage_boot_allowed(decode_storage_guard(storage_clean)));
     assert(!storage_boot_allowed(decode_storage_guard(storage_consulting)));
     assert(!storage_boot_allowed(decode_storage_guard(0)));

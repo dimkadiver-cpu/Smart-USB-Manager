@@ -9,12 +9,13 @@ public:
     static StorageGuard read(){
         nvs_handle_t h;
         auto e=nvs_open("c3_maintenance",NVS_READONLY,&h);
-        if(e==ESP_ERR_NVS_NOT_FOUND)return StorageGuard::CLEAN;
+        if(e==ESP_ERR_NVS_NOT_FOUND)return StorageGuard::ABSENT;
         if(e!=ESP_OK)return StorageGuard::INVALID;
         uint32_t v=0;e=nvs_get_u32(h,"consult_v1",&v);nvs_close(h);
-        if(e==ESP_ERR_NVS_NOT_FOUND)return StorageGuard::CLEAN;
+        if(e==ESP_ERR_NVS_NOT_FOUND)return StorageGuard::ABSENT;
         return e==ESP_OK?decode_storage_guard(v):StorageGuard::INVALID;
     }
+    static bool initialize(){return change(StorageGuard::ABSENT,storage_clean,StorageGuard::CLEAN);}
     static bool begin(){return change(StorageGuard::CLEAN,storage_consulting,StorageGuard::CONSULTING);}
     static bool finish(){return change(StorageGuard::CONSULTING,storage_clean,StorageGuard::CLEAN);}
 private:
