@@ -608,14 +608,9 @@ extern "C" void app_main() {
     // Separate namespace: c2 RELEASED/expected records cannot grant c3 access.
     auto c3_hold=smartusb::InterlockNvs::read();
     if(c3_hold==smartusb::BootInterlock::ABSENT){
-        const auto *running=esp_ota_get_running_partition();
-        const auto *selected=esp_ota_get_boot_partition();
-        esp_ota_img_states_t state{};
-        if(smartusb::ota_slot_index(running)!=0||smartusb::ota_slot_index(selected)!=0||
-           !smartusb::ota_signed_contract(running)||
-           esp_ota_get_state_partition(running,&state)!=ESP_ERR_NOT_FOUND){
+        if(!smartusb::c3_first_migration_ready()){
             ownership.fault();refresh_field_led();
-            ESP_LOGE(TAG,"C3 first migration requires signed slot A and fresh initial otadata; no automatic erase");
+            ESP_LOGE(TAG,"C3 first migration rejected: require slot A and erased or bootloader-seeded initial otadata; no automatic erase");
             return;
         }
         // Initialize a missing guard only during the verified first migration,

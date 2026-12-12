@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <cstring>
 #include "esp_timer.h"
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+#include "c3_initial_ota.hpp"
+#include "esp_rom_crc.h"
+#endif
 namespace smartusb {
 namespace {
 bool held(const MaintenanceFacts &f){
@@ -32,6 +36,24 @@ bool matches(const ExpectedImage &e,const VerifiedOtaImage &v){
     return e.slot==v.slot&&e.length==v.length&&std::memcmp(e.sha256.data(),v.sha256,32)==0;
 }
 }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+bool c3_first_migration_ready(){
+    const auto *running=esp_ota_get_running_partition();
+    const auto *selected=esp_ota_get_boot_partition();
+    const auto *data=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_OTA,nullptr);
+    ExpectedImage expected;
+    if(ota_slot_index(running)!=0||ota_slot_index(selected)!=0||
+       !ota_signed_contract(running)||!data||data->address!=0x610000||data->size!=0x2000||
+       ExpectedImageNvs::read(expected)!=ExpectedState::ABSENT)return false;
+    uint8_t first[32]{},second[32]{};
+    if(esp_partition_read(data,0,first,sizeof(first))!=ESP_OK||
+       esp_partition_read(data,0x1000,second,sizeof(second))!=ESP_OK)return false;
+    esp_ota_img_states_t state{};
+    const auto err=esp_ota_get_state_partition(running,&state);
+    return c3::initial_ota_layout(first,second,err==ESP_ERR_NOT_FOUND,
+        err==ESP_OK&&state==ESP_OTA_IMG_VALID,esp_rom_crc32_le(UINT32_MAX,first,4));
+}
+#endif
 OtaBootSnapshot ota_boot_snapshot(){
     OtaBootSnapshot s;
     const auto interlock=InterlockNvs::read();

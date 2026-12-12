@@ -53,7 +53,7 @@ Non copiare NVS o credenziali tra unità. Confrontare manifest con la geometria 
 ## Sessione di collaudo unica
 
 - Boot HOLD, AP protetto e LCD; prima password admin, nuovo IP via DHCP, conferma STA entro 300 s, power cycle, recovery AP e accesso web.
-- Bootstrap A, manutenzione, selezione A, riavvio, login STA entro 120 s, conferma e riconciliazione; rilascio esplicito solo per PC/SD di prova.
+- ESP-IDF 5.5.4, layout senza factory: il bootloader inizializza normalmente otadata di A come VALID prima di app_main (seq=1, seconda copia erased). C3 deve accettare questo layout iniziale senza richiedere otadata ancora erased. HOLD persistente e rilascio esplicito da STA admin solo per PC/SD di prova restano obbligatori. Se lo stato nativo è già VALID non eseguire un bootstrap fittizio; provare il vero rollback con successivo OTA B.
 - Scrittura file sintetico, safe eject PC, consultazione, confronto SHA, Report Manager, copia/stampa/ritorno. Ripetere con più PC e richieste stale.
 - Per il ciclo chiusura completo, creare sulla SD sacrificabile C3-PC-TEST.txt con contenuto esatto SMARTUSB-C3-PC-TEST seguito da LF, usare CSV sintetici compatibili TL2310 in logger. Consultare, selezionare righe, correggere Commento, archiviare e tornare in acquisizione; confrontare originali, cumulativo e hash. Conservare FieldTest/ENABLE-TEST.txt per prove isolate legacy.
 - Configurare share SMB dedicata via AP admin, controllare copia manuale e verifica lettura sotto SmartUSB-C3-PC-Test. Abilitare backup mensile solo dopo verifica manuale; NTP fornito da DHCP (Europe/Rome, nessun fallback Internet), giorno configurabile 1–28, default 5. Provare mese chiuso, arretrati, clock assente e conflitto remoto. Nessuna cancellazione da backup.
