@@ -85,8 +85,22 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         ownership.end_io();
     }
     char current[8]{};unsigned day=0;const bool clock=c3_local_month(current,day);
-    char body[1024]{};
-    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\"}",
+    char last_verified[8]{};
+    BackupReceipt receipt;
+    const auto receipt_state=ReceiptNvs::read(receipt);
+    if(receipt_state==ReceiptState::VALID){
+        const unsigned year=static_cast<unsigned>(receipt.month/12);
+        const unsigned month=static_cast<unsigned>(receipt.month%12+1);
+        // Decoder bounds year to four digits, month to two.
+        last_verified[0]=char('0'+year/1000);
+        last_verified[1]=char('0'+year/100%10);
+        last_verified[2]=char('0'+year/10%10);
+        last_verified[3]=char('0'+year%10);
+        last_verified[4]='-';last_verified[5]=char('0'+month/10);
+        last_verified[6]=char('0'+month%10);
+    }
+    char body[1200]{};
+    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s}",
         owner_name(),ownership.busy()?"true":"false",ownership.failed()?"true":"false",
         ip,sta?"true":"false",ap?"true":"false",c3_trial.active()?"true":"false",
         c3_net_result,runtime_storage_allowed?"true":"false",
@@ -99,7 +113,8 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         runtime_storage_allowed?"false":"true",c3_button_available?"true":"false",
         static_cast<unsigned long>(field_revision),
         !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false",pc_workflow?"true":"false",
-        c3_pc_operator_ready()?"true":"false",clock?"true":"false",current,c3_backup_result,c3_backup_month);
+        c3_pc_operator_ready()?"true":"false",clock?"true":"false",current,c3_backup_result,c3_backup_month,last_verified,
+        static_cast<unsigned long>(receipt.epoch),receipt_state==ReceiptState::INVALID?"true":"false");
     return c3_response(req,"200 OK",body,"application/json");
 }
 static esp_err_t c3_diagnostics(httpd_req_t *req){
@@ -227,7 +242,14 @@ static esp_err_t c3_pc_close(httpd_req_t *req){
     const auto *payload=cJSON_GetObjectItemCaseSensitive(root,"payload");
     Corrections corrections;
     const char *result="INVALID_REQUEST";
-    if(cJSON_IsObject(root)&&cJSON_GetArraySize(root)==5&&cJSON_IsString(job)&&cJSON_IsString(month)&&
+    char synced_month[8]{};unsigned synced_day=0;
+    c3_local_month(synced_month,synced_day);
+    const bool existing_job=cJSON_IsString(job)&&valid_job(job->valuestring)&&
+        !absent(work_root("/sd",Mode::PC_WORKFLOW)+"/"+job->valuestring);
+    const bool month_ok=cJSON_IsString(month)&&smartusb::c3::closure_month_allowed(
+        month->valuestring,synced_month,existing_job,!c3_operator_command(req));
+    if(!month_ok)result="CLOCK_OR_MONTH_REQUIRED";
+    if(month_ok&&cJSON_IsObject(root)&&cJSON_GetArraySize(root)==5&&cJSON_IsString(job)&&cJSON_IsString(month)&&
        cJSON_IsString(payload)&&cumulative_payload_ok(payload->valuestring)&&
        c3_pc_sources(cJSON_GetObjectItemCaseSensitive(root,"sources"),job->valuestring,month->valuestring)&&
        c3_pc_edits(cJSON_GetObjectItemCaseSensitive(root,"corrections"),corrections)){

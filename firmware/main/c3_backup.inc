@@ -2,6 +2,7 @@
 // DHCP supplies the local NTP server; no public NTP fallback.
 #include "esp_netif_sntp.h"
 #include "c3_backup_policy.hpp"
+#include "c3_backup_receipt_nvs.hpp"
 #include <ctime>
 static smartusb::c3::BackupSchedule c3_backup_schedule;
 static bool c3_backup_config_valid=true,c3_sntp_initialized=false,c3_clock_active=false;
@@ -51,6 +52,17 @@ static bool c3_local_month(char (&out)[8],unsigned &day){
        t.tm_mon<0||t.tm_mon>11||t.tm_mday<1||t.tm_mday>31)return false;
     day=static_cast<unsigned>(t.tm_mday);
     return strftime(out,sizeof(out),"%Y-%m",&t)==7;
+}
+// Only called after SMB readback success. The record is descriptive and is
+// never used to bypass re-verification of files or authorize local removal.
+static bool c3_record_backup(const char *month){
+    char current[8]{};unsigned day=0;
+    uint32_t stamp=0;
+    if(c3_local_month(current,day)){
+        const auto now=time(nullptr);
+        if(now>0&&static_cast<uint64_t>(now)<=UINT32_MAX)stamp=static_cast<uint32_t>(now);
+    }
+    return smartusb::c3::ReceiptNvs::save({smartusb::c3::month_index(month),stamp});
 }
 static void c3_reset_backup_window(){
     c3_backup_attempted.clear();c3_backup_window=false;c3_backup_next=0;
@@ -111,6 +123,8 @@ static void c3_backup_tick(){
     c3_backup_attempted.push_back(*next);
     snprintf(c3_backup_month,sizeof(c3_backup_month),"%s",next->c_str());
     c3_backup_result=field_smb::run(*next,Mode::PC_WORKFLOW);
+    if(!strcmp(c3_backup_result,"VERIFIED_TEST_COPY")&&!c3_record_backup(c3_backup_month))
+        c3_backup_result="COPY_VERIFIED_RECEIPT_UNCERTAIN";
     ownership.end_io();
     c3_backup_next=c3_now()+30000;
 #else
@@ -168,6 +182,8 @@ static esp_err_t c3_backup_now_test(httpd_req_t *req){
     if(!ownership.begin_io())return c3_reject(req,"409 Conflict","FAT unavailable");
     memcpy(c3_backup_month,query+6,7);c3_backup_month[7]=0;
     c3_backup_result=field_smb::run(query+6,Mode::PC_WORKFLOW);
+    if(!strcmp(c3_backup_result,"VERIFIED_TEST_COPY")&&!c3_record_backup(c3_backup_month))
+        c3_backup_result="COPY_VERIFIED_RECEIPT_UNCERTAIN";
     ownership.end_io();
     return c3_response(req,!strcmp(c3_backup_result,"VERIFIED_TEST_COPY")?"200 OK":"409 Conflict",c3_backup_result);
 #endif

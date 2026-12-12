@@ -531,7 +531,9 @@ function secureRender(){
   $("#c3-backup-load").disabled=!logged||secureBusy;
   $("#c3-backup-save").disabled=!logged||secureBusy||!c3BackupLoaded;
   $("#c3-backup-now").disabled=!logged||secureBusy||!field.status?.pc_workflow||field.owner!=="FIRMWARE";
-  $("#c3-backup-status").textContent=(field.status?.clock_ready?"Ora NTP disponibile":"Ora NTP non confermata")+" · "+(field.status?.backup_result||"—")+" "+(field.status?.backup_month||"");
+  const receipt=field.status?.backup_last_verified;
+  const receiptText=field.status?.backup_receipt_invalid?" · Storico NVS non leggibile":receipt?" · Ultima copia verificata (storico dispositivo): "+receipt+(field.status.backup_last_epoch?" · "+new Date(field.status.backup_last_epoch*1000).toLocaleString("it-IT"):""):"";
+  $("#c3-backup-status").textContent=(field.status?.clock_ready?"Ora NTP disponibile":"Ora NTP non confermata")+" · "+(field.status?.backup_result||"—")+" "+(field.status?.backup_month||"")+receiptText;
   const configAllowed=logged&&n&&!o?.lease&&(!o||["READY","BOOTSTRAP_REQUIRED"].includes(o.state));
   $("#secure-trial").disabled=!configAllowed||n.trial||secureBusy||(c3Mode()&&n.via_sta);
   $("#secure-network-cancel").hidden=c3Mode()&&n?.via_sta===true;
@@ -776,7 +778,9 @@ closeTest.addEventListener("click",async()=>{
     if(!closePending){
       if(!field.revision||!state.report||!state.files.length)throw Error("Caricare e confermare i CSV dal dispositivo.");
       const epoch=state.epoch,report=state.report,rev=field.revision;
-      const month=prompt("Mese di archiviazione (YYYY-MM) — solo prova PC, orologio firmware non ancora validato",field.status?.local_month||$("#print-date").value.slice(0,7));
+      const operator=c3Mode()&&field.status?.operator_pc_ready&&field.status?.clock_ready;
+      if(field.status?.operator_pc_ready&&!operator&&!secureCsrf)throw Error("Ora NTP non confermata: chiusura operatore sospesa. Per il solo collaudo con mese manuale accedere come amministratore.");
+      const month=operator?field.status.local_month:prompt("Mese di archiviazione (YYYY-MM) — solo prova amministratore",field.status?.local_month||$("#print-date").value.slice(0,7));
       if(month===null)return;
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error("Mese non valido");
       if(!confirm("Archiviare tutti i CSV della SD di prova, con i soli risultati selezionati ("+report.counts.included+") e le correzioni ID confermate? Non usare sul TL2310."))return;
@@ -803,10 +807,10 @@ closeTest.addEventListener("click",async()=>{
       const job=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,"0")).join("");
       const body=JSON.stringify({job,month,payload,sources,corrections});
       if(new TextEncoder().encode(body).length>49152)throw Error("Chiusura oltre limite del collaudo");
-      closePending={rev,body};
+      closePending={rev,body,operator};
     }else if(!confirm("Ripetere esattamente il lavoro persistente precedente?"))return;
     field.commanding=true;fieldSyncView(false);
-    const operator=c3Mode()&&field.status?.operator_pc_ready;
+    const operator=closePending.operator===true;
     const auth=operator?await c3OperatorHeaders():testAdminHeaders();
     const response=await fetch(operator?"/api/operator/close":"/api/field/close-test",{method:"POST",headers:{...headers,...auth,"X-Field-Revision":closePending.rev},body:closePending.body,cache:"no-store"});
     const result=await response.text();

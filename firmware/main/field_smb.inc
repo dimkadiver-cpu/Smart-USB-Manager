@@ -1,4 +1,7 @@
 // Optional linked libsmb2 adapter. Explicit isolated test only; never cleans local or remote data.
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+#include "c3_backup_receipt_nvs.hpp"
+#endif
 #ifdef SMARTUSB_SMB_TEST
 #include "field_archive.hpp"
 extern "C" {
@@ -187,7 +190,9 @@ static esp_err_t field_smb_config_handler(httpd_req_t *req){
         cJSON_Delete(root);
     }
     smartusb::c3::ConfigStore store;
-    const bool saved=good&&store.save_smb(next,true);
+    // A verified copy for the previous destination is historical only.
+    // Invalidate before changing credentials; fail closed on uncertain NVS.
+    const bool saved=good&&smartusb::c3::ReceiptNvs::invalidate()&&store.save_smb(next,true);
     smartusb::wipe_secret(&next,sizeof(next));
     if(!good)return reply(req,"400 Bad Request","Invalid dedicated test destination");
     return reply(req,saved?"200 OK":"503 Service Unavailable",

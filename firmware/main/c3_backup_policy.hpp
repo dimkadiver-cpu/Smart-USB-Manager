@@ -20,6 +20,26 @@ inline int month_index(const char *s){
     const int m=(s[5]-'0')*10+s[6]-'0';
     return y>=1&&m>=1&&m<=12?y*12+m-1:-1;
 }
+// Operator closure uses the current synchronized local month. A prepared
+// retry is checked against its durable plan by the archive engine instead.
+inline bool closure_month_allowed(const char *requested,const char *synced,bool retry,bool test_admin){
+    if(month_index(requested)<0)return false;
+    return retry||test_admin||(month_index(synced)>=0&&std::strcmp(requested,synced)==0);
+}
+// One compact versioned audit record, never authorization to skip a backup.
+// Timestamp zero = no synchronized timestamp at the time of manual PC copy.
+struct BackupReceipt {int month=-1;uint32_t epoch=0;};
+inline uint64_t encode_receipt(BackupReceipt r){
+    if(r.month<12||r.month>9999*12+11)return 0;
+    return (uint64_t{0xc3}<<56)|(uint64_t{r.epoch}<<17)|static_cast<uint64_t>(r.month+1);
+}
+inline bool decode_receipt(uint64_t n,BackupReceipt &out){
+    out={};
+    if((n>>56)!=0xc3||((n>>49)&0x7f)!=0)return false;
+    BackupReceipt r{static_cast<int>(n&0x1ffffu)-1,static_cast<uint32_t>(n>>17)};
+    if(!encode_receipt(r)||encode_receipt(r)!=n)return false;
+    out=r;return true;
+}
 inline bool backup_due(const char *candidate,const char *current,unsigned day,const BackupSchedule &schedule){
     const int a=month_index(candidate),b=month_index(current);
     return schedule.enabled&&valid_schedule(schedule)&&day>=1&&day<=31&&a>=0&&b>=0&&
