@@ -32,4 +32,11 @@ api = Path("main/field_api.inc").read_text()
 assert '"scope=archive-months"' in api and 'field_one_month(s,query+20)' in api
 assert 'read("archive-months")' in src and 'read("archive&month="+month)' in src
 assert 'data.revision!==index.revision' in src
+# Regression: capacity is derived from the exact profile route table before
+# HTTP starts. In particular all 41 integrated handlers must fit.
+startup = setup[setup.index("static bool c3_start_setup(){"):]
+assert startup.index("routes[]={") < startup.index("config.max_uri_handlers=static_cast<uint16_t>(route_count)") < startup.index("httpd_start(&server")
+assert "route_count=sizeof(routes)/sizeof(routes[0])" in startup
+assert startup.index("httpd_register_uri_handler(server,&u)") < startup.index("field_lcd.show_factory_setup")
+assert "C3 HTTP registration failed:" in startup
 print("PASS C3 operator HTTP integration contract (static); physical validation outstanding")

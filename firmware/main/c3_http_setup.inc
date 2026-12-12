@@ -481,28 +481,6 @@ static bool c3_start_setup(){
     c3_backup_init();
 #endif
     if(esp_wifi_start()!=ESP_OK)return false;
-    httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.stack_size=12288;config.max_uri_handlers=40;
-    config.recv_wait_timeout=5;config.send_wait_timeout=5;
-    httpd_handle_t server=nullptr;
-    if(httpd_start(&server,&config)!=ESP_OK){c3_rf_ready=false;esp_wifi_stop();return false;}
-    esp_timer_handle_t setup_timer=nullptr;
-    esp_timer_create_args_t args{};args.callback=c3_tick;args.arg=server;args.name="c3_setup_lcd";
-    if(esp_timer_create(&args,&setup_timer)!=ESP_OK){
-        c3_rf_ready=false;httpd_stop(server);esp_wifi_stop();return false;
-    }
-    if(state==SetupState::NEED_ADMIN){
-        c3_display_until=c3_now()+120000;
-        c3_show_secret=true;
-        const auto setup_style=smartusb::panel_style(smartusb::PanelMode::SETUP);
-        field_led.color(setup_style.r,setup_style.g,setup_style.b);
-        if(!field_lcd.show_factory_setup(c3_ap_name,c3_factory.ap_password)){
-            c3_hide_setup();esp_timer_delete(setup_timer);httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
-        }
-    }else{
-        field_lcd.show(smartusb::PanelMode::RECOVERY,"192.168.4.1","SD ?","AP");
-        const auto style=smartusb::panel_style(smartusb::PanelMode::RECOVERY);
-        field_led.color(style.r,style.g,style.b);
-    }
     const struct {const char *path;httpd_method_t method;esp_err_t (*fn)(httpd_req_t *);} routes[]={
         {"/",HTTP_GET,c3_root},{"/api/c3/challenge",HTTP_GET,c3_challenge},
         {"/api/admin/setup",HTTP_POST,c3_setup},{"/api/admin/login",HTTP_POST,c3_login},
@@ -542,12 +520,42 @@ static bool c3_start_setup(){
         // Experimental PC tests only. Real Hach handoff remains unvalidated.
 #endif
     };
+    // Derive capacity from the actual registered table, including conditional
+    // profile routes. A fixed limit of 40 rejected integrated route #41.
+    constexpr size_t route_count=sizeof(routes)/sizeof(routes[0]);
+    static_assert(route_count>0&&route_count<=UINT16_MAX,"HTTP route capacity");
+    httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.stack_size=12288;
+    config.max_uri_handlers=static_cast<uint16_t>(route_count);
+    ESP_LOGI(TAG,"C3 HTTP registering %u routes",unsigned(route_count));
+    config.recv_wait_timeout=5;config.send_wait_timeout=5;
+    httpd_handle_t server=nullptr;
+    if(httpd_start(&server,&config)!=ESP_OK){c3_rf_ready=false;esp_wifi_stop();return false;}
+    esp_timer_handle_t setup_timer=nullptr;
+    esp_timer_create_args_t args{};args.callback=c3_tick;args.arg=server;args.name="c3_setup_lcd";
+    if(esp_timer_create(&args,&setup_timer)!=ESP_OK){
+        c3_rf_ready=false;httpd_stop(server);esp_wifi_stop();return false;
+    }
     for(const auto &r:routes){
         httpd_uri_t u{};u.uri=r.path;u.method=r.method;u.handler=r.fn;
-        if(httpd_register_uri_handler(server,&u)!=ESP_OK){
+        const auto err=httpd_register_uri_handler(server,&u);
+        if(err!=ESP_OK){
+            ESP_LOGE(TAG,"C3 HTTP registration failed: %s method=%d: %s",r.path,int(r.method),esp_err_to_name(err));
             if(setup_timer)esp_timer_delete(setup_timer);
             c3_rf_ready=false;httpd_stop(server);c3_hide_setup();esp_wifi_stop();return false;
         }
+    }
+    if(state==SetupState::NEED_ADMIN){
+        c3_display_until=c3_now()+120000;
+        c3_show_secret=true;
+        const auto setup_style=smartusb::panel_style(smartusb::PanelMode::SETUP);
+        field_led.color(setup_style.r,setup_style.g,setup_style.b);
+        if(!field_lcd.show_factory_setup(c3_ap_name,c3_factory.ap_password)){
+            c3_hide_setup();esp_timer_delete(setup_timer);httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
+        }
+    }else{
+        field_lcd.show(smartusb::PanelMode::RECOVERY,"192.168.4.1","SD ?","AP");
+        const auto style=smartusb::panel_style(smartusb::PanelMode::RECOVERY);
+        field_led.color(style.r,style.g,style.b);
     }
     if(esp_timer_start_periodic(setup_timer,500000)!=ESP_OK){
         // No periodic work was armed; block all requests and hide the secret.

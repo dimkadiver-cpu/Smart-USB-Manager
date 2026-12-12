@@ -654,6 +654,8 @@ extern "C" void app_main() {
 #endif
     if(!c3_start_setup()){
         field_lcd.show(smartusb::PanelMode::ERROR,"OFFLINE","SD ?","OFF");
+        const auto style=smartusb::panel_style(smartusb::PanelMode::ERROR);
+        field_led.color(style.r,style.g,style.b);
         ESP_LOGE(TAG,"C3 commissioning unavailable; no storage or network recovery bypass");
     }
     return;

@@ -1,5 +1,11 @@
 # Handoff — Smart USB Manager
 
+## Secondo avvio fisico C3 — correzione capacità HTTP (12/12/2026)
+
+- Readback utente otadata: prima copia seq 1, label FF, stato 2 VALID, CRC 0x4743989A; conferma il primo problema bootloader corretto da 4b2db8f. Dopo flash della sola app corretta, utente osserva AVVIO, IP, schermata setup/LED viola, poi ERRORE.
+- Revisione del sorgente: 41 handler HTTP nel profilo integrato, ma max_uri_handlers=40. L'ultimo handler fallisce necessariamente la registrazione e l'errore chiude HTTP, spegne Wi-Fi, cancella schermata setup. Corretto calcolando capacità da sizeof della tabella effettiva prima di httpd_start; display setup soltanto dopo tutte le registrazioni riuscite; log URI/codice di errore e LED rosso coerente con LCD in caso di fallimento. Aggiunto controllo statico di regressione. Non modifica NVS, OTA o ownership. Non è conferma log del dispositivo; serve nuovo collaudo dopo CI/build locale.
+- Flash successivo della sola app A a 0x10000 con chiave esistente; nessun erase, riscrittura otadata, nuova eFuse o rilascio USB automatico.
+
 ## Avvio fisico C3 — 12/12/2026
 
 Il pacchetto locale fd65328 è stato compilato e verificato con chiave RSA esistente, app 1.314.816 B. Dopo il flash l'operatore riferisce LED rosso, display OFFLINE/ERRORE; non è stato ancora acquisito il log o readback del dispositivo. Individuata incompatibilità certa nel sorgente ESP-IDF 5.5.4: bootloader_utility.c `set_actual_ota_seq()` scrive seq=1, stato VALID nella prima copia quando avvia OTA A da otadata erased e layout senza factory. Il precedente gate di prima migrazione C3 accettava soltanto ESP_ERR_NOT_FOUND. Correzione: controllare slot A selezionato/eseguito, contratto, expected record assente, geometria otadata e record nativo iniziale esatto; accettare anche il record inizializzato dal bootloader. Non autorizza automaticamente USB: restano guardia CLEAN persistita, HOLD, STA admin e rilascio esplicito PC. Serve CI e nuova build privata; verificare otadata fisica per confermare la diagnosi. Non erase flash/NVS/eFuse, non ripetere reset otadata.
