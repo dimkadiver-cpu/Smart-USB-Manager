@@ -102,6 +102,7 @@ static bool c3_pre_facts(httpd_req_t *req,smartusb::c3::Facts &f,uint32_t src,ui
 }
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 #include "c3_ota_transport.inc"
+#include "c3_field_routes.inc"
 #endif
 static bool c3_read_password(httpd_req_t *req,char (&password)[64],size_t &n){
     n=req->content_len;
@@ -124,9 +125,23 @@ static void c3_render_network(){
         esp_ip4_addr_t addr{};addr.addr=htonl(subnet.ip);
         snprintf(ip,sizeof(ip),IPSTR,IP2STR(&addr));network="STA";
     }else if(c3_ap_on()){strcpy(ip,"192.168.4.1");network="AP";}
-    const auto mode=(!c3_factory.admin_configured||c3_trial.active()||c3_recovery_active)?
-        smartusb::PanelMode::SETUP:smartusb::PanelMode::RECOVERY;
+    const bool setup=!c3_factory.admin_configured||c3_trial.active()||c3_recovery_active;
+    auto mode=setup?smartusb::PanelMode::SETUP:smartusb::PanelMode::RECOVERY;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(ownership.failed())mode=smartusb::PanelMode::ERROR;
+    else if(runtime_storage_allowed)mode=smartusb::panel_mode({ownership.owner(),false,ownership.busy(),device_starting,setup,panel_work});
+    const auto now=c3_now();
+    static auto previous=smartusb::PanelMode::STARTUP;
+    static char previous_ip[16]{};
+    if(previous!=mode||strcmp(previous_ip,ip)){previous=mode;strcpy(previous_ip,ip);display_power.activity(now);}
+    field_lcd.rotate(device_settings.rotated);
+    const char *sd=ownership.failed()?"SD ERR":ownership.owner()==Owner::USB_HOST?"SD HOST":ownership.owner()==Owner::FIRMWARE?"SD FAT":"SD ?";
+    field_lcd.show(mode,ip,sd,network);
+    if(field_lcd.pwm_ready())field_lcd.brightness(setup?device_settings.lcd_normal:display_power.brightness(device_settings,now));
+    field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
+#else
     field_lcd.show(mode,ip,"SD ?",network);
+#endif
     const auto style=smartusb::panel_style(mode);
     field_led.color(style.r,style.g,style.b);
 }
@@ -139,10 +154,13 @@ static void c3_hide_setup(){
 static esp_err_t c3_root(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);
     if(!smartusb::c3::allows(smartusb::c3::Access::LOCAL_PAGE,f))return c3_reject(req,"403 Forbidden","Local interface required");
-    // Minimal commissioning UI only; the approved operator mockup is untouched.
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(f.configured&&strcmp(req->uri,"/setup")!=0)return c3_operator_page(req);
+#endif
+    // Minimal initial commissioning UI only.
     static constexpr char page[]=R"HTML(<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Smart USB - Configurazione di prova</title><h1>Configurazione Smart USB</h1>
-<p>Collaudo rete isolato. USB, archivio e aggiornamenti disabilitati.</p>
+<p>Configurazione iniziale. USB non disponibile durante HOLD.</p><p><a href="/report">Apri Smart USB Manager (profilo integrato)</a></p>
 <p id="state"></p><form id="form"><label>Password amministratore (8-63 byte) <input id="pw" type="password" autocomplete="off" required minlength="8" maxlength="63"></label>
 <button>Conferma</button></form><button id="logout" hidden>Esci</button>
 <section id="network" hidden><h2>Rete Wi-Fi</h2><p id="networkState" role="status"></p>
@@ -280,10 +298,17 @@ static esp_err_t c3_admin_status(httpd_req_t *req){
         esp_ip4_addr_t addr{};addr.addr=htonl(c3_sta_subnet().ip);
         snprintf(ip,sizeof(ip),IPSTR,IP2STR(&addr));
     }
-    char body[384]{};
-    snprintf(body,sizeof(body),"{\"configured\":true,\"profile\":\"c3f-setup\",\"storage_enabled\":false,\"via_sta\":%s,\"sta_ip\":\"%s\",\"trial\":%s,\"remaining_ms\":%llu,\"ap_active\":%s,\"result\":\"%s\"}",
-        f.interface==smartusb::c3::Interface::STA?"true":"false",ip,c3_trial.active()?"true":"false",
-        static_cast<unsigned long long>(c3_trial.remaining(c3_now())),c3_ap_on()?"true":"false",c3_net_result);
+    char body[512]{};
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    constexpr const char *profile="c3-integrated",*ota="true";
+#else
+    constexpr const char *profile="c3f-setup",*ota="false";
+#endif
+    const auto remaining=c3_trial.remaining(c3_now());
+    snprintf(body,sizeof(body),"{\"configured\":true,\"profile\":\"%s\",\"ota\":%s,\"storage_enabled\":false,\"via_sta\":%s,\"sta_ip\":\"%s\",\"trial\":%s,\"remaining_ms\":%llu,\"remaining_s\":%llu,\"ap_active\":%s,\"ap_retained\":%s,\"result\":\"%s\"}",
+        profile,ota,f.interface==smartusb::c3::Interface::STA?"true":"false",ip,c3_trial.active()?"true":"false",
+        static_cast<unsigned long long>(remaining),static_cast<unsigned long long>((remaining+999)/1000),
+        c3_ap_on()?"true":"false",c3_ap_on()?"true":"false",c3_net_result);
     return c3_response(req,"200 OK",body,"application/json");
 }
 static esp_err_t c3_network_start(httpd_req_t *req){
@@ -361,8 +386,12 @@ static esp_err_t c3_network_cancel(httpd_req_t *req){
 static smartusb::ButtonDebouncer c3_button_debounce(true);
 static std::atomic<bool> c3_button_queued{false};
 static std::atomic<uint32_t> c3_button_release{0};
+static std::atomic<smartusb::ButtonAction> c3_button_action{smartusb::ButtonAction::NONE};
 static void c3_button_work(void *){
     const auto now=static_cast<uint32_t>(c3_now()),at=c3_button_release.load();
+    if(c3_rf_ready&&uint32_t(now-at)<=250&&c3_button_action.load()==smartusb::ButtonAction::WAKE){
+        display_power.activity(c3_now());c3_render_network();c3_button_queued.store(false);return;
+    }
     if(c3_rf_ready&&uint32_t(now-at)<=250&&!ownership.busy()&&!ownership.failed()){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
         if(!probe_ota_network_allowed()){c3_button_queued.store(false);return;}
@@ -380,7 +409,8 @@ static void c3_button_sample(void *server){
     if(!c3_rf_ready)return;
     const auto now=c3_now();
     const auto action=c3_button_debounce.sample(gpio_get_level(GPIO_NUM_0)==0,now);
-    if(action!=smartusb::ButtonAction::SETUP||c3_button_queued.exchange(true))return;
+    if((action!=smartusb::ButtonAction::SETUP&&action!=smartusb::ButtonAction::WAKE)||c3_button_queued.exchange(true))return;
+    c3_button_action.store(action);
     c3_button_release.store(static_cast<uint32_t>(now));
     if(httpd_queue_work(static_cast<httpd_handle_t>(server),c3_button_work,nullptr)!=ESP_OK)
         c3_button_queued.store(false);
@@ -439,7 +469,7 @@ static bool c3_start_setup(){
        esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,c3_connection_event,nullptr)!=ESP_OK)return false;
     network_event_ready=true;
     if(esp_wifi_start()!=ESP_OK)return false;
-    httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.stack_size=12288;config.max_uri_handlers=24;
+    httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.stack_size=12288;config.max_uri_handlers=32;
     config.recv_wait_timeout=5;config.send_wait_timeout=5;
     httpd_handle_t server=nullptr;
     if(httpd_start(&server,&config)!=ESP_OK){c3_rf_ready=false;esp_wifi_stop();return false;}
@@ -469,7 +499,13 @@ static bool c3_start_setup(){
         {"/api/admin/network/confirm",HTTP_POST,c3_network_confirm},
         {"/api/admin/network/cancel",HTTP_POST,c3_network_cancel}
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-        ,{"/api/admin/firmware",HTTP_GET,probe_ota_status},
+        ,{"/setup",HTTP_GET,c3_root},{"/report",HTTP_GET,c3_operator_page},
+        {"/api/status",HTTP_GET,c3_operator_status},{"/diagnostics",HTTP_GET,c3_diagnostics},
+        {"/api/field/settings",HTTP_GET,c3_report_settings_get},
+        {"/api/field/settings",HTTP_POST,c3_report_settings_post},
+        {"/api/field/device-settings",HTTP_GET,c3_device_get},
+        {"/api/field/device-settings",HTTP_POST,c3_device_post},
+        {"/api/admin/firmware",HTTP_GET,probe_ota_status},
         {"/api/admin/firmware/maintenance",HTTP_POST,probe_ota_enter},
         {"/api/admin/firmware/upload",HTTP_POST,probe_ota_upload},
         {"/api/admin/firmware/cancel",HTTP_POST,probe_ota_cancel},
@@ -491,6 +527,9 @@ static bool c3_start_setup(){
         c3_rf_ready=false;httpd_stop(server);c3_hide_setup();
         esp_timer_delete(setup_timer);esp_wifi_stop();return false;
     }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    device_tick_ready=true;
+#endif
     c3_button_available=c3_start_button(server);
     const auto saved=c3_setup_store.network(c3_active_network);
     c3_has_active=saved==LoadState::VALID;

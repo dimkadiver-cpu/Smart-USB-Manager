@@ -119,7 +119,15 @@ static esp_err_t field_settings_post(httpd_req_t *req){
         if(err==ESP_OK)err=nvs_commit(handle);
         nvs_close(handle);
     }
-    const auto result=err==ESP_OK?field_settings_response(req,normalized,true):reply(req,"503 Service Unavailable","NVS write/commit failed");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(err==ESP_OK){
+        auto *check=new(std::nothrow) char[FIELD_SETTINGS_MAX+1]{};
+        bool present=false;
+        if(!check||field_settings_read(check,present)!=ESP_OK||!present||strcmp(check,normalized))err=ESP_FAIL;
+        delete[] check;
+    }
+#endif
+    const auto result=err==ESP_OK?field_settings_response(req,normalized,true):reply(req,"503 Service Unavailable","NVS write/commit/readback failed");
     cJSON_free(normalized);
     return result;
 }

@@ -15,7 +15,9 @@ static bool field_revision_matches(httpd_req_t *req) {
 }
 static bool field_request(httpd_req_t *req) {
     // No CORS; non-simple header required for all storage reads.
-#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+#if defined(CONFIG_SMART_USB_C3_INTEGRATED)
+    if(!c3_field_allowed(req))return false;
+#elif defined(CONFIG_SMART_USB_OTA_INTEGRATED)
     if(!secure_field_local(req))return false;
 #endif
     return header_is(req,"X-Field-Read","yes");

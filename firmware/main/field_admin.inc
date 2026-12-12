@@ -2,7 +2,9 @@
 #include "lwip/sockets.h"
 #include "field_admin_policy.hpp"
 static bool field_admin(httpd_req_t *req){
-#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+#if defined(CONFIG_SMART_USB_C3_INTEGRATED)
+    return c3_field_admin(req);
+#elif defined(CONFIG_SMART_USB_OTA_INTEGRATED)
     return secure_field_admin(req);
 #else
     if(!field_ap||!esp_netif_is_netif_up(field_ap))return false;

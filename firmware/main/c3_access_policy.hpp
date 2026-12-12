@@ -15,6 +15,7 @@ struct Route { Method method; const char *path; Access access; };
 inline constexpr Route routes[] = {
     {Method::GET,"/",Access::LOCAL_PAGE},
     {Method::GET,"/report",Access::LOCAL_PAGE},
+    {Method::GET,"/setup",Access::LOCAL_PAGE},
     {Method::GET,"/admin.js",Access::LOCAL_PAGE},
     {Method::GET,"/api/c3/challenge",Access::LOCAL_PAGE},
     {Method::GET,"/api/status",Access::OPERATOR_READ},

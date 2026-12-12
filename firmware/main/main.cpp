@@ -300,6 +300,10 @@ static esp_err_t status_handler(httpd_req_t *req) {
     return httpd_resp_sendstr(req, json);
 }
 static bool field_admin(httpd_req_t *req);
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+static bool c3_field_allowed(httpd_req_t *req);
+static bool c3_field_admin(httpd_req_t *req);
+#endif
 #ifdef CONFIG_SMART_USB_OTA_INTEGRATED
 static bool secure_field_local(httpd_req_t *req);
 static bool secure_field_admin(httpd_req_t *req);
