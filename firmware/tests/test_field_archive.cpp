@@ -56,5 +56,41 @@ int main(){
     assert(!strcmp(run(root,"00000009","2026-12",payload),"STAGED_CUMULATIVE_CHANGED"));
     assert(regular(root+"/logger/POC.CSV"));
     assert(!safe_to_return(root+"/work"));
+    // Real-layout PC-only candidate, marker required, exact corrected bytes,
+    // interrupted publication and retry. Never touch the FieldTest source.
+    const string pc=root+"/pc";
+    assert(mkdir_ok(pc)&&mkdir_ok(pc+"/logger"));
+    string h="TL2310\r\nNumero di serie,TEST\r\nLocation:,TEST\r\nVersione strumento:,TEST\r\n";
+    for(size_t i=0;i<34;++i){if(i)h+=',';h+=smartusb::c3::tl2310_header[i];}
+    h+="\r\n";
+    auto reading=[](const string &id){
+        string s;
+        for(size_t i=0;i<34;++i){
+            if(i)s+=',';
+            if(i==0)s+="2026/12/01 08:00:00";
+            if(i==1)s+="Reading Log";
+            if(i==2)s+="0.125";
+            if(i==3)s+="NTU";
+            if(i==22)s+=id;
+        }
+        return s+"\r\n";
+    };
+    assert(save(pc+"/logger/Test.csv",h+reading("old")));
+    assert(save(pc+"/logger/Other.csv",h+reading("002")));
+    const Corrections edits={{"Test.csv",{{1,"old","001"}}}};
+    assert(!strcmp(run(pc,"12345678","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits),"TEST_MARKER_REQUIRED"));
+    assert(save(pc+"/C3-PC-TEST.txt","SMARTUSB-C3-PC-TEST\n"));
+    cut=3;
+    assert(!strcmp(run(pc,"12345678","2026-12",payload,interrupt,Mode::PC_WORKFLOW,edits),"INJECTED_STOP"));
+    assert(!safe_to_return(work_root(pc,Mode::PC_WORKFLOW)));
+    assert(regular(pc+"/logger/Test.csv"));
+    assert(!strcmp(run(pc,"12345678","2026-12",payload,nullptr,Mode::PC_WORKFLOW,{}),"EDIT_MANIFEST_CONFLICT"));
+    assert(!strcmp(run(pc,"12345678","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits),"DONE"));
+    assert(safe_to_return(work_root(pc,Mode::PC_WORKFLOW)));
+    assert(absent(pc+"/logger/Test.csv")&&absent(pc+"/logger/Other.csv"));
+    assert(small(pc+"/Backup/2026/12/Originali/Test.csv",actual,10000)&&actual==h+reading("001"));
+    assert(small(pc+"/Backup/2026/12/Originali/Other.csv",actual,10000)&&actual==h+reading("002"));
+    assert(small(pc+"/Backup/2026/12/2026-12.csv",actual,10000)&&actual==payload);
+    assert(!strcmp(run(pc,"12345678","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits),"ALREADY_DONE"));
     std::filesystem::remove_all(root);std::cout<<"PASS real filesystem test archive, retries, collisions, zero results and interrupted stages\n";
 }

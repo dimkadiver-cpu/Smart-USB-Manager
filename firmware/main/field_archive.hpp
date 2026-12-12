@@ -1,5 +1,6 @@
 #pragma once
 #include "field_paths.hpp"
+#include "c3_raw_patch.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
@@ -97,6 +98,65 @@ inline bool names(const string &dir,vector<string> &out){
     std::sort(out.begin(),out.end());return good;
 }
 struct Item{string source,destination;};
+enum class Mode { FIELD_TEST, PC_WORKFLOW };
+struct FileEdits { string name; std::vector<smartusb::c3::RawEdit> edits; };
+using Corrections=vector<FileEdits>;
+inline bool test_marker(const string &root,Mode mode){
+    string marker;
+    return mode==Mode::FIELD_TEST?
+        small(root+"/ENABLE-TEST.txt",marker,64)&&marker=="SMARTUSB-FIELD-TEST\n":
+        small(root+"/C3-PC-TEST.txt",marker,64)&&marker=="SMARTUSB-C3-PC-TEST\n";
+}
+inline string work_root(const string &root,Mode mode){
+    return root+(mode==Mode::FIELD_TEST?"/work":"/.smartusb-work");
+}
+inline const FileEdits *file_edits(const Corrections &all,const string &name){
+    for(const auto &file:all)if(file.name==name)return &file;
+    return nullptr;
+}
+// Canonical edit manifest: filenames validated by csv_name, field values hex
+// encoded so that tabs, quotes, and embedded newlines cannot change structure.
+inline string hex_text(const string &s){
+    constexpr char digits[]="0123456789abcdef";
+    string out;
+    for(unsigned char c:s){out+=digits[c>>4];out+=digits[c&15];}
+    return out;
+}
+inline bool corrections_manifest(const Corrections &all,string &out){
+    out="C3EDIT1\n";size_t total=0,bytes=0;string prior;
+    if(all.size()>MAX_FILES)return false;
+    for(const auto &file:all){
+        if(!csv_name(file.name.c_str())||file.name.find('\0')!=string::npos||
+           (!prior.empty()&&file.name<=prior)||file.edits.empty()||
+           !smartusb::c3::valid_edits(file.edits))return false;
+        for(const auto &e:file.edits){
+            if(++total>smartusb::c3::raw_edit_limit)return false;
+            bytes+=e.expected.size()+e.new_comment.size();
+            if(bytes>8192)return false;
+            out+=file.name+"\t"+std::to_string(e.record_index)+"\t"+
+                 hex_text(e.expected)+"\t"+hex_text(e.new_comment)+"\n";
+        }
+        prior=file.name;
+    }
+    return out.size()<=32768;
+}
+inline bool matches_edits(const string &source,const string &corrected,const FileEdits &file){
+    FILE *in=fopen(source.c_str(),"rb");if(!in)return false;
+    FILE *out=fopen(corrected.c_str(),"rb");if(!out){fclose(in);return false;}
+    const bool match=smartusb::c3::verify_patched(in,out,file.edits);
+    const bool in_closed=fclose(in)==0,out_closed=fclose(out)==0;
+    return match&&in_closed&&out_closed;
+}
+inline bool stage_edits(const string &source,const string &corrected,const FileEdits &file){
+    FILE *in=fopen(source.c_str(),"rb");if(!in)return false;
+    FILE *out=create(corrected);if(!out){fclose(in);return false;}
+    const bool written=smartusb::c3::write_patched(in,out,file.edits);
+    const bool in_closed=fclose(in)==0;
+    return close_write(out,written&&in_closed)&&matches_edits(source,corrected,file);
+}
+inline string publish_source(const string &work,const string &name,const Corrections &all){
+    return work+(file_edits(all,name)?"/corrected/":"/raw/")+name;
+}
 inline bool pending_work(const string &jobs,const string &except={}){
     DIR *d=opendir(jobs.c_str());
     if(!d)return errno!=ENOENT;
@@ -187,29 +247,39 @@ inline bool load_plan(const string &work,const string &month,vector<Item> &plan,
 }
 // Returns a stable status string, never reports success after partial work.
 inline const char *run(const string &root,const string &job,const string &month,const string &payload,
-                       bool (*stop)(int)=nullptr){
-    string marker;
-    if(!small(root+"/ENABLE-TEST.txt",marker,64)||marker!="SMARTUSB-FIELD-TEST\n")return "TEST_MARKER_REQUIRED";
-    if(!valid_job(job)||!valid_month(month)||!payload_ok(payload))return "INVALID_REQUEST";
+                       bool (*stop)(int)=nullptr,Mode mode=Mode::FIELD_TEST,
+                       const Corrections &corrections={}){
+    if(!test_marker(root,mode))return "TEST_MARKER_REQUIRED";
+    string edits_manifest;
+    if(!valid_job(job)||!valid_month(month)||!payload_ok(payload)||
+       !corrections_manifest(corrections,edits_manifest)||
+       (mode==Mode::FIELD_TEST&&!corrections.empty()))return "INVALID_REQUEST";
     const string src=root+"/logger",backup=root+"/Backup",year=backup+"/"+month.substr(0,4),
       dest=year+"/"+month.substr(5),raw=dest+"/Originali",cumulative=dest+"/"+month+".csv",
-      jobs=root+"/work",work=jobs+"/"+job;
+      jobs=work_root(root,mode),work=jobs+"/"+job;
     if(!directory(src)||!mkdir_ok(backup)||!mkdir_ok(year)||!mkdir_ok(dest)||!mkdir_ok(raw)||!mkdir_ok(jobs))return "DIRECTORY_ERROR";
     vector<Item> plan;bool had_old=false;
     if(absent(work)){
-        // One unresolved prepared job at a time; stop if another ready but not done.
-        if(pending_work(jobs))return "OTHER_JOB_PENDING";
+        // Stop even for an incomplete staging job. No new closure until
+        // all earlier work is reconciled.
+        if(!safe_to_return(jobs))return "OTHER_JOB_PENDING";
         vector<string> list;if(!names(src,list)||list.empty())return "NO_OR_INVALID_CSV";
+        for(const auto &file:corrections)
+            if(std::find(list.begin(),list.end(),file.name)==list.end())return "EDIT_SOURCE_MISSING";
         had_old=!absent(cumulative);
         if(had_old&&(!regular(cumulative)||!header_ok(cumulative)))return "INVALID_CUMULATIVE";
-        if(!mkdir_ok(work)||!mkdir_ok(work+"/raw"))return "WORK_ERROR";
+        if(!mkdir_ok(work)||!mkdir_ok(work+"/raw")||
+           (!corrections.empty()&&!mkdir_ok(work+"/corrected")))return "WORK_ERROR";
         string manifest="V1\t"+month+"\t"+(had_old?"1\n":"0\n");
         for(const auto &name:list){
             string target=collision(raw,name,plan);if(target.empty())return "COLLISION";
             if(!copy_new(src+"/"+name,work+"/raw/"+name))return "STAGE_RAW_ERROR";
+            if(const auto *edits=file_edits(corrections,name))
+                if(!stage_edits(work+"/raw/"+name,work+"/corrected/"+name,*edits))return "STAGE_EDIT_ERROR";
             plan.push_back({name,target});manifest+=name+"\t"+target+"\n";
         }
-        if(!save(work+"/payload",payload)||!save(work+"/plan",manifest))return "STAGE_PLAN_ERROR";
+        if(!save(work+"/payload",payload)||!save(work+"/plan",manifest)||
+           (mode==Mode::PC_WORKFLOW&&!save(work+"/edits",edits_manifest)))return "STAGE_PLAN_ERROR";
         if(had_old&&!copy_new(cumulative,work+"/old"))return "STAGE_OLD_ERROR";
         FILE *f=create(work+"/new");if(!f)return "STAGE_NEW_ERROR";
         bool good=(!had_old||append_file(f,work+"/old"))&&append_file(f,work+"/payload",had_old?sizeof(HEADER)-1:0);
@@ -218,11 +288,20 @@ inline const char *run(const string &root,const string &job,const string &month,
     string saved,ready;
     if(!small(work+"/ready",ready,16)||ready!="READY\n"||
        !small(work+"/payload",saved,MAX_PAYLOAD)||saved!=payload||!load_plan(work,month,plan,had_old))return "INCOMPLETE_OR_CONFLICTING_JOB";
+    if(mode==Mode::PC_WORKFLOW){
+        string stored;
+        if(!small(work+"/edits",stored,32768)||stored!=edits_manifest)return "EDIT_MANIFEST_CONFLICT";
+        for(const auto &file:corrections){
+            if(std::none_of(plan.begin(),plan.end(),[&](const Item &i){return i.source==file.name;})||
+               !matches_edits(work+"/raw/"+file.name,work+"/corrected/"+file.name,file))
+                return "STAGED_EDIT_CHANGED";
+        }
+    }
     if(!staged_cumulative_matches(work,payload,had_old))return "STAGED_CUMULATIVE_CHANGED";
     if(!absent(work+"/done")){
         string done;if(!small(work+"/done",done,16)||done!="DONE\n")return "INVALID_DONE";
         if(!equal(cumulative,work+"/new"))return "DONE_CUMULATIVE_CHANGED";
-        for(const auto &p:plan)if(!equal(raw+"/"+p.destination,work+"/raw/"+p.source))return "DONE_ORIGINAL_CHANGED";
+        for(const auto &p:plan)if(!equal(raw+"/"+p.destination,publish_source(work,p.source,corrections)))return "DONE_ORIGINAL_CHANGED";
         return "ALREADY_DONE";
     }
     vector<string> current_names;
@@ -235,8 +314,9 @@ inline const char *run(const string &root,const string &job,const string &month,
     for(const auto &p:plan){
         const string stage=work+"/raw/"+p.source,target=raw+"/"+p.destination,source=src+"/"+p.source;
         if(!regular(stage)||(!absent(source)&&!equal(source,stage)))return "SOURCE_CHANGED";
-        if(absent(target)){if(!copy_new(stage,target))return "PUBLISH_RAW_ERROR";}
-        else if(!equal(stage,target))return "ORIGINAL_CONFLICT";
+        const string published=publish_source(work,p.source,corrections);
+        if(absent(target)){if(!copy_new(published,target))return "PUBLISH_RAW_ERROR";}
+        else if(!equal(published,target))return "ORIGINAL_CONFLICT";
     }
     if(stop&&stop(2))return "INJECTED_STOP";
     if(!equal(cumulative,work+"/new")){
@@ -248,7 +328,7 @@ inline const char *run(const string &root,const string &job,const string &month,
     }
     if(stop&&stop(3))return "INJECTED_STOP";
     if(!equal(cumulative,work+"/new"))return "CUMULATIVE_VERIFY_ERROR";
-    for(const auto &p:plan)if(!equal(raw+"/"+p.destination,work+"/raw/"+p.source))return "ORIGINAL_VERIFY_ERROR";
+    for(const auto &p:plan)if(!equal(raw+"/"+p.destination,publish_source(work,p.source,corrections)))return "ORIGINAL_VERIFY_ERROR";
     for(const auto &p:plan){
         const string source=src+"/"+p.source;
         if(!absent(source)&&(!equal(source,work+"/raw/"+p.source)||unlink(source.c_str())!=0))return "SOURCE_REMOVE_ERROR";
