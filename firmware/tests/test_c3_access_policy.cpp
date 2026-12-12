@@ -19,6 +19,7 @@ int main(){
     f.admin_session=true;
     assert(allows(classify(Method::POST,"/api/admin/firmware/release"),f));
     assert(!allows(classify(Method::POST,"/api/admin/network/trial"),f));
+    assert(!allows(classify(Method::POST,"/api/admin/storage/recover-test"),f));
     assert(allows(classify(Method::POST,"/api/admin/network/confirm"),f));
     assert(!allows(classify(Method::POST,"/api/field/archive-test"),f));
     f.field_test=true;
@@ -37,6 +38,7 @@ int main(){
     assert(!allows(Access::LOCAL_PAGE,f));
     f.protected_ap=true;
     assert(allows(classify(Method::POST,"/api/admin/network/trial"),f));
+    assert(allows(classify(Method::POST,"/api/admin/storage/recover-test"),f));
     assert(allows(classify(Method::POST,"/api/field/smb-config-test"),f));
     f.field_test=false;
     assert(!allows(classify(Method::POST,"/api/field/smb-config-test"),f));

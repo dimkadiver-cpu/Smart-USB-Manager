@@ -504,6 +504,7 @@ static bool c3_start_setup(){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
         ,{"/setup",HTTP_GET,c3_root},{"/report",HTTP_GET,c3_operator_page},
         {"/api/status",HTTP_GET,c3_operator_status},{"/diagnostics",HTTP_GET,c3_diagnostics},
+        {"/api/admin/storage/recover-test",HTTP_POST,c3_storage_recover_test},
         {"/api/field/settings",HTTP_GET,c3_report_settings_get},
         {"/api/field/settings",HTTP_POST,c3_report_settings_post},
         {"/api/field/device-settings",HTTP_GET,c3_device_get},

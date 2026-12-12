@@ -375,7 +375,14 @@ enum class FieldReturn { OK, ALREADY_USB, BLOCKED, FAILED };
     const bool success=return_to_usb();
     const bool completed=ownership.complete(token,success?Owner::USB_HOST:Owner::NONE,success);
     refresh_field_led();
-    if(!completed)return FieldReturn::FAILED;
+    if(!completed){
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+        runtime_storage_allowed=false;
+        if(!smartusb::InterlockNvs::enter_hold_from_released())
+            ESP_LOGE(TAG,"Return failed; durable HOLD transition not confirmed");
+#endif
+        return FieldReturn::FAILED;
+    }
     field_revision=esp_random();
     return FieldReturn::OK;
 #endif
@@ -566,7 +573,8 @@ extern "C" void app_main() {
         }
         if(smartusb::InterlockNvs::initialize_hold())c3_hold=smartusb::InterlockNvs::read();
     }
-    const bool clean=smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read());
+    const auto guard=smartusb::c3::StorageGuardNvs::read();
+    const bool clean=smartusb::c3::storage_boot_allowed(guard);
     if(c3_hold==smartusb::BootInterlock::RELEASED&&
        (!clean||smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY)){
         if(smartusb::InterlockNvs::enter_hold_from_released())c3_hold=smartusb::InterlockNvs::read();
@@ -577,8 +585,8 @@ extern "C" void app_main() {
     }
     field_device_load();
     if(!clean){
-        ownership.fault();
-        ESP_LOGE(TAG,"Interrupted consultation: no automatic USB release; inspect disposable SD offline");
+        if(guard==smartusb::c3::StorageGuard::INVALID)ownership.fault();
+        ESP_LOGE(TAG,"Interrupted or invalid consultation guard: no automatic USB release; inspect disposable SD offline");
     }
     if(c3_hold==smartusb::BootInterlock::RELEASED&&clean){
         if(!runtime_start_released_storage())ownership.fault();
