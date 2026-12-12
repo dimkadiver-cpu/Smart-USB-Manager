@@ -88,9 +88,9 @@ def main():
             ["xtensa-esp32s3-elf-nm", str(build/"smart_usb_manager.elf")], text=True)
         for symbol in ("httpd_start", "esp_ota_begin", "tinyusb_driver_install",
                        "esp_vfs_fat_sdmmc_mount", "smb2_connect_share"):
-            if not re.search(r"\\s[Tt]\\s+"+symbol+r"$", symbols, re.M):
+            if not re.search(r"\s[Tt]\s+"+symbol+r"$", symbols, re.M):
                 raise ValueError("Missing linked c3 symbol: "+symbol)
-        if re.search(r"\\s[Tt]\\s+httpd_ssl_start$", symbols, re.M):
+        if re.search(r"\s[Tt]\s+httpd_ssl_start$", symbols, re.M):
             raise ValueError("Unexpected linked HTTPS transport")
     manifest = {"profile": args.profile, "version": version,
                 "purpose": "PC_TEST_ONLY", "files": []}
