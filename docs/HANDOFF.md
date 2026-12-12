@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## Login amministratore UI C3 (12/12/2026)
+
+Collaudo Fix3: accesso WPA2 riuscito, admin impostato e login da /setup riuscito. API admin/status e admin/firmware rispondono con sessione valida; slot A READY, HOLD, AP_ONLY. Nella UI principale il browser mostra challenge 200 e login cancellato intorno a 8 s, coerente con AbortSignal.timeout(8000) e KDF sincrona da 120000 round. Correzione: timeout di 60 s soltanto per login C3, messaggio di avanzamento, pulsante disabilitato e sospensione del polling status durante la richiesta. Nessuna modifica a password, KDF, NVS o interlock. Test Chromium con challenge e submit C3, timeout e polling; CI e tempo effettivo sul dispositivo da verificare. Non attribuire con certezza la latenza alla KDF finché non misurata sul target.
+
 ## Leggibilità PSK iniziale (12/12/2026)
 
 Dopo Fix2 l'utente vede la configurazione ma non riesce a collegarsi da telefono, anche provando le quattro varianti 5/S. Il font 3x5 ha glifi identici per 5 e S; non è accertato che sia l'unica causa. Su richiesta dell'utente adottata PSK casuale a 8 cifre (minimo WPA2, non 5-6), senza bias, zeri iniziali ammessi, visualizzata in un'unica riga grande. Migrazione una tantum solo factory valida non configurata senza rete/SMB; unità configurate immutate. Non viene cancellata NVS. Entropia circa 26,6 bit, inferiore ai precedenti 60; AP temporaneo, spegnimento dopo commissioning e accesso fisico controllato. Test mock e CI da verificare; prova reale Wi-Fi necessaria. Non loggare password. Flash soltanto app A, chiave esistente.

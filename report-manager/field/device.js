@@ -64,7 +64,7 @@ document.querySelector(".nav-caption").textContent="";
 document.querySelector(".lab-notice strong").textContent="Versione pre-rilascio — operazioni limitate";
 document.querySelector(".lab-notice p").textContent="Usare solo PC e microSD di prova; consultazione TL2310 non validata. Report e download sono locali. Archiviazione e backup operativi non ancora disponibili.";
 const fieldMsg=t=>{ $("#field-message").textContent=t;const gate=$("#field-gate-message");if(gate)gate.textContent=t; };
-let secureCsrf="",secureOtaToken="",secureStatus=null,secureFirmware=null,secureBusy=false,secureRefreshing=false;
+let secureCsrf="",secureOtaToken="",secureStatus=null,secureFirmware=null,secureBusy=false,secureRefreshing=false,secureLoginPending=false;
 const secureMode=()=>field.secureMode===true;
 const c3Mode=()=>field.status?.c3_http===true;
 function testAdminHeaders(){
@@ -281,6 +281,9 @@ async function fieldBytes(entry,revision){
   return data;
 }
 async function fieldRefresh(){
+  // C3 password verification runs synchronously on the ESP HTTP task.
+  // Avoid queuing routine status requests behind an outstanding login.
+  if(secureLoginPending)return;
   const seq=++field.refreshSeq;
   try{
     const response=await fetch("/api/status",{cache:"no-store"});
@@ -536,6 +539,9 @@ function secureRender(){
   const o=secureFirmware,n=secureStatus;
   const logged=!!secureCsrf;
   $("#secure-login-form").hidden=logged;$("#secure-logout").hidden=!logged;
+  const loginButton=$("#secure-login-form button[type=submit]");
+  loginButton.disabled=secureBusy||secureRefreshing;
+  loginButton.textContent=secureLoginPending?"Accesso in corso…":"Accedi";
   $("#secure-auth-state").textContent=logged?"Sessione amministrativa attiva":"Accesso amministrativo richiesto";
   $("#secure-network-status").textContent=n?("STA: "+(n.sta_ip||"—")+(n.https_name?" · https://"+n.https_name:"")+" · "+n.result+(n.trial?" · "+n.remaining_s+" s":"")+" · AP "+(n.ap_retained?"attivo":"non attivo")):"Stato non verificato";
   c3RecoveryPanel.hidden=!c3Mode()||field.status?.consultation_interrupted!==true;
@@ -636,6 +642,8 @@ async function secureExclusive(fn){
 }
 $("#secure-login-form").addEventListener("submit",e=>{e.preventDefault();void secureExclusive(async()=>{
   let secret=$("#secure-credential").value;$("#secure-credential").value="";
+  secureLoginPending=true;secureMessage("Verifica della password in corso…");secureRender();
+  const c3=c3Mode();
   let r;try{
     let extra={};
     if(c3Mode()){
@@ -646,11 +654,15 @@ $("#secure-login-form").addEventListener("submit",e=>{e.preventDefault();void se
       if(!$("#secure-host").value&&typeof data.hostname==="string")$("#secure-host").value=data.hostname;
       extra={"X-C3-Challenge":data.challenge};
     }
-    r=await secureRequest("/api/admin/login","POST",secret,"text/plain",extra);
-  }finally{secret="";}
-  if(!r.ok){secureReset();secureMessage("Accesso rifiutato.");return;}
-  const j=await r.json();if(typeof j.csrf!=="string"||!/^[0-9a-f]{64}$/.test(j.csrf))throw Error("session");
-  secureCsrf=j.csrf;secureMessage("Accesso eseguito.");
+    // C3 PBKDF2-HMAC-SHA256 (120000 rounds) may exceed the normal 8 s
+    // request timeout on ESP32-S3. Do not weaken the KDF to fix the UI.
+    r=await secureRequest("/api/admin/login","POST",secret,"text/plain",extra,c3?60000:8000);
+    if(!r.ok){secureReset();secureMessage("Accesso rifiutato ("+r.status+").");return;}
+    const j=await r.json();if(typeof j.csrf!=="string"||!/^[0-9a-f]{64}$/.test(j.csrf))throw Error("session");
+    secureCsrf=j.csrf;secureMessage("Accesso eseguito.");
+  }catch(e){
+    secureMessage(e.name==="TimeoutError"?"Tempo di verifica scaduto. Accedere nuovamente.":"Accesso non verificato. Riprovare.");
+  }finally{secret="";secureLoginPending=false;}
 });});
 $("#secure-logout").addEventListener("click",()=>void secureExclusive(async()=>{
   try{const r=await secureRequest("/api/admin/logout","POST");secureMessage(r.ok?"Sessione chiusa.":"Chiusura non confermata.");}finally{secureReset();}

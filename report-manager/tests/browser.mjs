@@ -125,18 +125,31 @@ const test=async function(csv,fieldMode){
   $("#archive-clear").click();assert(!archiveState.entries.length&&!$("#archive-results").rows.length,"archive cleared");
   $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
   if(fieldMode){
-    let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false;
+    let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false,remoteC3=false,c3LoginObserved=false,c3Timeout=0;
     let deviceRev="device-1",deviceValues={valid:true,lcd_pwm:true,auto_refresh:true,led_ready:true,lcd_ready:true,lcd_normal:100,lcd_dim:20,timeout_seconds:60,power_save:false,led_enabled:true,led_brightness:2,rotated:false};
     const archivePath="Backup/2026/01/2026-01.csv",loggerPath="logger/test.csv";
     const entries={logger:[{path:loggerPath,size:new TextEncoder().encode(csv).length}],archive:[{path:archivePath,size:new TextEncoder().encode(archiveCsv).length}]};
     const json=(v,headers={})=>new Response(JSON.stringify(v),{headers:{"Content-Type":"application/json",...headers}});
-    const originalFetch=globalThis.fetch,originalConfirm=globalThis.confirm;
+    const originalFetch=globalThis.fetch,originalConfirm=globalThis.confirm,originalTimeout=AbortSignal.timeout;
+    let lastTimeout=0;
+    AbortSignal.timeout=function(ms){lastTimeout=ms;return originalTimeout.call(AbortSignal,ms);};
     globalThis.confirm=()=>true;
     globalThis.fetch=async (url,options={})=>{
       const headers=new Headers(options.headers);
-      if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true,secure_admin:remoteSecure,maintenance_hold:remoteSecure&&remoteOwner==="NONE"});
+      if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true,secure_admin:remoteSecure,c3_http:remoteC3,maintenance_hold:remoteSecure&&remoteOwner==="NONE"});
+      if(url==="/api/c3/challenge"){
+        assert(remoteC3&&headers.get("X-C3-Request")==="yes","C3 challenge");
+        return json({configured:true,challenge:"c".repeat(64),hostname:"smartusb-test"});
+      }
       if(url==="/api/admin/login"){
-        assert(options.method==="POST"&&options.body==="a".repeat(64),"secure login payload");
+        assert(options.method==="POST"&&options.body===(remoteC3?"test1234":"a".repeat(64)),"secure login payload");
+        if(remoteC3){
+          assert(headers.get("X-C3-Challenge")==="c".repeat(64),"C3 login challenge");
+          c3Timeout=lastTimeout;c3LoginObserved=true;
+          assert(secureLoginPending&&$("#secure-login-form button[type=submit]").disabled,"C3 pending UI");
+          const before=field.refreshSeq;await fieldRefresh();
+          assert(field.refreshSeq===before,"no polling during C3 login");
+        }
         secureLogin=true;return json({csrf:"b".repeat(64)});
       }
       if(url==="/api/admin/status")return secureLogin?json({ota:true,sta_ip:"192.168.10.2",result:"LOADED",trial:false,ap_retained:true}):new Response("",{status:403});
@@ -237,9 +250,19 @@ const test=async function(csv,fieldMode){
       $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
       assert(settingsDialog.querySelector(".settings-grid").hidden&&!secureLogin,"secure logout closes admin controls");
       $("#field-settings-close").click();
-      remoteSecure=false;remoteOwner="USB_HOST";await fieldRefresh();
+      remoteC3=true;await fieldRefresh();
+      gear.click();
+      const cred=$("#secure-credential");
+      assert(cred.minLength===8&&cred.maxLength===63&&!cred.hasAttribute("pattern"),"C3 native password validation");
+      cred.value="test1234";
+      $("#secure-login-form").requestSubmit();
+      await until(()=>c3LoginObserved&&!secureBusy&&!secureRefreshing&&secureFirmware?.state==="READY");
+      assert(c3Timeout===60000&&!secureLoginPending&&!settingsDialog.querySelector(".settings-grid").hidden,"C3 extended login timeout and unlocked settings");
+      $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
+      $("#field-settings-close").click();
+      remoteC3=false;remoteSecure=false;remoteOwner="USB_HOST";await fieldRefresh();
       assert(!settingsDialog.querySelector(".settings-grid").hidden,"restore legacy fixture for responsive checks");
-    }finally{globalThis.fetch=originalFetch;globalThis.confirm=originalConfirm;}
+    }finally{globalThis.fetch=originalFetch;globalThis.confirm=originalConfirm;AbortSignal.timeout=originalTimeout;}
   }
   done.textContent="BROWSER_TEST_PASS";
  }catch(e){done.textContent="BROWSER_TEST_FAIL "+e.message;}

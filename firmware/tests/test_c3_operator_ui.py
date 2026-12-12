@@ -39,4 +39,6 @@ assert startup.index("routes[]={") < startup.index("config.max_uri_handlers=stat
 assert "route_count=sizeof(routes)/sizeof(routes[0])" in startup
 assert startup.index("httpd_register_uri_handler(server,&u)") < startup.index("field_lcd.show_factory_setup")
 assert "C3 HTTP registration failed:" in startup
+assert 'extra,c3?60000:8000' in src
+assert 'if(secureLoginPending)return;' in src
 print("PASS C3 operator HTTP integration contract (static); physical validation outstanding")
