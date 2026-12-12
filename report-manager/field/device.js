@@ -452,7 +452,7 @@ const secureFirmwarePanel=document.createElement("section");secureFirmwarePanel.
 secureFirmwarePanel.innerHTML='<h3>Firmware — aggiornamento OTA</h3><p class="small muted">Solo firmware firmato compatibile. USB non disponibile durante HOLD. Le prove con il TL2310 non autorizzano la commutazione.</p><div class="lab-fields"><div><span class="muted small">Versione</span><strong id="secure-ota-version">—</strong></div><div><span class="muted small">Slot attivo / selezionato</span><strong id="secure-ota-slots">—</strong></div><div><span class="muted small">Stato</span><strong id="secure-ota-state">—</strong></div><div><span class="muted small">Conferma residua</span><strong id="secure-ota-remaining">—</strong></div></div><p id="secure-ota-digest" class="small muted" style="overflow-wrap:anywhere"></p><label>Firmware firmato (.bin)<input id="secure-ota-file" type="file" accept=".bin,application/octet-stream"></label><div class="lab-files"><button id="secure-ota-enter" class="btn secondary" type="button" disabled>Attiva manutenzione</button><button id="secure-ota-upload" class="btn primary" type="button" disabled>Carica e verifica BIN</button><button id="secure-ota-reboot" class="btn secondary" type="button" disabled>Seleziona e riavvia</button><button id="secure-ota-confirm" class="btn primary" type="button" disabled>Conferma firmware</button><button id="secure-ota-cancel" class="btn secondary" type="button" disabled>Annulla</button><button id="secure-ota-ack" class="btn secondary" type="button" disabled>Riconcilia esito</button><button id="secure-ota-release" class="btn primary" type="button" disabled>Avvia acquisizione</button></div><p id="secure-ota-hint" class="small muted" role="status"></p>';
 technicalPanel.append(secureFirmwarePanel);
 const c3RecoveryPanel=document.createElement("section");c3RecoveryPanel.className="field-settings-section";c3RecoveryPanel.hidden=true;
-c3RecoveryPanel.innerHTML='<h3>Consultazione interrotta — solo SD di prova</h3><p class="small muted">USB resta bloccata. Ispezionare la SD fuori dal dongle e risolvere eventuali lavori incompleti. Il controllo non archivia e non cancella file. Richiede marker FieldTest e amministrazione dall’AP.</p><button id="c3-recover-test" class="btn secondary" type="button" disabled>Verifica SD di prova e mantieni HOLD</button>';
+c3RecoveryPanel.innerHTML='<h3>Consultazione interrotta — solo SD di prova</h3><p class="small muted">USB resta bloccata. Ispezionare la SD fuori dal dongle e risolvere eventuali lavori incompleti. Il controllo non archivia e non cancella file. Richiede marker FieldTest o C3-PC-TEST e amministrazione dall’AP.</p><button id="c3-recover-test" class="btn secondary" type="button" disabled>Verifica SD di prova e mantieni HOLD</button>';
 technicalPanel.append(c3RecoveryPanel);
 const instrumentSettings=settingsSection("Configurazione strumento","Identità usata nell’intestazione del report. Cartella di acquisizione ed estensioni non configurabili in questa build.");
 settingsFields(instrumentSettings,["print-site","print-instrument","print-asset"]);
@@ -724,6 +724,53 @@ sectionTitle.classList.add("section-title");
 const titleText=document.createElement("div");titleText.append(...sectionTitle.childNodes);
 sectionTitle.innerHTML=fieldIcon("table");sectionTitle.append(titleText);
 const reportActions=document.createElement("div");reportActions.className="inline-actions";
+const closeTest=document.createElement("button");closeTest.type="button";closeTest.id="c3-close-test";closeTest.className="btn primary";closeTest.textContent="Archivia e torna in acquisizione (PC test)";closeTest.hidden=true;closeTest.disabled=true;
+let closePending=null;
+reportActions.append(closeTest);
+closeTest.addEventListener("click",async()=>{
+  if(field.loading||field.commanding||field.owner!=="FIRMWARE"||!field.status?.pc_workflow)return;
+  try{
+    const headers={"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Write":"close-test","Content-Type":"application/json"};
+    if(!closePending){
+      if(!field.revision||!state.report||!state.files.length)throw Error("Caricare e confermare i CSV dal dispositivo.");
+      const epoch=state.epoch,report=state.report,rev=field.revision;
+      const month=prompt("Mese di archiviazione (YYYY-MM) — solo prova PC, orologio firmware non ancora validato",$("#print-date").value.slice(0,7));
+      if(month===null)return;
+      if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error("Mese non valido");
+      if(!confirm("Archiviare tutti i CSV della SD di prova, con i soli risultati selezionati ("+report.counts.included+") e le correzioni ID confermate? Non usare sul TL2310."))return;
+      field.commanding=true;fieldSyncView(false);
+      const data=await fieldList("logger");
+      if(data.revision!==rev||data.entries.length!==state.files.length)throw Error("Elenco modificato o importazione non completa");
+      const sources=[];
+      for(const entry of data.entries){
+        const name=entry.path.split("/").pop(),original=field.originals.get(name);
+        if(!original||!state.files.some(f=>f.fileKey===name))throw Error("Sorgente non consultata: "+name);
+        const before=new Uint8Array(await original.arrayBuffer()),current=await fieldBytes(entry,rev);
+        if(before.length!==current.length||!before.every((v,i)=>v===current[i]))throw Error("Sorgente modificata: "+name);
+        sources.push({name,size:entry.size});
+      }
+      if(state.epoch!==epoch||state.report!==report||field.owner!=="FIRMWARE")throw Error("Report modificato durante la verifica");
+      sources.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+      const byFile=new Map();
+      for(const edit of report.corrections){
+        if(!byFile.has(edit.fileKey))byFile.set(edit.fileKey,[]);
+        byFile.get(edit.fileKey).push({recordIndex:edit.recordIndex,expectedComment:edit.expectedComment,newComment:edit.newComment});
+      }
+      const corrections=[...byFile].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,edits])=>({name,edits:edits.sort((a,b)=>a.recordIndex-b.recordIndex)}));
+      const payload=serializeCumulative(report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:$("#print-site").value,asset:$("#print-asset").value});
+      const job=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,"0")).join("");
+      const body=JSON.stringify({job,month,payload,sources,corrections});
+      if(new TextEncoder().encode(body).length>49152)throw Error("Chiusura oltre limite del collaudo");
+      closePending={rev,body};
+    }else if(!confirm("Ripetere esattamente il lavoro persistente precedente?"))return;
+    field.commanding=true;fieldSyncView(false);
+    const response=await fetch("/api/field/close-test",{method:"POST",headers:{...headers,"X-Field-Revision":closePending.rev},body:closePending.body,cache:"no-store"});
+    const result=await response.text();
+    fieldMsg(result);
+    if(response.ok||result==="ARCHIVE_DONE_USB_NOT_RESTORED")closePending=null;
+  }catch(e){fieldMsg("Chiusura non confermata: "+e.message);}
+  finally{field.commanding=false;void fieldRefresh();}
+});
 const reload=$("#field-load");reload.className="btn quiet";reload.innerHTML=fieldIcon("refresh")+'<span>Rileggi CSV</span>';
 reportActions.append(reload,$("#print-report"));reportHead.append(reportActions);
 $("#print-report").innerHTML=fieldIcon("file")+'<span>Stampa / PDF</span>';
@@ -800,6 +847,10 @@ fieldNotices.addEventListener("click",e=>{if(e.target.closest("button")){fieldNo
 function fieldSyncView(auto){
   const archiveActive=!archiveView.hidden,view=archiveActive?archiveView:measurements,owner=field.owner,status=field.status;
   const consulting=owner==="FIRMWARE";
+  if(!consulting)closePending=null;
+  closeTest.hidden=!c3Mode()||!status?.pc_workflow;
+  closeTest.disabled=!consulting||!!status?.busy||field.commanding||field.loading||!secureCsrf||(!closePending&&(!field.revision||!state.report));
+  closeTest.textContent=closePending?"Riprova chiusura PC":"Archivia e torna in acquisizione (PC test)";
   for(const work of workspaces.values())work.hidden=!consulting;
   view.prepend(fieldGate);fieldGate.hidden=consulting;
   const acquiring=owner==="USB_HOST"&&!status?.busy&&!field.commanding;

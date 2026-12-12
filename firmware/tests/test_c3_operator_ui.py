@@ -19,4 +19,7 @@ for path in ('/api/consult','/api/return','/api/field/list','/api/field/file','/
 assert '"X-Field-Revision":field.status.revision' in src
 assert '"X-OTA-PC-Ejected":"yes"' in src
 assert "store.save_smb(next,true)" in Path("main/field_smb.inc").read_text()
+assert '"/api/field/close-test"' in setup and '"/api/field/close-test"' in src
+assert 'test_marker("/sd",Mode::PC_WORKFLOW)' in routes
+assert 'field_return_command()' in routes
 print("PASS C3 operator HTTP integration contract (static); physical validation outstanding")

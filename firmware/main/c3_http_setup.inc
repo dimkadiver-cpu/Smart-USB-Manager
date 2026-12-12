@@ -520,6 +520,7 @@ static bool c3_start_setup(){
         {"/api/consult",HTTP_POST,consult_handler},{"/api/return",HTTP_POST,return_handler},
         {"/api/field/list",HTTP_GET,field_list_handler},{"/api/field/file",HTTP_GET,field_file_handler},
         {"/api/field/archive-test",HTTP_POST,field_archive_test_handler},
+        {"/api/field/close-test",HTTP_POST,c3_pc_close},
         {"/api/field/smb-test",HTTP_POST,field_smb_test_handler},
         {"/api/field/smb-config-test",HTTP_POST,field_smb_config_handler}
         // Experimental PC tests only. Real Hach handoff remains unvalidated.

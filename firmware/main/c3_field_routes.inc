@@ -45,8 +45,13 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         esp_ip4_addr_t addr{};addr.addr=htonl(c3_sta_subnet().ip);
         snprintf(ip,sizeof(ip),IPSTR,IP2STR(&addr));
     }else if(ap)strcpy(ip,"192.168.4.1");
-    char body[720]{};
-    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s}",
+    bool pc_workflow=false;
+    if(runtime_storage_allowed&&ownership.begin_io()){
+        pc_workflow=smartusb::archive_test::test_marker("/sd",smartusb::archive_test::Mode::PC_WORKFLOW);
+        ownership.end_io();
+    }
+    char body[768]{};
+    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s}",
         owner_name(),ownership.busy()?"true":"false",ownership.failed()?"true":"false",
         ip,sta?"true":"false",ap?"true":"false",c3_trial.active()?"true":"false",
         c3_net_result,runtime_storage_allowed?"true":"false",
@@ -58,7 +63,7 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
 #endif
         runtime_storage_allowed?"false":"true",c3_button_available?"true":"false",
         static_cast<unsigned long>(field_revision),
-        !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false");
+        !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false",pc_workflow?"true":"false");
     return c3_response(req,"200 OK",body,"application/json");
 }
 static esp_err_t c3_diagnostics(httpd_req_t *req){
@@ -103,9 +108,8 @@ static esp_err_t c3_storage_recover_test(httpd_req_t *req){
     sdmmc_card_t *card=nullptr;
     if(esp_vfs_fat_sdmmc_mount(MOUNT,&host,&slot,&mount,&card)!=ESP_OK||!card)
         return c3_reject(req,"503 Service Unavailable","Inspection mount failed; guard retained");
-    std::string marker;
-    const bool safe=smartusb::archive_test::small("/sd/FieldTest/ENABLE-TEST.txt",marker,64)&&
-        marker=="SMARTUSB-FIELD-TEST\n"&&smartusb::archive_test::safe_to_return("/sd/FieldTest/work");
+    using namespace smartusb::archive_test;
+    const bool safe=(test_marker("/sd/FieldTest",Mode::FIELD_TEST)||test_marker("/sd",Mode::PC_WORKFLOW))&&all_work_safe("/sd");
     if(esp_vfs_fat_sdcard_unmount(MOUNT,card)!=ESP_OK){
         fat_card=card;ownership.fault();
         return c3_reject(req,"503 Service Unavailable","Unmount failed; no USB or guard release");
@@ -116,4 +120,93 @@ static esp_err_t c3_storage_recover_test(httpd_req_t *req){
     }
     field_revision=esp_random();
     return c3_response(req,"200 OK","Test SD inspected and unmounted; guard clean. HOLD remains until explicit STA release.");
+}
+
+// Full local closure of a disposable PC volume with the real logger/Backup
+// layout. The physical marker is mandatory; no production Hach endpoint.
+static bool c3_pc_sources(const cJSON *sources,const std::string &job,const std::string &month){
+    using namespace smartusb::archive_test;
+    if(!cJSON_IsArray(sources)||cJSON_GetArraySize(sources)<1||
+       cJSON_GetArraySize(sources)>static_cast<int>(MAX_FILES)||!valid_job(job)||!valid_month(month))return false;
+    const string work=work_root("/sd",Mode::PC_WORKFLOW)+"/"+job;
+    const bool retry=!absent(work);
+    vector<string> expected;
+    if(retry){
+        vector<Item> plan;bool had_old=false;
+        if(!load_plan(work,month,plan,had_old))return false;
+        for(const auto &item:plan)expected.push_back(item.source);
+        std::sort(expected.begin(),expected.end());
+    }else if(!names("/sd/logger",expected))return false;
+    if(expected.size()!=static_cast<size_t>(cJSON_GetArraySize(sources)))return false;
+    for(size_t i=0;i<expected.size();++i){
+        const auto *item=cJSON_GetArrayItem(sources,static_cast<int>(i));
+        const auto *name=cJSON_GetObjectItemCaseSensitive(item,"name");
+        const auto *size=cJSON_GetObjectItemCaseSensitive(item,"size");
+        if(!cJSON_IsObject(item)||cJSON_GetArraySize(item)!=2||!cJSON_IsString(name)||
+           !cJSON_IsNumber(size)||size->valuedouble<0||size->valuedouble>smartusb::c3::raw_file_limit||
+           size->valuedouble!=size->valueint||expected[i]!=name->valuestring)return false;
+        struct stat st{};
+        const string path=(retry?work+"/raw/":"/sd/logger/")+expected[i];
+        if(stat(path.c_str(),&st)!=0||!S_ISREG(st.st_mode)||st.st_size!=size->valueint)return false;
+    }
+    return true;
+}
+static bool c3_pc_edits(const cJSON *array,smartusb::archive_test::Corrections &out){
+    using namespace smartusb::archive_test;
+    if(!cJSON_IsArray(array)||cJSON_GetArraySize(array)>static_cast<int>(MAX_FILES))return false;
+    size_t total=0;
+    for(const cJSON *file=array->child;file;file=file->next){
+        const auto *name=cJSON_GetObjectItemCaseSensitive(file,"name");
+        const auto *edits=cJSON_GetObjectItemCaseSensitive(file,"edits");
+        if(!cJSON_IsObject(file)||cJSON_GetArraySize(file)!=2||!cJSON_IsString(name)||!csv_name(name->valuestring)||
+           !cJSON_IsArray(edits)||cJSON_GetArraySize(edits)<1)return false;
+        FileEdits item;item.name=name->valuestring;
+        for(const cJSON *edit=edits->child;edit;edit=edit->next){
+            const auto *index=cJSON_GetObjectItemCaseSensitive(edit,"recordIndex");
+            const auto *before=cJSON_GetObjectItemCaseSensitive(edit,"expectedComment");
+            const auto *after=cJSON_GetObjectItemCaseSensitive(edit,"newComment");
+            if(++total>smartusb::c3::raw_edit_limit||!cJSON_IsObject(edit)||cJSON_GetArraySize(edit)!=3||
+               !cJSON_IsNumber(index)||index->valuedouble<1||index->valuedouble!=index->valueint||
+               !cJSON_IsString(before)||!cJSON_IsString(after))return false;
+            item.edits.push_back({static_cast<size_t>(index->valueint),before->valuestring,after->valuestring});
+        }
+        out.push_back(std::move(item));
+    }
+    std::string manifest;
+    return corrections_manifest(out,manifest);
+}
+static esp_err_t c3_pc_close(httpd_req_t *req){
+    using namespace smartusb::archive_test;
+    if(!c3_field_admin(req)||!field_request(req)||!field_revision_matches(req)||
+       !c3_header(req,"X-Field-Write","close-test")||!c3_header(req,"Content-Type","application/json"))
+        return c3_reject(req,"403 Forbidden","Authorized current PC-test consultation required");
+    if(!ownership.begin_io())return c3_reject(req,"409 Conflict","FAT unavailable");
+    if(!test_marker("/sd",Mode::PC_WORKFLOW)||!safe_to_return("/sd/FieldTest/work")){
+        ownership.end_io();return c3_reject(req,"409 Conflict","PC workflow marker or isolated work reconciliation required");
+    }
+    cJSON *root=field_read_json(req,49152);
+    const auto *job=cJSON_GetObjectItemCaseSensitive(root,"job");
+    const auto *month=cJSON_GetObjectItemCaseSensitive(root,"month");
+    const auto *payload=cJSON_GetObjectItemCaseSensitive(root,"payload");
+    Corrections corrections;
+    const char *result="INVALID_REQUEST";
+    if(cJSON_IsObject(root)&&cJSON_GetArraySize(root)==5&&cJSON_IsString(job)&&cJSON_IsString(month)&&
+       cJSON_IsString(payload)&&cumulative_payload_ok(payload->valuestring)&&
+       c3_pc_sources(cJSON_GetObjectItemCaseSensitive(root,"sources"),job->valuestring,month->valuestring)&&
+       c3_pc_edits(cJSON_GetObjectItemCaseSensitive(root,"corrections"),corrections)){
+        panel_work=smartusb::PanelWork::ARCHIVE;
+        refresh_field_led();
+        result=run("/sd",job->valuestring,month->valuestring,payload->valuestring,nullptr,Mode::PC_WORKFLOW,corrections);
+        panel_work=smartusb::PanelWork::NONE;
+    }
+    if(root)cJSON_Delete(root);
+    ownership.end_io();refresh_field_led();
+    if(strcmp(result,"DONE")&&strcmp(result,"ALREADY_DONE"))
+        return c3_reject(req,"409 Conflict",result);
+    // Invalidate the input revision before any attempt to return to USB.
+    field_revision=esp_random();
+    const auto returned=field_return_command();
+    if(returned!=FieldReturn::OK)
+        return c3_reject(req,"409 Conflict","ARCHIVE_DONE_USB_NOT_RESTORED");
+    return c3_response(req,"200 OK","ARCHIVE_DONE_USB_RESTORED");
 }

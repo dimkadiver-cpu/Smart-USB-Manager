@@ -30,6 +30,7 @@ inline constexpr Route routes[] = {
     {Method::GET,"/diagnostics",Access::ADMIN_READ},
     {Method::POST,"/api/admin/storage/recover-test",Access::ADMIN_AP_WRITE},
     {Method::POST,"/api/field/archive-test",Access::FIELD_TEST_WRITE},
+    {Method::POST,"/api/field/close-test",Access::FIELD_TEST_WRITE},
     {Method::POST,"/api/field/smb-test",Access::FIELD_TEST_WRITE},
     {Method::POST,"/api/field/smb-config-test",Access::FIELD_TEST_AP_WRITE},
     {Method::POST,"/api/admin/setup",Access::SETUP},

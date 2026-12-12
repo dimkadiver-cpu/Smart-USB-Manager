@@ -77,6 +77,38 @@ inline bool payload_ok(const string &p){
     if(p.size()<sizeof(HEADER)-1||p.size()>MAX_PAYLOAD||p.compare(0,sizeof(HEADER)-1,HEADER)!=0||p.find('\0')!=string::npos)return false;
     return p.size()>=2&&p.compare(p.size()-2,2,"\r\n")==0;
 }
+// Strict cumulative CSV shape: eight fields, CRLF outside quotes, one
+// header. No analytical reinterpretation of values.
+inline bool cumulative_payload_ok(const string &p){
+    if(!payload_ok(p)||!smartusb::c3::valid_utf8(p))return false;
+    size_t col=0;bool quoted=false,closed=false,started=false;
+    vector<string> fields;string value;
+    auto push=[&](){fields.push_back(value);value.clear();closed=false;started=false;};
+    constexpr const char *header[]={"Data misura","Ora","ID campione","NTU","Operatore","Data report","Sede","Cespite"};
+    for(size_t i=sizeof(HEADER)-1;i<p.size();++i){
+        const char c=p[i];
+        if(quoted){
+            if(c=='"'){
+                if(i+1<p.size()&&p[i+1]=='"'){value+='"';++i;}
+                else {quoted=false;closed=true;}
+            }else value+=c;
+            continue;
+        }
+        if(c==';'){
+            if(++col>=8)return false;
+            push();
+        }else if(c=='\r'){
+            if(i+1>=p.size()||p[++i]!='\n'||col!=7)return false;
+            push();bool repeated=true;
+            for(size_t j=0;j<8;++j)if(fields[j]!=header[j])repeated=false;
+            if(repeated)return false;
+            fields.clear();col=0;
+        }else if(c=='\n'||closed)return false;
+        else if(c=='"'){if(started)return false;quoted=true;started=true;}
+        else{value+=c;started=true;}
+    }
+    return !quoted&&!closed&&!started&&col==0&&fields.empty()&&value.empty();
+}
 inline bool valid_month(const string &m){return m.size()==7&&m[4]=='-'&&year_name(m.substr(0,4).c_str())&&month_name(m.substr(5).c_str());}
 inline bool valid_job(const string &j){
     if(j.size()!=8)return false;
@@ -187,6 +219,9 @@ inline bool safe_to_return(const string &jobs){
     if(closedir(d)!=0)safe=false;
     return safe;
 }
+inline bool all_work_safe(const string &root){
+    return safe_to_return(root+"/FieldTest/work")&&safe_to_return(work_root(root,Mode::PC_WORKFLOW));
+}
 inline bool name_taken(const string &dir,const string &name){
     DIR *d=opendir(dir.c_str());if(!d)return true;
     bool taken=false;
@@ -253,7 +288,8 @@ inline const char *run(const string &root,const string &job,const string &month,
     string edits_manifest;
     if(!valid_job(job)||!valid_month(month)||!payload_ok(payload)||
        !corrections_manifest(corrections,edits_manifest)||
-       (mode==Mode::FIELD_TEST&&!corrections.empty()))return "INVALID_REQUEST";
+       (mode==Mode::FIELD_TEST&&!corrections.empty())||
+       (mode==Mode::PC_WORKFLOW&&!cumulative_payload_ok(payload)))return "INVALID_REQUEST";
     const string src=root+"/logger",backup=root+"/Backup",year=backup+"/"+month.substr(0,4),
       dest=year+"/"+month.substr(5),raw=dest+"/Originali",cumulative=dest+"/"+month+".csv",
       jobs=work_root(root,mode),work=jobs+"/"+job;

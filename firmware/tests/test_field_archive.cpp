@@ -56,6 +56,9 @@ int main(){
     assert(!strcmp(run(root,"00000009","2026-12",payload),"STAGED_CUMULATIVE_CHANGED"));
     assert(regular(root+"/logger/POC.CSV"));
     assert(!safe_to_return(root+"/work"));
+    assert(cumulative_payload_ok(payload)&&cumulative_payload_ok(HEADER));
+    assert(!cumulative_payload_ok(string(HEADER)+"a;b\r\n"));
+    assert(!cumulative_payload_ok(string(HEADER)+HEADER));
     // Real-layout PC-only candidate, marker required, exact corrected bytes,
     // interrupted publication and retry. Never touch the FieldTest source.
     const string pc=root+"/pc";

@@ -364,7 +364,7 @@ enum class FieldReturn { OK, ALREADY_USB, BLOCKED, FAILED };
     // Do not hand back a volume with an unresolved isolated archive transaction.
     // Read only under exclusive FIRMWARE ownership; no cleanup or recovery here.
     if(!ownership.begin_io())return FieldReturn::BLOCKED;
-    const bool pending=!smartusb::archive_test::safe_to_return("/sd/FieldTest/work");
+    const bool pending=!smartusb::archive_test::all_work_safe("/sd");
     ownership.end_io();
     if(pending)return FieldReturn::BLOCKED;
     ++button_context;

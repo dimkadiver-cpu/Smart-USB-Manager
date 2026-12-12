@@ -191,7 +191,7 @@ static esp_err_t probe_ota_enter(httpd_req_t *req){
         if(d!=D::READY||!runtime_storage_allowed||!runtime_pc_ejected||
            ownership.owner()!=Owner::FIRMWARE||!probe_header(req,"X-OTA-PC-Ejected","yes")||
            !ownership.begin_io())return probe_reject(req,"409 Conflict","Only verified PC consultation can enter HOLD");
-        const bool safe=smartusb::archive_test::safe_to_return("/sd/FieldTest/work");ownership.end_io();
+        const bool safe=smartusb::archive_test::all_work_safe("/sd");ownership.end_io();
         auto facts=probe_ota_facts();facts.unfinished_work=!safe;
         if(!safe||!facts.host_release_verified||!facts.msc_stopped)return probe_reject(req,"409 Conflict","Unresolved PC test work");
         const bool held=smartusb::InterlockNvs::enter_hold_from_released();
