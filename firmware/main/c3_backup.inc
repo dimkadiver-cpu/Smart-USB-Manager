@@ -22,6 +22,7 @@ static void c3_backup_init(){
     if(e==ESP_OK){e=nvs_get_u32(h,"backup_sched_v1",&word);nvs_close(h);}
     if(e!=ESP_ERR_NVS_NOT_FOUND)c3_backup_config_valid=e==ESP_OK&&smartusb::c3::decode_schedule(word,c3_backup_schedule);
     if(!c3_backup_config_valid)c3_backup_result="CONFIG_INVALID";
+    else c3_backup_result=c3_backup_schedule.enabled?"WAITING":"DISABLED";
     setenv("TZ","CET-1CEST,M3.5.0,M10.5.0/3",1);tzset();
     esp_sntp_config_t cfg=ESP_NETIF_SNTP_DEFAULT_CONFIG_MULTIPLE(0,{});
     cfg.start=false;cfg.server_from_dhcp=true;cfg.wait_for_sync=false;cfg.sync_cb=c3_time_synced;
@@ -165,7 +166,7 @@ static esp_err_t c3_backup_now_test(httpd_req_t *req){
     if(httpd_req_get_url_query_str(req,query,sizeof(query))!=ESP_OK||strncmp(query,"month=",6)||!valid_month(query+6))
         return c3_reject(req,"400 Bad Request","Test month required");
     if(!ownership.begin_io())return c3_reject(req,"409 Conflict","FAT unavailable");
-    snprintf(c3_backup_month,sizeof(c3_backup_month),"%s",query+6);
+    memcpy(c3_backup_month,query+6,7);c3_backup_month[7]=0;
     c3_backup_result=field_smb::run(query+6,Mode::PC_WORKFLOW);
     ownership.end_io();
     return c3_response(req,!strcmp(c3_backup_result,"VERIFIED_TEST_COPY")?"200 OK":"409 Conflict",c3_backup_result);
