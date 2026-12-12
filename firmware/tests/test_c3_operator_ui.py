@@ -1,0 +1,17 @@
+from pathlib import Path
+src = Path("../report-manager/field/device.js").read_text()
+routes = Path("main/c3_field_routes.inc").read_text()
+setup = Path("main/c3_http_setup.inc").read_text()
+assert 'const c3Mode=()=>field.status?.c3_http===true' in src
+assert '"X-C3-Challenge":data.challenge' in src
+assert '"/api/c3/challenge"' in src and '"X-C3-Request":"yes"' in src
+assert 'secure-tls-controls").hidden=c3Mode()' in src
+assert 'classify(req->method==HTTP_GET?Method::GET:Method::POST,path)' in routes
+assert 'return allows(c3_route_access(req),f)' in routes
+assert 'probe_ota_network_allowed()' in routes
+assert 'f.field_test=false' in routes
+for path in ('/report','/api/status','/api/field/settings','/api/field/device-settings','/diagnostics'):
+    assert f'"{path}"' in setup
+assert 'c3_operator_page(req)' in setup
+assert '"/api/admin/firmware/release"' not in setup
+print("PASS C3 operator HTTP integration contract (static); physical validation outstanding")

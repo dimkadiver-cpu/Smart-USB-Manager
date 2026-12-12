@@ -66,6 +66,7 @@ document.querySelector(".lab-notice p").textContent="Usare solo PC e microSD di 
 const fieldMsg=t=>{ $("#field-message").textContent=t;const gate=$("#field-gate-message");if(gate)gate.textContent=t; };
 let secureCsrf="",secureOtaToken="",secureStatus=null,secureFirmware=null,secureBusy=false,secureRefreshing=false;
 const secureMode=()=>field.secureMode===true;
+const c3Mode=()=>field.status?.c3_http===true;
 function testAdminHeaders(){
   if(secureMode()){
     if(!secureCsrf)throw Error("Accedere alle Impostazioni con la credenziale amministrativa");
@@ -275,7 +276,7 @@ async function fieldRefresh(){
     fieldPill("sd",status.error?"Errore":field.owner==="FIRMWARE"?"Montata":field.owner==="USB_HOST"?"Host USB":"Non assegnata",status.error?"red":field.owner==="FIRMWARE"?"green":"neutral");
     fieldPill("backup","Non operativo","neutral");
     $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+(status.busy?" · Operazione in corso":"");
-    $("#field-technical-status").textContent="Heap libero "+status.heap_free+" B · Rete: "+(status.network_result||"—")+(status.button_ready?" · Pulsante: "+(status.button_result||"—"):"");
+    $("#field-technical-status").textContent=(status.heap_free===undefined?"Rete: ":"Heap libero "+status.heap_free+" B · Rete: ")+(status.network_result||"—")+(status.button_ready?" · Pulsante: "+(status.button_result||"—"):"");
     $("#field-archive-unavailable").hidden=false;
     const ready=field.owner==="FIRMWARE"&&!status.busy&&!field.commanding;
     $("#archive-test-run").disabled=!ready||!status.archive_test;
@@ -440,8 +441,8 @@ function settingsFields(section,ids){
 }
 const networkNotice=settingsSection("Rete e connessione","Configurazione permanente protetta, IP statico, DNS, fuso orario e NTP non disponibili in questa build. Le prove STA temporanee sono in Sistema e diagnostica. Non utilizzare credenziali aziendali.");
 const secureNetworkPanel=document.createElement("section");secureNetworkPanel.className="field-settings-section";secureNetworkPanel.hidden=true;
-secureNetworkPanel.innerHTML='<p id="secure-network-status" class="small muted">Stato non verificato</p><form id="secure-network-form" autocomplete="off"><div class="lab-fields"><label>SSID Wi-Fi<input id="secure-ssid" maxlength="32" required></label><label>Password Wi-Fi<input id="secure-wifi-pass" type="password" minlength="8" maxlength="63" required autocomplete="off"></label><label>Hostname DHCP<input id="secure-host" maxlength="31" value="turb-01" readonly required></label></div><button id="secure-trial" class="btn primary" type="submit" disabled>Prova connessione</button></form><p class="small muted">Dopo il collegamento alla rete di prova aprire https://turb-01.local, autenticarsi e confermare dalla STA entro il tempo indicato. Se mDNS non funziona, associare il nome all’IP mostrato sul display via DNS o file hosts. L’AP resta attivo a https://192.168.4.1.</p><div class="lab-files"><button id="secure-network-confirm" class="btn primary" type="button" disabled>Conferma e salva</button><button id="secure-network-cancel" class="btn secondary" type="button" disabled>Annulla prova</button></div>';
-secureNetworkPanel.insertAdjacentHTML("beforeend",'<hr><h3>Certificato HTTPS</h3><p id="secure-tls-state" class="small muted" role="status">Stato non verificato</p><p class="small muted">Rinnovare con la stessa CA autorizzata e la stessa chiave TLS. Il certificato deve coprire turb-01.local e 192.168.4.1. Un SAN IP STA è facoltativo. Il nuovo certificato entra in prova al prossimo riavvio sicuro; se non confermato, al riavvio successivo viene ripristinato il precedente. Nessun riavvio automatico.</p><label>Certificato pubblico PEM<input id="secure-tls-file" type="file" accept=".pem,.crt,.cer"></label><div class="lab-files"><button id="secure-tls-stage" class="btn secondary" type="button" disabled>Prepara certificato</button><button id="secure-tls-confirm" class="btn primary" type="button" disabled>Conferma certificato</button><button id="secure-tls-cancel" class="btn secondary" type="button" disabled>Annulla preparazione</button></div>');
+secureNetworkPanel.innerHTML='<p id="secure-network-status" class="small muted">Stato non verificato</p><form id="secure-network-form" autocomplete="off"><div class="lab-fields"><label>SSID Wi-Fi<input id="secure-ssid" maxlength="32" required></label><label>Password Wi-Fi<input id="secure-wifi-pass" type="password" minlength="8" maxlength="63" required autocomplete="off"></label><label>Hostname DHCP<input id="secure-host" maxlength="31" value="turb-01" readonly required></label></div><button id="secure-trial" class="btn primary" type="submit" disabled>Prova connessione</button></form><p id="secure-network-help" class="small muted">Dopo il collegamento alla rete di prova aprire https://turb-01.local, autenticarsi e confermare dalla STA entro il tempo indicato. Se mDNS non funziona, associare il nome all’IP mostrato sul display via DNS o file hosts. L’AP resta attivo a https://192.168.4.1.</p><div class="lab-files"><button id="secure-network-confirm" class="btn primary" type="button" disabled>Conferma e salva</button><button id="secure-network-cancel" class="btn secondary" type="button" disabled>Annulla prova</button></div>';
+secureNetworkPanel.insertAdjacentHTML("beforeend",'<div id="secure-tls-controls"><hr><h3>Certificato HTTPS</h3><p id="secure-tls-state" class="small muted" role="status">Stato non verificato</p><p class="small muted">Rinnovare con la stessa CA autorizzata e la stessa chiave TLS. Il certificato deve coprire turb-01.local e 192.168.4.1. Un SAN IP STA è facoltativo. Il nuovo certificato entra in prova al prossimo riavvio sicuro; se non confermato, al riavvio successivo viene ripristinato il precedente. Nessun riavvio automatico.</p><label>Certificato pubblico PEM<input id="secure-tls-file" type="file" accept=".pem,.crt,.cer"></label><div class="lab-files"><button id="secure-tls-stage" class="btn secondary" type="button" disabled>Prepara certificato</button><button id="secure-tls-confirm" class="btn primary" type="button" disabled>Conferma certificato</button><button id="secure-tls-cancel" class="btn secondary" type="button" disabled>Annulla preparazione</button></div></div>');
 networkNotice.append(secureNetworkPanel);
 const secureFirmwarePanel=document.createElement("section");secureFirmwarePanel.className="field-settings-section";secureFirmwarePanel.hidden=true;
 secureFirmwarePanel.innerHTML='<h3>Firmware — aggiornamento OTA</h3><p class="small muted">Solo firmware firmato compatibile. USB non disponibile durante HOLD. Le prove con il TL2310 non autorizzano la commutazione.</p><div class="lab-fields"><div><span class="muted small">Versione</span><strong id="secure-ota-version">—</strong></div><div><span class="muted small">Slot attivo / selezionato</span><strong id="secure-ota-slots">—</strong></div><div><span class="muted small">Stato</span><strong id="secure-ota-state">—</strong></div><div><span class="muted small">Conferma residua</span><strong id="secure-ota-remaining">—</strong></div></div><p id="secure-ota-digest" class="small muted" style="overflow-wrap:anywhere"></p><label>Firmware firmato (.bin)<input id="secure-ota-file" type="file" accept=".bin,application/octet-stream"></label><div class="lab-files"><button id="secure-ota-enter" class="btn secondary" type="button" disabled>Attiva manutenzione</button><button id="secure-ota-upload" class="btn primary" type="button" disabled>Carica e verifica BIN</button><button id="secure-ota-reboot" class="btn secondary" type="button" disabled>Seleziona e riavvia</button><button id="secure-ota-confirm" class="btn primary" type="button" disabled>Conferma firmware</button><button id="secure-ota-cancel" class="btn secondary" type="button" disabled>Annulla</button><button id="secure-ota-ack" class="btn secondary" type="button" disabled>Riconcilia esito</button><button id="secure-ota-release" class="btn primary" type="button" disabled>Avvia acquisizione</button></div><p id="secure-ota-hint" class="small muted" role="status"></p>';
@@ -500,14 +501,17 @@ function secureRender(){
   $("#secure-auth-state").textContent=logged?"Sessione amministrativa attiva":"Accesso amministrativo richiesto";
   $("#secure-network-status").textContent=n?("STA: "+(n.sta_ip||"—")+(n.https_name?" · https://"+n.https_name:"")+" · "+n.result+(n.trial?" · "+n.remaining_s+" s":"")+" · AP "+(n.ap_retained?"attivo":"non attivo")):"Stato non verificato";
   const configAllowed=logged&&n&&!o?.lease&&(!o||["READY","BOOTSTRAP_REQUIRED"].includes(o.state));
-  $("#secure-trial").disabled=!configAllowed||n.trial||secureBusy;
-  $("#secure-network-confirm").disabled=!configAllowed||!n.trial||n.result!=="AWAITING_STA_CONFIRM"||!(n.via_sta===true||(n.via_sta===undefined&&n.sta_ip===location.hostname))||secureBusy;
-  $("#secure-network-cancel").disabled=!configAllowed||!n.trial||secureBusy;
+  $("#secure-trial").disabled=!configAllowed||n.trial||secureBusy||(c3Mode()&&n.via_sta);
+  $("#secure-network-cancel").hidden=c3Mode()&&n?.via_sta===true;
+  $("#secure-tls-controls").hidden=c3Mode();
+  const confirmable=n&&(c3Mode()?(n.via_sta&&((n.trial&&n.result==="AWAITING_STA_CONFIRM")||(!n.trial&&n.ap_active))):(n.trial&&n.result==="AWAITING_STA_CONFIRM"&&(n.via_sta===true||(n.via_sta===undefined&&n.sta_ip===location.hostname))));
+  $("#secure-network-confirm").disabled=!configAllowed||!confirmable||secureBusy;
+  $("#secure-network-cancel").disabled=!configAllowed||!n.trial||secureBusy||(c3Mode()&&n.via_sta);
   const enable=(id,condition)=>{$("#"+id).disabled=!logged||!condition||secureBusy;};
   $("#secure-tls-state").textContent=({ACTIVE:"Certificato confermato",STAGED:"Preparato · riavviare solo quando è sicuro",TRIAL:"Certificato in prova · autenticarsi e confermare",FALLBACK:"Certificato precedente ripristinato",FALLBACK_UNCERTAIN:"Ripristino da verificare",SAVE_UNCERTAIN:"Salvataggio da verificare"})[n?.tls_state]||"Stato non verificato";
-  enable("secure-tls-stage",configAllowed&&!n.trial&&["ACTIVE","FALLBACK"].includes(n.tls_state)&&$("#secure-tls-file").files?.[0]);
-  enable("secure-tls-confirm",configAllowed&&!n.trial&&n.tls_state==="TRIAL");
-  enable("secure-tls-cancel",configAllowed&&!n.trial&&n.tls_state==="STAGED");
+  enable("secure-tls-stage",!c3Mode()&&configAllowed&&!n.trial&&["ACTIVE","FALLBACK"].includes(n.tls_state)&&$("#secure-tls-file").files?.[0]);
+  enable("secure-tls-confirm",!c3Mode()&&configAllowed&&!n.trial&&n.tls_state==="TRIAL");
+  enable("secure-tls-cancel",!c3Mode()&&configAllowed&&!n.trial&&n.tls_state==="STAGED");
   enable("secure-ota-enter",o?.can_begin&&!secureOtaToken);
   enable("secure-ota-upload",o?.can_upload&&secureOtaToken&&$("#secure-ota-file").files?.[0]);
   enable("secure-ota-reboot",o?.can_reboot&&secureOtaToken);
@@ -531,7 +535,15 @@ function secureUiSync(refresh=true){
   keyLabel.hidden=secure;secureAuthPanel.hidden=!secure;
   settingsDialog.querySelector(".settings-grid").hidden=secure&&!secureCsrf;
   secureNetworkPanel.hidden=!secure;secureFirmwarePanel.hidden=!secure;
-  networkNotice.querySelector("p").textContent=secure?"STA persistente protetta su rete autorizzata. DHCP e identità HTTPS stabile; AP di recupero mantenuto. DNS aziendale da configurare esternamente. IP statico, NTP e spegnimento AP automatico non disponibili.":networkNoticeLegacy;
+  const c3=c3Mode(),credential=$("#secure-credential"),host=$("#secure-host");
+  credential.minLength=c3?8:64;credential.maxLength=c3?63:64;
+  if(c3)credential.removeAttribute("pattern");else credential.pattern="[0-9a-f]{64}";
+  host.readOnly=!c3;
+  if(c3&&host.value==="turb-01")host.value="";
+  if(!c3&&!host.value)host.value="turb-01";
+  $("#secure-network-help").textContent=c3?"Configurare le credenziali solo dall’AP protetto. Aprire dal PC l’indirizzo IP STA mostrato sul display, accedere e confermare entro 300 s. HTTP locale non cifra il traffico.":"Dopo il collegamento alla rete di prova aprire https://turb-01.local, autenticarsi e confermare dalla STA entro il tempo indicato. L’AP resta attivo a https://192.168.4.1.";
+  buttonNote.textContent=c3?"Pulsante: pressione breve per risveglio LCD, da 3 a meno di 5 s nessuna azione, da 5 s recupero AP al rilascio. Nessuna commutazione USB dal pulsante. Collaudo fisico necessario.":"Pulsante fisico, se disponibile: pressione breve per risveglio LCD, da 3 a meno di 10 s per ritorno senza archiviare, da 10 s per setup AP. Collaudo fisico ancora necessario.";
+  networkNotice.querySelector("p").textContent=c3?"Rete locale autorizzata, DHCP e indirizzo IP sul display. Credenziali Wi-Fi configurabili solo da AP protetto. HTTP non cifrato.":secure?"STA persistente protetta su rete autorizzata. DHCP e identità HTTPS stabile; AP di recupero mantenuto. DNS aziendale da configurare esternamente. IP statico, NTP e spegnimento AP automatico non disponibili.":networkNoticeLegacy;
   $("#field-network-form").hidden=secure;networkTestIntro.hidden=secure;
   networkTestTitle.textContent=secure?"Configurazione SMB di prova — RAM":"Rete e backup — configurazione temporanea di prova";
   secureRender();
@@ -543,7 +555,7 @@ function secureReset(){
   secureUiSync(false);
 }
 async function secureRequest(path,method="GET",body,contentType,extra={},timeout=8000){
-  if(!secureMode())throw Error("Amministrazione HTTPS non disponibile");
+  if(!secureMode())throw Error("Amministrazione non disponibile");
   const headers={...extra};if(contentType)headers["Content-Type"]=contentType;
   if(method==="POST"&&secureCsrf)headers["X-CSRF-Token"]=secureCsrf;
   return fetch(path,{method,headers,body,credentials:"same-origin",cache:"no-store",redirect:"error",mode:"same-origin",signal:AbortSignal.timeout(timeout)});
@@ -573,7 +585,18 @@ async function secureExclusive(fn){
 }
 $("#secure-login-form").addEventListener("submit",e=>{e.preventDefault();void secureExclusive(async()=>{
   let secret=$("#secure-credential").value;$("#secure-credential").value="";
-  let r;try{r=await secureRequest("/api/admin/login","POST",secret,"text/plain");}finally{secret="";}
+  let r;try{
+    let extra={};
+    if(c3Mode()){
+      const challenge=await secureRequest("/api/c3/challenge","GET",undefined,undefined,{"X-C3-Request":"yes"});
+      if(!challenge.ok)throw Error("Challenge");
+      const data=await challenge.json();
+      if(data.configured!==true||!(/^[0-9a-f]{64}$/.test(data.challenge)))throw Error("Challenge");
+      if(!$("#secure-host").value&&typeof data.hostname==="string")$("#secure-host").value=data.hostname;
+      extra={"X-C3-Challenge":data.challenge};
+    }
+    r=await secureRequest("/api/admin/login","POST",secret,"text/plain",extra);
+  }finally{secret="";}
   if(!r.ok){secureReset();secureMessage("Accesso rifiutato.");return;}
   const j=await r.json();if(typeof j.csrf!=="string"||!/^[0-9a-f]{64}$/.test(j.csrf))throw Error("session");
   secureCsrf=j.csrf;secureMessage("Accesso eseguito.");
@@ -582,7 +605,7 @@ $("#secure-logout").addEventListener("click",()=>void secureExclusive(async()=>{
   try{const r=await secureRequest("/api/admin/logout","POST");secureMessage(r.ok?"Sessione chiusa.":"Chiusura non confermata.");}finally{secureReset();}
 }));
 $("#secure-network-form").addEventListener("submit",e=>{e.preventDefault();void secureExclusive(async()=>{
-  if(!confirm("Usare esclusivamente una rete autorizzata di prova?"))return;
+  if(!confirm(c3Mode()?"Usare esclusivamente una rete locale autorizzata, dall’AP protetto?":"Usare esclusivamente una rete autorizzata di prova?"))return;
   const values={ssid:$("#secure-ssid").value,password:$("#secure-wifi-pass").value,hostname:$("#secure-host").value};
   $("#secure-wifi-pass").value="";
   let body=JSON.stringify(values);values.password="";
@@ -599,16 +622,18 @@ $("#secure-network-cancel").addEventListener("click",()=>void secureExclusive(as
 $("#secure-tls-file").addEventListener("change",secureRender);
 $("#secure-tls-stage").addEventListener("click",()=>void secureExclusive(async()=>{
   const file=$("#secure-tls-file").files?.[0];if(!file||file.size<100||file.size>=4096)throw Error("PEM");
+  if(c3Mode())return;
   if(!confirm("Preparare il certificato verificato sul PC? Non riavviare durante acquisizione o scrittura."))return;
   const r=await secureRequest("/api/admin/tls/stage","POST",file,"application/octet-stream",{},20000);
   $("#secure-tls-file").value="";secureMessage(r.ok?"Certificato preparato. Riavviare solo a strumento fermo.":"Certificato non accettato: controllare CA, chiave e SAN.");
 }));
 $("#secure-tls-confirm").addEventListener("click",()=>void secureExclusive(async()=>{
-  if(!confirm("Il browser valida il nuovo certificato senza avvisi?"))return;
+  if(c3Mode()||!confirm("Il browser valida il nuovo certificato senza avvisi?"))return;
   const r=await secureRequest("/api/admin/tls/confirm","POST");
   secureMessage(r.ok?"Certificato confermato.":"Conferma non verificata.");
 }));
 $("#secure-tls-cancel").addEventListener("click",()=>void secureExclusive(async()=>{
+  if(c3Mode())return;
   const r=await secureRequest("/api/admin/tls/cancel","POST");secureMessage(r.ok?"Preparazione annullata.":"Annullamento non verificato.");
 }));
 $("#secure-ota-file").addEventListener("change",secureRender);
