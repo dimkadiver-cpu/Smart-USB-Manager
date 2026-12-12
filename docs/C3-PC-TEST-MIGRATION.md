@@ -4,6 +4,14 @@
 
 ## Build locale
 
+Procedura automatizzata (dal terminale ESP-IDF 5.5.4, nella cartella firmware):
+
+```powershell
+python tools/build_c3_package.py --signing-key "<PEM privata RSA esistente>" --public-key "<PEM pubblica corrispondente>" --work-dir "<nuova cartella privata senza spazi, fuori repo>" --commit 97b45bf8cd0c3c8f55d96f847576af328a7dd7e5
+```
+
+Il tool usa un clone isolato, verifica chiavi e dipendenza libsmb2, compila il commit indicato, esegue il verificatore e salva il pacchetto in work-dir/package. Usare solo dopo CI verde del commit. Non genera chiavi né scrive sulla chiavetta; non pubblicare l'area di lavoro. Opzionale --libsmb2-source per un repository locale contenente il tag/commit previsto. I passaggi manuali seguenti rimangono riferimento.
+
 Riutilizzare ESP-IDF 5.5.4 e la chiave RSA-3072 di progetto già custodita fuori Git, senza generarla nuovamente. Checkout pulito del branch feature/firmware-foundation. Copia privata di libsmb2 tag libsmb2-6.2, commit d67e213a5c4e7e4969fd81f0b95e4ca5831fbba1; applicare tools/libsmb2-probe.cmake come nella CI. Nessuna CA, TLS, secure_cfg individuale o password compilata.
 
 Usare SDKCONFIG nuova e defaults nell'ordine:
@@ -53,4 +61,10 @@ Non copiare NVS o credenziali tra unità. Confrontare manifest con la geometria 
 - Verificare guardia consultazione: reset durante FAT/archiviazione deve lasciare USB bloccata. Non cancellare la guardia per aggirare un lavoro incompleto. Dopo ispezione offline della SD sacrificabile, AP admin → Sistema e diagnostica → Recupera lavoro di prova e mantieni HOLD: ripete solo il lavoro READY già persistito e completa eventuale pulizia interrotta. Verificare hash e nessun doppio append; staging senza READY o conflitti restano bloccati. Rilascio STA separato.
 - Misurare risorse, consumi, LCD e pulsante. Solo dopo gate PC, prova indipendente cache/riconnessione TL2310, nessun dato reale. Seconda unità vergine stesso pacchetto.
 
-**Limiti:** ciclo chiusura e backup mensile implementati come candidati PC con marker, ancora da verificare fisicamente. Mese chiusura esplicito di prova; recupero guidato di lavori READY e pulizia dei temporanei PC implementati; staging non preparato e conflitti richiedono ispezione offline, mutazioni PC richiedono admin, storico backup non persistente. Nessuna prova TL2310, nessuna autorizzazione a release produttiva o merge.
+**Limiti:** ciclo chiusura e backup mensile implementati come candidati PC con marker, ancora da verificare fisicamente. Mese chiusura esplicito di prova; recupero guidato di lavori READY e pulizia dei temporanei PC implementati; staging non preparato e conflitti richiedono ispezione offline, prima consultazione qualificata PC richiede admin, successive operazioni ordinarie provabili senza password; ricevuta ultima copia SMB persistita, non storico completo. Nessuna prova TL2310, nessuna autorizzazione a release produttiva o merge.
+
+## Prove aggiuntive per il candidato finale
+
+- Primo accesso PC con admin e marker; verificare dopo consultazione che operator_pc_ready sia true. Uscire dall'admin e provare ritorno, nuova consultazione e chiusura operatore con token monouso. Reboot/cambio scheda richiedono nuova qualificazione. Non usare TL2310. Verificare che admin settings, OTA, recovery, SMB manuale e route FieldTest rifiutino richieste operatore.
+- NTP locale fornito da DHCP: chiusura operatore rifiutata in assenza di ora valida; solo admin può impostare mese manuale per il collaudo. Controllare scadenza, cambio mese e retry. Dopo copia SMB confermata, controllare ricevuta ultima copia dopo riavvio e invalidazione a cambio destinazione; nessuna cancellazione in base alla ricevuta.
+- Provare almeno 17 originali nel mese e più di 128 voci distribuite su diversi mesi. Consultazione per mese e backup mensile hanno limite 256 originali/mese, indice fino a 512 mesi, scan 1024 voci/5 s. Limiti per singola chiusura e file invariati. Misurare risorse su SD reale di prova.
