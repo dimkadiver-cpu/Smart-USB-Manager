@@ -109,11 +109,12 @@ static bool publish(smb2_context *ctx,const string &local,const string &remote,i
     if(smb2_rename(ctx,temp.c_str(),remote.c_str())!=0)return false;
     return remote_equal(ctx,local,remote,deadline);
 }
-static const char *run(const string &month){
+static const char *run(const string &month,smartusb::archive_test::Mode mode=smartusb::archive_test::Mode::FIELD_TEST){
     using namespace smartusb::archive_test;
     if(!valid_month(month))return "INVALID_MONTH";
-    string marker;if(!small("/sd/FieldTest/ENABLE-TEST.txt",marker,64)||marker!="SMARTUSB-FIELD-TEST\n")return "TEST_MARKER_REQUIRED";
-    if(!safe_to_return("/sd/FieldTest/work"))return "ARCHIVE_JOB_PENDING";
+    const string root=mode==Mode::PC_WORKFLOW?"/sd":"/sd/FieldTest";
+    if(!test_marker(root,mode))return "TEST_MARKER_REQUIRED";
+    if(!all_work_safe("/sd"))return "ARCHIVE_JOB_PENDING";
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     struct ScopedProfile {
         smartusb::c3::SmbProfile value;
@@ -122,7 +123,8 @@ static const char *run(const string &month){
     smartusb::c3::ConfigStore store;
     if(store.smb(profile.value)!=smartusb::c3::LoadState::VALID)return "TEST_SHARE_NOT_CONFIGURED";
     const auto &credentials=profile.value;
-    const string base=credentials.path[0]?string(credentials.path)+"/SmartUSB-FieldTest":"SmartUSB-FieldTest";
+    const string suffix=mode==Mode::PC_WORKFLOW?"SmartUSB-C3-PC-Test":"SmartUSB-FieldTest";
+    const string base=credentials.path[0]?string(credentials.path)+"/"+suffix:suffix;
 #else
     init_credentials();
     if(!ipv4(credentials.server)||!safe_share(credentials.share)||!strlen(credentials.user))return "TEST_SHARE_NOT_CONFIGURED";
@@ -131,7 +133,7 @@ static const char *run(const string &month){
     esp_netif_ip_info_t info{};
     if(!field_network_connected()||esp_netif_get_ip_info(field_sta,&info)!=ESP_OK||!info.ip.addr)return "STA_NOT_CONNECTED";
     const string year=month.substr(0,4),mon=month.substr(5);
-    const string local="/sd/FieldTest/Backup/"+year+"/"+mon,remote=base+"/"+year+"/"+mon;
+    const string local=root+"/Backup/"+year+"/"+mon,remote=base+"/"+year+"/"+mon;
     std::vector<string> originals;
     if(!names(local+"/Originali",originals)||originals.empty()||!header_ok(local+"/"+month+".csv"))return "INVALID_TEST_ARCHIVE";
     const int64_t deadline=esp_timer_get_time()+60000000;

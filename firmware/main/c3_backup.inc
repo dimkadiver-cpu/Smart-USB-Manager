@@ -1,0 +1,173 @@
+// Monthly backup candidate: only marked PC volumes, never interrupts MSC.
+// DHCP supplies the local NTP server; no public NTP fallback.
+#include "esp_netif_sntp.h"
+#include "c3_backup_policy.hpp"
+#include <ctime>
+static smartusb::c3::BackupSchedule c3_backup_schedule;
+static bool c3_backup_config_valid=true,c3_sntp_initialized=false,c3_clock_active=false;
+static uint32_t c3_clock_epoch=0;
+static std::atomic<bool> c3_clock_accept{false};
+static std::atomic<uint32_t> c3_sync_second{0};
+static const char *c3_backup_result="DISABLED";
+static char c3_backup_month[8]{};
+static uint64_t c3_backup_next=0;
+static std::vector<std::string> c3_backup_attempted;
+static bool c3_backup_window=false;
+static void c3_time_synced(struct timeval *tv){
+    if(tv&&c3_clock_accept.load())c3_sync_second.store(static_cast<uint32_t>(esp_timer_get_time()/1000000)+1);
+}
+static void c3_backup_init(){
+    uint32_t word=0;nvs_handle_t h;
+    auto e=nvs_open("c3_config",NVS_READONLY,&h);
+    if(e==ESP_OK){e=nvs_get_u32(h,"backup_sched_v1",&word);nvs_close(h);}
+    if(e!=ESP_ERR_NVS_NOT_FOUND)c3_backup_config_valid=e==ESP_OK&&smartusb::c3::decode_schedule(word,c3_backup_schedule);
+    if(!c3_backup_config_valid)c3_backup_result="CONFIG_INVALID";
+    setenv("TZ","CET-1CEST,M3.5.0,M10.5.0/3",1);tzset();
+    esp_sntp_config_t cfg=ESP_NETIF_SNTP_DEFAULT_CONFIG_MULTIPLE(0,{});
+    cfg.start=false;cfg.server_from_dhcp=true;cfg.wait_for_sync=false;cfg.sync_cb=c3_time_synced;
+    c3_sntp_initialized=esp_netif_sntp_init(&cfg)==ESP_OK;
+}
+static void c3_clock_tick(){
+    const bool ready=c3_sntp_initialized&&c3_has_active&&!c3_trial.active()&&
+        !c3_persistence_uncertain&&c3_sta_ready();
+    if(!ready){c3_clock_accept=false;c3_sync_second=0;c3_clock_active=false;return;}
+    const auto epoch=c3_assoc_epoch.load();
+    if(!c3_clock_active||epoch!=c3_clock_epoch){
+        c3_clock_accept=false;c3_sync_second=0;c3_clock_epoch=epoch;
+        c3_clock_accept=true;
+        c3_clock_active=esp_netif_sntp_start()==ESP_OK;
+        if(!c3_clock_active)c3_clock_accept=false;
+    }
+}
+static bool c3_local_month(char (&out)[8],unsigned &day){
+    out[0]=0;day=0;
+    const uint32_t sync=c3_sync_second.load();
+    const auto now=static_cast<uint32_t>(esp_timer_get_time()/1000000)+1;
+    if(!c3_clock_active||!c3_sta_ready()||c3_trial.active()||
+       c3_clock_epoch!=c3_assoc_epoch.load()||!sync||now-sync>21600u)return false;
+    const time_t stamp=time(nullptr);struct tm t{};
+    if(!localtime_r(&stamp,&t)||t.tm_year<120||t.tm_year>199||
+       t.tm_mon<0||t.tm_mon>11||t.tm_mday<1||t.tm_mday>31)return false;
+    day=static_cast<unsigned>(t.tm_mday);
+    return strftime(out,sizeof(out),"%Y-%m",&t)==7;
+}
+static void c3_reset_backup_window(){
+    c3_backup_attempted.clear();c3_backup_window=false;c3_backup_next=0;
+}
+static bool c3_due_months(const char *current,unsigned day,std::vector<std::string> &out){
+    using namespace smartusb::archive_test;
+    DIR *years=opendir("/sd/Backup");if(!years)return errno==ENOENT;
+    unsigned visited=0;bool ok=true;
+    for(;;){
+        errno=0;dirent *y=readdir(years);if(!y){if(errno)ok=false;break;}
+        if(++visited>512){ok=false;break;}
+        if(!smartusb::year_name(y->d_name))continue;
+        const std::string year=y->d_name;
+        DIR *months=opendir(("/sd/Backup/"+year).c_str());
+        if(!months){ok=false;break;}
+        for(;;){
+            errno=0;dirent *mo=readdir(months);if(!mo){if(errno)ok=false;break;}
+            if(++visited>512){ok=false;break;}
+            if(!smartusb::month_name(mo->d_name))continue;
+            const std::string month=year+"-"+mo->d_name;
+            if(smartusb::c3::backup_due(month.c_str(),current,day,c3_backup_schedule)){
+                if(out.size()>=128){ok=false;break;}
+                out.push_back(month);
+            }
+        }
+        if(closedir(months)!=0)ok=false;
+        if(!ok)break;
+    }
+    if(closedir(years)!=0)ok=false;
+    std::sort(out.begin(),out.end());return ok;
+}
+static void c3_backup_tick(){
+    if(!runtime_storage_allowed||ownership.owner()!=Owner::FIRMWARE){
+        c3_reset_backup_window();return;
+    }
+    if(!c3_backup_config_valid||!c3_backup_schedule.enabled)return;
+    const auto now=c3_now();
+    if(!c3_backup_window){c3_backup_window=true;c3_backup_next=now+30000;return;}
+    if(now<c3_backup_next||ownership.busy()||!probe_ota_network_allowed())return;
+    c3_backup_next=now+30000;
+    char current[8];unsigned day=0;
+    if(!c3_local_month(current,day)){c3_backup_result="CLOCK_REQUIRED";return;}
+#ifdef SMARTUSB_SMB_TEST
+    if(!ownership.begin_io())return;
+    using namespace smartusb::archive_test;
+    if(!test_marker("/sd",Mode::PC_WORKFLOW)||!all_work_safe("/sd")){
+        c3_backup_result="TEST_MARKER_OR_WORK_REQUIRED";ownership.end_io();return;
+    }
+    std::vector<std::string> months;
+    if(!c3_due_months(current,day,months)){
+        c3_backup_result="SCAN_ERROR";ownership.end_io();return;
+    }
+    const auto next=std::find_if(months.begin(),months.end(),[](const std::string &x){
+        return std::find(c3_backup_attempted.begin(),c3_backup_attempted.end(),x)==c3_backup_attempted.end();
+    });
+    if(next==months.end()){if(c3_backup_attempted.empty())c3_backup_result="NO_DUE_MONTH";ownership.end_io();return;}
+    if(c3_backup_attempted.size()>=128){ownership.end_io();return;}
+    c3_backup_attempted.push_back(*next);
+    snprintf(c3_backup_month,sizeof(c3_backup_month),"%s",next->c_str());
+    c3_backup_result=field_smb::run(*next,Mode::PC_WORKFLOW);
+    ownership.end_io();
+    c3_backup_next=c3_now()+30000;
+#else
+    c3_backup_result="SMB_NOT_LINKED";
+#endif
+}
+static esp_err_t c3_backup_settings_get(httpd_req_t *req){
+    if(!c3_field_admin(req))return c3_reject(req,"403 Forbidden","Admin required");
+    char body[160];
+    snprintf(body,sizeof(body),"{\"enabled\":%s,\"day\":%u,\"valid\":%s}",
+        c3_backup_schedule.enabled?"true":"false",unsigned(c3_backup_schedule.day),c3_backup_config_valid?"true":"false");
+    return c3_response(req,"200 OK",body,"application/json");
+}
+static esp_err_t c3_backup_settings_post(httpd_req_t *req){
+    if(!c3_field_admin(req)||!c3_header(req,"Content-Type","application/json"))
+        return c3_reject(req,"403 Forbidden","Admin required");
+    cJSON *root=field_read_json(req,160);
+    const auto *enabled=cJSON_GetObjectItemCaseSensitive(root,"enabled");
+    const auto *day=cJSON_GetObjectItemCaseSensitive(root,"day");
+    const bool valid=cJSON_IsObject(root)&&cJSON_GetArraySize(root)==2&&cJSON_IsBool(enabled)&&
+        cJSON_IsNumber(day)&&day->valuedouble==day->valueint&&day->valueint>=1&&day->valueint<=28;
+    smartusb::c3::BackupSchedule next{valid&&cJSON_IsTrue(enabled),static_cast<uint8_t>(valid?day->valueint:5)};
+    if(root)cJSON_Delete(root);
+    if(!valid||!c3_backup_config_valid)return c3_reject(req,"400 Bad Request","Invalid or corrupt backup schedule");
+    const auto word=smartusb::c3::encode_schedule(next);
+    nvs_handle_t h;auto e=nvs_open("c3_config",NVS_READWRITE,&h);
+    uint32_t checked=0;
+    if(e==ESP_OK){
+        e=nvs_set_u32(h,"backup_sched_v1",word);
+        if(e==ESP_OK)e=nvs_commit(h);
+        if(e==ESP_OK)e=nvs_get_u32(h,"backup_sched_v1",&checked);
+        nvs_close(h);
+    }
+    if(e!=ESP_OK||checked!=word){
+        c3_backup_config_valid=false;c3_backup_result="CONFIG_INVALID";
+        return c3_reject(req,"503 Service Unavailable","Schedule persistence uncertain");
+    }
+    c3_backup_schedule=next;c3_backup_result=next.enabled?"WAITING":"DISABLED";c3_reset_backup_window();
+    // The response uses the newly verified in-memory record; no secret values.
+    char body[160];
+    snprintf(body,sizeof(body),"{\"enabled\":%s,\"day\":%u,\"valid\":true}",next.enabled?"true":"false",unsigned(next.day));
+    return c3_response(req,"200 OK",body,"application/json");
+}
+static esp_err_t c3_backup_now_test(httpd_req_t *req){
+#ifndef SMARTUSB_SMB_TEST
+    return c3_reject(req,"403 Forbidden","SMB not linked");
+#else
+    using namespace smartusb::archive_test;
+    if(req->content_len||!c3_field_admin(req)||!field_request(req)||!field_revision_matches(req)||
+       !c3_header(req,"X-Field-Write","backup-test"))
+        return c3_reject(req,"403 Forbidden","Current authorized PC consultation required");
+    char query[32]{};
+    if(httpd_req_get_url_query_str(req,query,sizeof(query))!=ESP_OK||strncmp(query,"month=",6)||!valid_month(query+6))
+        return c3_reject(req,"400 Bad Request","Test month required");
+    if(!ownership.begin_io())return c3_reject(req,"409 Conflict","FAT unavailable");
+    snprintf(c3_backup_month,sizeof(c3_backup_month),"%s",query+6);
+    c3_backup_result=field_smb::run(query+6,Mode::PC_WORKFLOW);
+    ownership.end_io();
+    return c3_response(req,!strcmp(c3_backup_result,"VERIFIED_TEST_COPY")?"200 OK":"409 Conflict",c3_backup_result);
+#endif
+}

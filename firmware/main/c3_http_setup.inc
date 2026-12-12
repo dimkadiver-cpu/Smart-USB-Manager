@@ -102,6 +102,7 @@ static bool c3_pre_facts(httpd_req_t *req,smartusb::c3::Facts &f,uint32_t src,ui
 }
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 #include "c3_ota_transport.inc"
+#include "c3_backup.inc"
 #include "c3_field_routes.inc"
 #endif
 static bool c3_read_password(httpd_req_t *req,char (&password)[64],size_t &n){
@@ -433,7 +434,9 @@ static void c3_tick_work(void *){
     if(c3_show_secret&&c3_now()>=c3_display_until)c3_hide_setup();
     c3_network_tick();
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    c3_clock_tick();
     probe_ota_tick();
+    c3_backup_tick();
 #endif
     c3_render_network();
     c3_tick_pending.store(false);
@@ -471,6 +474,9 @@ static bool c3_start_setup(){
     if(!applied||esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,c3_connection_event,nullptr)!=ESP_OK||
        esp_event_handler_register(IP_EVENT,ESP_EVENT_ANY_ID,c3_connection_event,nullptr)!=ESP_OK)return false;
     network_event_ready=true;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    c3_backup_init();
+#endif
     if(esp_wifi_start()!=ESP_OK)return false;
     httpd_config_t config=HTTPD_DEFAULT_CONFIG();config.stack_size=12288;config.max_uri_handlers=40;
     config.recv_wait_timeout=5;config.send_wait_timeout=5;
@@ -521,6 +527,9 @@ static bool c3_start_setup(){
         {"/api/field/list",HTTP_GET,field_list_handler},{"/api/field/file",HTTP_GET,field_file_handler},
         {"/api/field/archive-test",HTTP_POST,field_archive_test_handler},
         {"/api/field/close-test",HTTP_POST,c3_pc_close},
+        {"/api/admin/backup/settings",HTTP_GET,c3_backup_settings_get},
+        {"/api/admin/backup/settings",HTTP_POST,c3_backup_settings_post},
+        {"/api/field/backup-test",HTTP_POST,c3_backup_now_test},
         {"/api/field/smb-test",HTTP_POST,field_smb_test_handler},
         {"/api/field/smb-config-test",HTTP_POST,field_smb_config_handler}
         // Experimental PC tests only. Real Hach handoff remains unvalidated.

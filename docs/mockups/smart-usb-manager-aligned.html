@@ -1139,7 +1139,10 @@ async function fieldRefresh(){
     fieldPill("usb",field.owner==="USB_HOST"?"Pronta":field.owner==="FIRMWARE"?"In pausa":"Non disponibile",field.owner==="USB_HOST"?"green":field.owner==="ERROR"?"red":"amber");
     fieldPill("wifi",status.sta_connected?"STA connessa":status.ap_active?"Access point":"Assente",status.sta_connected||status.ap_active?"green":"amber");
     fieldPill("sd",status.error?"Errore":field.owner==="FIRMWARE"?"Montata":field.owner==="USB_HOST"?"Host USB":"Non assegnata",status.error?"red":field.owner==="FIRMWARE"?"green":"neutral");
-    fieldPill("backup","Non operativo","neutral");
+    if(status.c3_http){
+      const backup=status.backup_result||"DISABLED";
+      fieldPill("backup",backup==="VERIFIED_TEST_COPY"?"Verificato (test)":backup==="DISABLED"?"In attesa":backup==="CLOCK_REQUIRED"?"Ora non sincronizzata":backup,backup==="VERIFIED_TEST_COPY"?"green":"neutral");
+    }else fieldPill("backup","Non operativo","neutral");
     $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+(status.busy?" · Operazione in corso":"");
     $("#field-technical-status").textContent=(status.heap_free===undefined?"Rete: ":"Heap libero "+status.heap_free+" B · Rete: ")+(status.network_result||"—")+(status.button_ready?" · Pulsante: "+(status.button_result||"—"):"");
     $("#field-archive-unavailable").hidden=false;
@@ -1322,7 +1325,10 @@ const buttonNote=document.createElement("p");buttonNote.className="small muted";
 const brandingSettings=settingsSection("Personalizzazione aziendale","Nome del laboratorio e posizione del logo fanno parte della configurazione report; immagine del logo temporanea. Tema configurabile non disponibile.");
 settingsFields(brandingSettings,["print-company"]);
 brandingSettings.append($("#print-logo").closest(".lab-files"));
-const backupSettings=settingsSection("Backup SMB mensile","Backup operativo, pianificazione mensile, credenziali protette e pulizia dopo verifica non disponibili. Le prove SMB isolate restano in Sistema e diagnostica.");
+const backupSettings=settingsSection("Backup SMB mensile","Backup di collaudo: destinazione dedicata, nessuna cancellazione locale o remota. L'automazione richiede NTP da DHCP e una consultazione PC.");
+const c3BackupPanel=document.createElement("div");c3BackupPanel.hidden=true;
+c3BackupPanel.innerHTML='<div class="lab-fields"><label class="check"><input id="c3-backup-enabled" type="checkbox"> Backup mensile automatico (PC test)</label><label>Giorno del mese<input id="c3-backup-day" type="number" min="1" max="28" value="5"></label><button id="c3-backup-load" type="button" class="btn quiet">Carica configurazione</button><button id="c3-backup-save" type="button" class="btn primary" disabled>Salva pianificazione</button></div><div class="lab-fields"><label>Mese di prova<input id="c3-backup-test-month" type="month"></label><button id="c3-backup-now" type="button" class="btn secondary" disabled>Verifica copia SMB (PC test)</button></div><p id="c3-backup-status" role="status" class="small muted"></p>';
+backupSettings.append(c3BackupPanel);let c3BackupLoaded=false;
 const reportSettings=settingsSection("Report Manager","Configurare soglie e valori approvati dal laboratorio. NTU fissa. Operatore e ordinamento corrente restano nella schermata Misurazioni; alias e titolo personalizzato non disponibili.");
 settingsFields(reportSettings,["print-date","print-signature"]);
 reportSettings.append(analytic);
@@ -1370,6 +1376,11 @@ function secureRender(){
   $("#secure-network-status").textContent=n?("STA: "+(n.sta_ip||"—")+(n.https_name?" · https://"+n.https_name:"")+" · "+n.result+(n.trial?" · "+n.remaining_s+" s":"")+" · AP "+(n.ap_retained?"attivo":"non attivo")):"Stato non verificato";
   c3RecoveryPanel.hidden=!c3Mode()||field.status?.consultation_interrupted!==true;
   $("#c3-recover-test").disabled=!logged||!n||n.via_sta!==false||secureBusy||o?.lease===true;
+  c3BackupPanel.hidden=!c3Mode();
+  $("#c3-backup-load").disabled=!logged||secureBusy;
+  $("#c3-backup-save").disabled=!logged||secureBusy||!c3BackupLoaded;
+  $("#c3-backup-now").disabled=!logged||secureBusy||!field.status?.pc_workflow||field.owner!=="FIRMWARE";
+  $("#c3-backup-status").textContent=(field.status?.clock_ready?"Ora NTP disponibile":"Ora NTP non confermata")+" · "+(field.status?.backup_result||"—")+" "+(field.status?.backup_month||"");
   const configAllowed=logged&&n&&!o?.lease&&(!o||["READY","BOOTSTRAP_REQUIRED"].includes(o.state));
   $("#secure-trial").disabled=!configAllowed||n.trial||secureBusy||(c3Mode()&&n.via_sta);
   $("#secure-network-cancel").hidden=c3Mode()&&n?.via_sta===true;
@@ -1510,6 +1521,25 @@ $("#secure-tls-cancel").addEventListener("click",()=>void secureExclusive(async(
   if(c3Mode())return;
   const r=await secureRequest("/api/admin/tls/cancel","POST");secureMessage(r.ok?"Preparazione annullata.":"Annullamento non verificato.");
 }));
+$("#c3-backup-load").addEventListener("click",()=>void secureExclusive(async()=>{
+  const r=await secureRequest("/api/admin/backup/settings");if(!r.ok)throw Error("Configurazione backup");
+  const v=await r.json();c3BackupLoaded=v.valid===true;
+  $("#c3-backup-enabled").checked=v.enabled===true;$("#c3-backup-day").value=v.day;
+}));
+$("#c3-backup-save").addEventListener("click",()=>void secureExclusive(async()=>{
+  if(!c3BackupLoaded)return;
+  const day=Number($("#c3-backup-day").value);
+  if(!Number.isInteger(day)||day<1||day>28)throw Error("Giorno non valido");
+  const r=await secureRequest("/api/admin/backup/settings","POST",JSON.stringify({enabled:$("#c3-backup-enabled").checked,day}),"application/json");
+  if(!r.ok){c3BackupLoaded=false;throw Error("Salvataggio non confermato");}
+  secureMessage("Pianificazione di prova salvata.");
+}));
+$("#c3-backup-now").addEventListener("click",()=>void secureExclusive(async()=>{
+  const month=$("#c3-backup-test-month").value;
+  if(!field.status?.pc_workflow||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!confirm("Copiare e verificare il mese della SD di prova nella destinazione SMB dedicata?"))return;
+  const r=await secureRequest("/api/field/backup-test?month="+month,"POST",undefined,undefined,{"X-Field-Read":"yes","X-Field-Write":"backup-test","X-Field-Revision":field.status.revision},90000);
+  secureMessage(r.status+" "+await r.text());
+}));
 $("#c3-recover-test").addEventListener("click",()=>void secureExclusive(async()=>{
   if(!c3Mode()||!field.status?.consultation_interrupted||!confirm("Hai ispezionato la SD sacrificabile fuori dal dispositivo? Nessun dato produttivo, nessun lavoro pendente?"))return;
   const r=await secureRequest("/api/admin/storage/recover-test","POST",undefined,undefined,{"X-C3-Recovery":"inspected-test-sd"},60000);
@@ -1595,7 +1625,7 @@ closeTest.addEventListener("click",async()=>{
     if(!closePending){
       if(!field.revision||!state.report||!state.files.length)throw Error("Caricare e confermare i CSV dal dispositivo.");
       const epoch=state.epoch,report=state.report,rev=field.revision;
-      const month=prompt("Mese di archiviazione (YYYY-MM) — solo prova PC, orologio firmware non ancora validato",$("#print-date").value.slice(0,7));
+      const month=prompt("Mese di archiviazione (YYYY-MM) — solo prova PC, orologio firmware non ancora validato",field.status?.local_month||$("#print-date").value.slice(0,7));
       if(month===null)return;
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error("Mese non valido");
       if(!confirm("Archiviare tutti i CSV della SD di prova, con i soli risultati selezionati ("+report.counts.included+") e le correzioni ID confermate? Non usare sul TL2310."))return;
@@ -1708,7 +1738,7 @@ fieldNotices.addEventListener("click",e=>{if(e.target.closest("button")){fieldNo
 function fieldSyncView(auto){
   const archiveActive=!archiveView.hidden,view=archiveActive?archiveView:measurements,owner=field.owner,status=field.status;
   const consulting=owner==="FIRMWARE";
-  if(!consulting)closePending=null;
+  if(owner==="USB_HOST")closePending=null;
   closeTest.hidden=!c3Mode()||!status?.pc_workflow;
   closeTest.disabled=!consulting||!!status?.busy||field.commanding||field.loading||!secureCsrf||(!closePending&&(!field.revision||!state.report));
   closeTest.textContent=closePending?"Riprova chiusura PC":"Archivia e torna in acquisizione (PC test)";

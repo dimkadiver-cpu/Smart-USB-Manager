@@ -50,8 +50,9 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         pc_workflow=smartusb::archive_test::test_marker("/sd",smartusb::archive_test::Mode::PC_WORKFLOW);
         ownership.end_io();
     }
-    char body[768]{};
-    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s}",
+    char current[8]{};unsigned day=0;const bool clock=c3_local_month(current,day);
+    char body[1024]{};
+    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\"}",
         owner_name(),ownership.busy()?"true":"false",ownership.failed()?"true":"false",
         ip,sta?"true":"false",ap?"true":"false",c3_trial.active()?"true":"false",
         c3_net_result,runtime_storage_allowed?"true":"false",
@@ -63,7 +64,8 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
 #endif
         runtime_storage_allowed?"false":"true",c3_button_available?"true":"false",
         static_cast<unsigned long>(field_revision),
-        !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false",pc_workflow?"true":"false");
+        !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false",pc_workflow?"true":"false",
+        clock?"true":"false",current,c3_backup_result,c3_backup_month);
     return c3_response(req,"200 OK",body,"application/json");
 }
 static esp_err_t c3_diagnostics(httpd_req_t *req){
@@ -158,7 +160,7 @@ static bool c3_pc_edits(const cJSON *array,smartusb::archive_test::Corrections &
     for(const cJSON *file=array->child;file;file=file->next){
         const auto *name=cJSON_GetObjectItemCaseSensitive(file,"name");
         const auto *edits=cJSON_GetObjectItemCaseSensitive(file,"edits");
-        if(!cJSON_IsObject(file)||cJSON_GetArraySize(file)!=2||!cJSON_IsString(name)||!csv_name(name->valuestring)||
+        if(!cJSON_IsObject(file)||cJSON_GetArraySize(file)!=2||!cJSON_IsString(name)||!smartusb::csv_name(name->valuestring)||
            !cJSON_IsArray(edits)||cJSON_GetArraySize(edits)<1)return false;
         FileEdits item;item.name=name->valuestring;
         for(const cJSON *edit=edits->child;edit;edit=edit->next){
