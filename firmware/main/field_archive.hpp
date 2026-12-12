@@ -346,6 +346,16 @@ inline const char *run(const string &root,const string &job,const string &month,
         bool planned=false;for(const auto &p:plan)if(p.source==n)planned=true;
         if(!planned)return "UNEXPECTED_SOURCE";
     }
+    // A missing source is only consistent with a previous removal after
+    // ALL published outputs were verified. Never recreate blindly from staging.
+    bool removed=false;
+    for(const auto &p:plan)if(absent(src+"/"+p.source))removed=true;
+    if(removed){
+        if(!equal(cumulative,work+"/new"))return "MISSING_SOURCE_UNVERIFIED";
+        for(const auto &p:plan)
+            if(!equal(raw+"/"+p.destination,publish_source(work,p.source,corrections)))
+                return "MISSING_SOURCE_UNVERIFIED";
+    }
     if(stop&&stop(1))return "INJECTED_STOP";
     for(const auto &p:plan){
         const string stage=work+"/raw/"+p.source,target=raw+"/"+p.destination,source=src+"/"+p.source;
@@ -372,5 +382,93 @@ inline const char *run(const string &root,const string &job,const string &month,
     }
     if(!save(work+"/done","DONE\n"))return "DONE_MARKER_ERROR";
     return "DONE";
+}
+// Parse only the exact canonical edit manifest previously persisted by run().
+// The caller never supplies new analytical results or a new month on recovery.
+inline bool unhex_text(const string &in,string &out){
+    out.clear();
+    if(in.size()%2||in.size()>2*smartusb::c3::raw_field_limit)return false;
+    for(size_t i=0;i<in.size();i+=2){
+        const int hi=hex_digit(in[i]),lo=hex_digit(in[i+1]);
+        if(hi<0||lo<0)return false;
+        out+=static_cast<char>((hi<<4)|lo);
+    }
+    return smartusb::c3::valid_utf8(out);
+}
+inline bool load_corrections(const string &work,Corrections &out){
+    string data;out.clear();
+    if(!small(work+"/edits",data,32768)||data.compare(0,8,"C3EDIT1\n"))return false;
+    size_t at=8,total=0;
+    while(at<data.size()){
+        size_t end=data.find('\n',at),a=data.find('\t',at);
+        if(end==string::npos||a==string::npos||a>=end)return false;
+        size_t b=data.find('\t',a+1);
+        if(b==string::npos||b>=end)return false;
+        size_t c=data.find('\t',b+1);
+        if(c==string::npos||c>=end||++total>smartusb::c3::raw_edit_limit)return false;
+        string name=data.substr(at,a-at),index=data.substr(a+1,b-a-1);
+        if(!csv_name(name.c_str())||name.find('\0')!=string::npos||
+           index.empty()||index.size()>7)return false;
+        size_t row=0;
+        for(char d:index){if(d<'0'||d>'9')return false;row=row*10+static_cast<unsigned>(d-'0');}
+        if(!row||row>smartusb::c3::raw_file_limit)return false;
+        smartusb::c3::RawEdit e;e.record_index=row;
+        if(!unhex_text(data.substr(b+1,c-b-1),e.expected)||
+           !unhex_text(data.substr(c+1,end-c-1),e.new_comment))return false;
+        if(out.empty()||out.back().name!=name){
+            if(out.size()>=MAX_FILES)return false;
+            out.push_back({name,{}});
+        }
+        out.back().edits.push_back(std::move(e));at=end+1;
+    }
+    string canonical;
+    return corrections_manifest(out,canonical)&&canonical==data;
+}
+struct PendingJob{string root,job;Mode mode=Mode::FIELD_TEST;};
+// Full bounded inspection of both work directories precedes any replay.
+// Refuse unprepared or malformed work, multiple pending jobs and missing markers.
+inline bool find_pending(const string &root,Mode mode,vector<PendingJob> &out){
+    const string jobs=work_root(root,mode);
+    DIR *d=opendir(jobs.c_str());
+    if(!d)return errno==ENOENT;
+    unsigned visited=0;bool good=true;
+    for(;;){
+        errno=0;dirent *e=readdir(d);if(!e){good=errno==0;break;}
+        const string n=e->d_name;
+        if(n=="."||n=="..")continue;
+        const string work=jobs+"/"+n;
+        if(++visited>256||!valid_job(n)||!directory(work)){good=false;break;}
+        string ready,done;
+        if(!small(work+"/ready",ready,16)||ready!="READY\n"){good=false;break;}
+        if(!absent(work+"/done")){
+            if(!small(work+"/done",done,16)||done!="DONE\n"){good=false;break;}
+        }else{
+            if(!out.empty()||!test_marker(root,mode)){good=false;break;}
+            out.push_back({root,n,mode});
+        }
+    }
+    if(closedir(d)!=0)good=false;
+    return good;
+}
+inline const char *recover_pc_work(const string &root){
+    if(!test_marker(root,Mode::PC_WORKFLOW)&&!test_marker(root+"/FieldTest",Mode::FIELD_TEST))
+        return "TEST_MARKER_REQUIRED";
+    vector<PendingJob> pending;
+    if(!find_pending(root+"/FieldTest",Mode::FIELD_TEST,pending)||
+       !find_pending(root,Mode::PC_WORKFLOW,pending))return "AMBIGUOUS_OR_UNPREPARED_WORK";
+    if(pending.empty())return "NO_PENDING_WORK";
+    const auto &p=pending.front();
+    const string work=work_root(p.root,p.mode)+"/"+p.job;
+    string plan,payload;
+    if(!small(work+"/plan",plan,8192)||plan.size()<12||plan.compare(0,3,"V1\t")||
+       !small(work+"/payload",payload,MAX_PAYLOAD))return "RECOVERY_PLAN_INVALID";
+    const string month=plan.substr(3,7);
+    Corrections corrections;
+    if(!valid_month(month)||(p.mode==Mode::PC_WORKFLOW&&!load_corrections(work,corrections)))
+        return "RECOVERY_PLAN_INVALID";
+    const char *result=run(p.root,p.job,month,payload,nullptr,p.mode,corrections);
+    if((!strcmp(result,"DONE")||!strcmp(result,"ALREADY_DONE"))&&all_work_safe(root))
+        return "RECOVERED";
+    return result;
 }
 }

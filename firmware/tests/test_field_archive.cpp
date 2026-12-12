@@ -95,5 +95,33 @@ int main(){
     assert(small(pc+"/Backup/2026/12/Originali/Other.csv",actual,10000)&&actual==h+reading("002"));
     assert(small(pc+"/Backup/2026/12/2026-12.csv",actual,10000)&&actual==payload);
     assert(!strcmp(run(pc,"12345678","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits),"ALREADY_DONE"));
+    // Recovery reconstructs the original job, month, payload and edits from
+    // durable files, without browser state. Test all four cut points.
+    for(int i=1;i<=4;++i){
+        const string job="0000000"+std::to_string(i);
+        assert(save(pc+"/logger/Test.csv",h+reading("old")));
+        cut=i;
+        assert(!strcmp(run(pc,job,"2026-12",payload,interrupt,Mode::PC_WORKFLOW,edits),"INJECTED_STOP"));
+        assert(!strcmp(recover_pc_work(pc),"RECOVERED"));
+        assert(!strcmp(recover_pc_work(pc),"NO_PENDING_WORK"));
+        assert(absent(pc+"/logger/Test.csv"));
+        string cumulative;assert(small(pc+"/Backup/2026/12/2026-12.csv",cumulative,10000));
+        string oracle=HEADER;for(int n=0;n<=i;++n)oracle+=row;
+        assert(cumulative==oracle);
+    }
+    assert(save(pc+"/logger/Test.csv",h+reading("old")));
+    cut=1;
+    assert(!strcmp(run(pc,"00000005","2026-12",payload,interrupt,Mode::PC_WORKFLOW,edits),"INJECTED_STOP"));
+    assert(unlink((pc+"/logger/Test.csv").c_str())==0);
+    assert(!strcmp(recover_pc_work(pc),"MISSING_SOURCE_UNVERIFIED"));
+    assert(!safe_to_return(work_root(pc,Mode::PC_WORKFLOW)));
+    assert(save(pc+"/logger/Test.csv",h+reading("old")));
+    const string work=work_root(pc,Mode::PC_WORKFLOW)+"/00000005";
+    assert(unlink((work+"/edits").c_str())==0);
+    assert(save(work+"/edits","C3EDIT1\nTest.csv\t01\t6f6c64\t303031\n"));
+    assert(!strcmp(recover_pc_work(pc),"RECOVERY_PLAN_INVALID"));
+    assert(regular(pc+"/logger/Test.csv"));
+    assert(mkdir_ok(work_root(pc,Mode::PC_WORKFLOW)+"/00000006"));
+    assert(!strcmp(recover_pc_work(pc),"AMBIGUOUS_OR_UNPREPARED_WORK"));
     std::filesystem::remove_all(root);std::cout<<"PASS real filesystem test archive, retries, collisions, zero results and interrupted stages\n";
 }

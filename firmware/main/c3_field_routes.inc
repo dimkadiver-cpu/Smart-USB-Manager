@@ -90,8 +90,8 @@ static esp_err_t c3_device_post(httpd_req_t *req){
 }
 
 // PC-only recovery after reboot during consultation. No ownership grant:
-// temporarily inspect the marked disposable volume while both USB and
-// normal FAT routes are disabled. Never clear an unresolved archive job.
+// replay only a fully prepared durable job on the marked disposable volume.
+// USB and normal FAT routes remain disabled; ambiguous work stays blocked.
 static esp_err_t c3_storage_recover_test(httpd_req_t *req){
     using namespace smartusb::c3;
     using D=smartusb::BootDisposition;
@@ -111,17 +111,18 @@ static esp_err_t c3_storage_recover_test(httpd_req_t *req){
     if(esp_vfs_fat_sdmmc_mount(MOUNT,&host,&slot,&mount,&card)!=ESP_OK||!card)
         return c3_reject(req,"503 Service Unavailable","Inspection mount failed; guard retained");
     using namespace smartusb::archive_test;
-    const bool safe=(test_marker("/sd/FieldTest",Mode::FIELD_TEST)||test_marker("/sd",Mode::PC_WORKFLOW))&&all_work_safe("/sd");
+    const char *recovered=recover_pc_work("/sd");
+    const bool safe=(!strcmp(recovered,"RECOVERED")||!strcmp(recovered,"NO_PENDING_WORK"))&&all_work_safe("/sd");
     if(esp_vfs_fat_sdcard_unmount(MOUNT,card)!=ESP_OK){
         fat_card=card;ownership.fault();
         return c3_reject(req,"503 Service Unavailable","Unmount failed; no USB or guard release");
     }
-    if(!safe)return c3_reject(req,"409 Conflict","Missing test marker or unfinished archive; inspect offline");
+    if(!safe)return c3_reject(req,"409 Conflict",recovered);
     if(!StorageGuardNvs::finish()){
         ownership.fault();return c3_reject(req,"503 Service Unavailable","Guard commit uncertain; HOLD retained");
     }
     field_revision=esp_random();
-    return c3_response(req,"200 OK","Test SD inspected and unmounted; guard clean. HOLD remains until explicit STA release.");
+    return c3_response(req,"200 OK","Test SD reconciled and unmounted; guard clean. HOLD remains until explicit STA release.");
 }
 
 // Full local closure of a disposable PC volume with the real logger/Backup
