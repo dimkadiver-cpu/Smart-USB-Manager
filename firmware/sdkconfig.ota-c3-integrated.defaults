@@ -1,6 +1,6 @@
 # Apply after foundation, signed, c3-foundation and c3-setup defaults.
 # Integrated C3 PC-test candidate: no credentials compiled, no TLS/HMAC.
-# No USB release until explicitly enabled in subsequent integration.
+# PC-test USB release only after native bootstrap and explicit administrator action.
 CONFIG_SMART_USB_C3_INTEGRATED=y
 CONFIG_SMART_USB_POC_HANDOFF=y
 CONFIG_SMART_USB_POC_ARCHIVE_TEST=y

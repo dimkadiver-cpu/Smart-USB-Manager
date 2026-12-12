@@ -113,7 +113,7 @@ menu "Smart USB Manager - laboratory PoC"
         default n
         help
             Reuses the storage and OTA coordinator without HTTPS/HMAC.
-            Starts in a separate durable HOLD; no release path in this increment.
+            Starts in a separate durable HOLD; explicit administrator PC-test release.
             Never use with real laboratory media until physical gates pass.
     config SMART_USB_HMAC_KEY_ID
         int "Existing authorized HMAC key slot"

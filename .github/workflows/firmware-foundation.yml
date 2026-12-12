@@ -308,6 +308,10 @@ jobs:
             test "$actual" = "$expected"
             echo "PASS c3 PBKDF2 reference comparison"
           fi
+          if [ '${{ matrix.profile }}' = c3-integrated ]; then
+            python tools/verify_p5_candidate.py --profile c3 --build build-signed-probe --config sdkconfig.ci-signed-probe --public-key "$keys/public.pem" --package "$keys/verified-pc-test"
+            test -s "$keys/verified-pc-test/manifest.json"
+          fi
           if [ '${{ matrix.profile }}' = integrated ]; then
             python tools/verify_p5_candidate.py --build build-signed-probe --config sdkconfig.ci-signed-probe --public-key "$keys/public.pem"
             # Disposable synthetic credentials, no device operations. Exercise the

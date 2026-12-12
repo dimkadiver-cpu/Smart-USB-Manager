@@ -1,0 +1,55 @@
+# C3 — preparazione del pacchetto unico di collaudo
+
+**Non è una release produttiva.** Eseguire la preparazione offline; flash e prove solo dopo CI verde sul commit effettivo, su PC e SD FAT32 sacrificabile. Non utilizzare dati di laboratorio né immagini CI con chiave effimera.
+
+## Build locale
+
+Riutilizzare ESP-IDF 5.5.4 e la chiave RSA-3072 di progetto già custodita fuori Git, senza generarla nuovamente. Checkout pulito del branch feature/firmware-foundation. Copia privata di libsmb2 tag libsmb2-6.2, commit d67e213a5c4e7e4969fd81f0b95e4ca5831fbba1; applicare tools/libsmb2-probe.cmake come nella CI. Nessuna CA, TLS, secure_cfg individuale o password compilata.
+
+Usare SDKCONFIG nuova e defaults nell'ordine:
+1. sdkconfig.defaults
+2. sdkconfig.ota-foundation.defaults
+3. sdkconfig.ota-signed-probe.defaults
+4. sdkconfig.ota-c3-foundation.defaults
+5. sdkconfig.ota-c3-setup.defaults
+6. sdkconfig.ota-c3-integrated.defaults
+7. defaults locale privato con CONFIG_SECURE_BOOT_SIGNING_KEY alla chiave esistente.
+
+PROJECT_VER=ota-l1-c3-<SHA breve 7–16 hex>, SMARTUSB_SMB_TEST=ON, EXTRA_COMPONENT_DIRS alla copia libsmb2, COMPONENTS=main;libsmb2. Replicare il job c3-integrated della CI, verificare lock e log. Non mettere chiave, sdkconfig, backup, credenziali o BIN locale in repository pubblico.
+
+Dal terminale ESP-IDF, a build completata:
+
+```powershell
+python tools/verify_p5_candidate.py --profile c3 --build build-c3 --config sdkconfig.c3-local --public-key "<PEM pubblica esistente>" --package "<nuova cartella privata fuori repo>"
+```
+
+Il tool verifica flags, firma, metadata, geometria, simboli linkati, hash e genera solo i quattro BIN e manifest.json. Non effettua scritture sulla scheda. Usare lo stesso pacchetto su ogni unità standard 16 MiB. L'app BIN è il file OTA dopo bootstrap.
+
+## Migrazione USB da c2 e installazione vergine
+
+Prima di qualsiasi scrittura: verificare board/porta COM, chip, flash 16 MiB, backup integrale flash e backup SD separato con SHA-256; custodirli in volume privato. Sul dispositivo esistente KEY0 HMAC_UP è già protetto: non riprogrammarlo. Secure Boot/Flash Encryption hardware non abilitati. Non usare erase-flash.
+
+| Area | Offset | Azione |
+|---|---:|---|
+| Bootloader | 0x0 | Pacchetto verificato |
+| Tabella partizioni | 0x8000 | Pacchetto verificato |
+| NVS legacy | 0x9000 | Conservare |
+| PHY | 0xF000 | Conservare |
+| App A | 0x10000 | BIN c3 firmato |
+| App B | 0x310000 | Non scrivere |
+| otadata | 0x610000 | Inizializzare esplicitamente con BIN erased verificato |
+| secure_cfg | 0x612000 | Conservare |
+
+Non copiare NVS o credenziali tra unità. Confrontare manifest con la geometria effettiva prima della scrittura. Questa è la sequenza proposta, non un'autorizzazione automatica al flash.
+
+## Sessione di collaudo unica
+
+- Boot HOLD, AP protetto e LCD; prima password admin, nuovo IP via DHCP, conferma STA entro 300 s, power cycle, recovery AP e accesso web.
+- Bootstrap A, manutenzione, selezione A, riavvio, login STA entro 120 s, conferma e riconciliazione; rilascio esplicito solo per PC/SD di prova.
+- Scrittura file sintetico, safe eject PC, consultazione, confronto SHA, Report Manager, copia/stampa/ritorno. Ripetere con più PC e richieste stale.
+- Per archiviazione/SMB usare FieldTest/ENABLE-TEST.txt e copie sintetiche; share dedicata, configurazione persistente tramite AP, verifica in lettura. Non cancellare dati remoti o di laboratorio.
+- OTA B con stessa chiave, verifica hash/metadata, chiave errata/manomissione, timeout, rollback e persistenza delle impostazioni.
+- Verificare guardia consultazione: reset durante FAT/archiviazione deve lasciare USB bloccata. Non cancellare la guardia per aggirare un lavoro incompleto; ispezione offline della SD, recupero da definire prima di uso produttivo.
+- Misurare risorse, consumi, LCD e pulsante. Solo dopo gate PC, prova indipendente cache/riconnessione TL2310, nessun dato reale. Seconda unità vergine stesso pacchetto.
+
+**Limiti:** l'archiviazione attuale e la copia SMB sono ancora FieldTest. Chiusura reale, correzioni ID persistenti, mese da orologio attendibile, backup mensile automatico e recovery da lavoro interrotto richiedono completamento/validazione. Nessuna autorizzazione a release produttiva o merge.
