@@ -2,7 +2,7 @@
 
 ## Login amministratore UI C3 (12/12/2026)
 
-Collaudo Fix3: accesso WPA2 riuscito, admin impostato e login da /setup riuscito. API admin/status e admin/firmware rispondono con sessione valida; slot A READY, HOLD, AP_ONLY. Nella UI principale il browser mostra challenge 200 e login cancellato intorno a 8 s, coerente con AbortSignal.timeout(8000) e KDF sincrona da 120000 round. Correzione: timeout di 60 s soltanto per login C3, messaggio di avanzamento, pulsante disabilitato e sospensione del polling status durante la richiesta. Nessuna modifica a password, KDF, NVS o interlock. Test Chromium con challenge e submit C3, timeout e polling; CI e tempo effettivo sul dispositivo da verificare. Non attribuire con certezza la latenza alla KDF finché non misurata sul target.
+Collaudo Fix3: accesso WPA2 riuscito, admin impostato e login da /setup riuscito. API admin/status e admin/firmware rispondono con sessione valida; slot A READY, HOLD, AP_ONLY. Nella UI principale il browser mostra challenge 200 e login cancellato intorno a 8 s, coerente con AbortSignal.timeout(8000) e KDF sincrona da 120000 round. Correzione: timeout di 60 s soltanto per login C3, messaggio di avanzamento, pulsante disabilitato e sospensione del polling status durante la richiesta. Nessuna modifica a password, KDF, NVS o interlock. Test Chromium con challenge e submit C3, timeout e polling; CI iniziale: test Chromium C3 arrivato al ripristino legacy ma fallito per ordine setter minLength/maxLength (64 > 63); corretto l'ordine in entrambe le direzioni, nuova CI e tempo effettivo sul dispositivo da verificare. Non attribuire con certezza la latenza alla KDF finché non misurata sul target.
 
 ## Leggibilità PSK iniziale (12/12/2026)
 

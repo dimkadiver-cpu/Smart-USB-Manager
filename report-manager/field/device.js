@@ -590,8 +590,10 @@ function secureUiSync(refresh=true){
   settingsDialog.querySelector(".settings-grid").hidden=secure&&!secureCsrf;
   secureNetworkPanel.hidden=!secure;secureFirmwarePanel.hidden=!secure;
   const c3=c3Mode(),credential=$("#secure-credential"),host=$("#secure-host");
-  credential.minLength=c3?8:64;credential.maxLength=c3?63:64;
-  if(c3)credential.removeAttribute("pattern");else credential.pattern="[0-9a-f]{64}";
+  // Adjust bounds in a valid order in both directions (DOM setters throw
+  // if minLength exceeds the current maxLength).
+  if(c3){credential.minLength=8;credential.maxLength=63;credential.removeAttribute("pattern");}
+  else{credential.maxLength=64;credential.minLength=64;credential.pattern="[0-9a-f]{64}";}
   host.readOnly=!c3;
   if(c3&&host.value==="turb-01")host.value="";
   if(!c3&&!host.value)host.value="turb-01";
