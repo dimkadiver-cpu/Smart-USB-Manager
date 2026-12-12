@@ -256,9 +256,22 @@ async function fieldFetch(url,headers={}){
 }
 function fieldHex(path){return [...new TextEncoder().encode(path)].map(v=>v.toString(16).padStart(2,"0")).join("");}
 async function fieldList(scope){
-  const data=await (await fieldFetch("/api/field/list?scope="+scope)).json();
-  if(!Array.isArray(data.entries)||typeof data.revision!=="string")throw Error("Elenco non valido");
-  return data;
+  const read=async q=>{
+    const data=await (await fieldFetch("/api/field/list?scope="+q)).json();
+    if(!Array.isArray(data.entries)||typeof data.revision!=="string")throw Error("Elenco non valido");
+    return data;
+  };
+  if(scope!=="archive"||!c3Mode())return read(scope);
+  const index=await read("archive-months");
+  if(index.entries.length>512||new Set(index.entries).size!==index.entries.length||
+     index.entries.some(m=>typeof m!=="string"||!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)))throw Error("Indice archivio non valido");
+  const entries=[];
+  for(const month of [...index.entries].sort().reverse()){
+    const data=await read("archive&month="+month);
+    if(data.revision!==index.revision||data.entries.length>257)throw Error("Archivio modificato durante la lettura");
+    entries.push(...data.entries);
+  }
+  return {revision:index.revision,entries};
 }
 async function fieldBytes(entry,revision){
   if(!revision||entry.size>1024*1024)throw Error("File oltre limite PoC 1 MiB o revisione assente");

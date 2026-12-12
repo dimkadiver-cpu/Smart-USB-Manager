@@ -20,6 +20,8 @@ namespace smartusb::archive_test {
 using std::string;using std::vector;
 inline constexpr char HEADER[]="Data misura;Ora;ID campione;NTU;Operatore;Data report;Sede;Cespite\r\n";
 inline constexpr size_t MAX_FILE=8*1024*1024,MAX_PAYLOAD=16384,MAX_FILES=16;
+// A closure contains at most 16 source CSVs; a month accumulates many closures.
+inline constexpr size_t MAX_MONTH_ORIGINALS=256;
 inline bool absent(const string &p){struct stat s{};return stat(p.c_str(),&s)!=0&&errno==ENOENT;}
 inline bool regular(const string &p){struct stat s{};return stat(p.c_str(),&s)==0&&S_ISREG(s.st_mode);}
 inline bool directory(const string &p){struct stat s{};return stat(p.c_str(),&s)==0&&S_ISDIR(s.st_mode);}
@@ -115,14 +117,14 @@ inline bool valid_job(const string &j){
     for(char c:j)if(hex_digit(c)<0)return false;
     return true;
 }
-inline bool names(const string &dir,vector<string> &out){
+inline bool names(const string &dir,vector<string> &out,size_t limit=MAX_FILES){
     DIR *d=opendir(dir.c_str());if(!d)return false;
     bool good=true;out.clear();
     for(;;){errno=0;dirent *e=readdir(d);if(!e){good=errno==0;break;}
         string n=e->d_name;
         if(n=="."||n=="..")continue;
         // Test folder intentionally contains only CSVs. Do not ignore unexpected data.
-        if(!csv_name(n.c_str())||!regular(dir+"/"+n)||out.size()>=MAX_FILES){good=false;break;}
+        if(!csv_name(n.c_str())||!regular(dir+"/"+n)||out.size()>=limit){good=false;break;}
         for(const auto &prior:out)if(strcasecmp(prior.c_str(),n.c_str())==0)good=false;
         if(!good)break;
         out.push_back(n);}

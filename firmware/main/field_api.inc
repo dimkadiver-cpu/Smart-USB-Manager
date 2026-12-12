@@ -24,7 +24,7 @@ static bool field_request(httpd_req_t *req) {
 }
 struct FieldScan {
     cJSON *entries;
-    unsigned count=0,visited=0;
+    unsigned count=0,visited=0,limit=FIELD_ENTRY_MAX;
     int64_t deadline=esp_timer_get_time()+5000000;
     bool tick(){return ++visited<=FIELD_SCAN_MAX && esp_timer_get_time()<deadline;}
 };
@@ -33,7 +33,7 @@ static bool field_absolute(const char *relative,char (&out)[smartusb::FIELD_PATH
     return n>0 && static_cast<size_t>(n)<sizeof(out);
 }
 static bool field_add(FieldScan &s,const char *path) {
-    if(!smartusb::field_path(path) || s.count>=FIELD_ENTRY_MAX)return false;
+    if(!smartusb::field_path(path) || s.count>=s.limit)return false;
     char absolute[smartusb::FIELD_PATH_MAX+5];
     struct stat st{};
     if(!field_absolute(path,absolute)||stat(absolute,&st)!=0||!S_ISREG(st.st_mode))return false;
@@ -100,19 +100,70 @@ static bool field_scan_archive(FieldScan &s) {
     }
     return closedir(dir)==0 && good;
 }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+// List month directories, not every original, then read one bounded month at
+// a time. This avoids the legacy global 128-entry limit across the archive.
+static bool field_month_index(FieldScan &s){
+    DIR *years=opendir("/sd/Backup");
+    if(!years)return errno==ENOENT;
+    bool good=true;
+    while(good){
+        errno=0;dirent *y=readdir(years);if(!y){good=errno==0;break;}
+        if(!s.tick()){good=false;break;}
+        if(!smartusb::year_name(y->d_name))continue;
+        char path[32];snprintf(path,sizeof(path),"/sd/Backup/%.4s",y->d_name);
+        DIR *months=opendir(path);if(!months){good=false;break;}
+        for(;;){
+            errno=0;dirent *mo=readdir(months);
+            if(!mo){if(errno)good=false;break;}
+            if(!s.tick()){good=false;break;}
+            if(!smartusb::month_name(mo->d_name))continue;
+            if(s.count>=s.limit){good=false;break;}
+            char month[8];snprintf(month,sizeof(month),"%.4s-%.2s",y->d_name,mo->d_name);
+            cJSON *item=cJSON_CreateString(month);
+            if(!item||!cJSON_AddItemToArray(s.entries,item)){if(item)cJSON_Delete(item);good=false;break;}
+            ++s.count;
+        }
+        if(closedir(months)!=0)good=false;
+    }
+    return closedir(years)==0&&good;
+}
+static bool field_one_month(FieldScan &s,const char *month){
+    if(!smartusb::archive_test::valid_month(month))return false;
+    char folder[32],originals[48];
+    snprintf(folder,sizeof(folder),"Backup/%.4s/%.2s",month,month+5);
+    snprintf(originals,sizeof(originals),"%s/Originali",folder);
+    s.limit=smartusb::archive_test::MAX_MONTH_ORIGINALS+1;
+    return field_scan_csv(s,folder,false)&&field_scan_csv(s,originals,true);
+}
+#endif
 static esp_err_t field_list_handler(httpd_req_t *req) {
     if(!field_request(req))return reply(req,"403 Forbidden","Explicit field read required");
     char query[32]{};
-    if(httpd_req_get_url_query_str(req,query,sizeof(query))!=ESP_OK ||
-       (strcmp(query,"scope=logger")&&strcmp(query,"scope=archive")))return reply(req,"400 Bad Request","Invalid scope");
+    if(httpd_req_get_url_query_str(req,query,sizeof(query))!=ESP_OK)return reply(req,"400 Bad Request","Invalid scope");
+    const bool logger=strcmp(query,"scope=logger")==0,archive=strcmp(query,"scope=archive")==0;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    const bool month_index=strcmp(query,"scope=archive-months")==0;
+    const bool one_month=strncmp(query,"scope=archive&month=",20)==0&&smartusb::archive_test::valid_month(query+20);
+    if(!logger&&!archive&&!month_index&&!one_month)return reply(req,"400 Bad Request","Invalid scope");
+#else
+    if(!logger&&!archive)return reply(req,"400 Bad Request","Invalid scope");
+#endif
     if(!ownership.begin_io())return reply(req,"409 Conflict","FAT unavailable");
     cJSON *root=cJSON_CreateObject();
     cJSON *entries=root?cJSON_AddArrayToObject(root,"entries"):nullptr;
     char rev[16];
     snprintf(rev,sizeof(rev),"%08lx",static_cast<unsigned long>(field_revision));
     FieldScan s{entries};
-    bool good=entries && cJSON_AddStringToObject(root,"revision",rev) &&
-        (strcmp(query,"scope=logger")==0?field_scan_csv(s,"logger",true):field_scan_archive(s));
+    bool good=entries&&cJSON_AddStringToObject(root,"revision",rev);
+    if(good){
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+        if(month_index){s.limit=512;good=field_month_index(s);}
+        else if(one_month)good=field_one_month(s,query+20);
+        else
+#endif
+        good=logger?field_scan_csv(s,"logger",true):field_scan_archive(s);
+    }
     char *data=good?cJSON_PrintUnformatted(root):nullptr;
     if(root)cJSON_Delete(root);
     ownership.end_io();

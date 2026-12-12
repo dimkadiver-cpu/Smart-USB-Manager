@@ -139,7 +139,7 @@ static const char *run(const string &month,smartusb::archive_test::Mode mode=sma
     const string year=month.substr(0,4),mon=month.substr(5);
     const string local=root+"/Backup/"+year+"/"+mon,remote=base+"/"+year+"/"+mon;
     std::vector<string> originals;
-    if(!names(local+"/Originali",originals)||originals.empty()||!header_ok(local+"/"+month+".csv"))return "INVALID_TEST_ARCHIVE";
+    if(!names(local+"/Originali",originals,MAX_MONTH_ORIGINALS)||originals.empty()||!header_ok(local+"/"+month+".csv"))return "INVALID_TEST_ARCHIVE";
     const int64_t deadline=esp_timer_get_time()+60000000;
     Connection conn;if(!conn.ctx)return "CONTEXT_ERROR";
     smb2_set_timeout(conn.ctx,5);

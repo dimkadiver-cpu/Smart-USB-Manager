@@ -149,5 +149,11 @@ int main(){
     assert(save(donework+"/unexpected","keep"));
     assert(!cleanup_completed_pc(clean,"12345678","2026-12",payload,edits));
     assert(regular(donework+"/unexpected")&&regular(donework+"/raw/Test.csv"));
+    const string monthly=root+"/monthly";
+    assert(mkdir_ok(monthly));
+    for(unsigned i=0;i<17;++i)assert(save(monthly+"/test"+std::to_string(i)+".csv","fixture"));
+    vector<string> many;
+    assert(!names(monthly,many)); // closure limit unchanged
+    assert(names(monthly,many,MAX_MONTH_ORIGINALS)&&many.size()==17);
     std::filesystem::remove_all(root);std::cout<<"PASS real filesystem test archive, retries, collisions, zero results and interrupted stages\n";
 }

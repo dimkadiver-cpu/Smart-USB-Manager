@@ -28,4 +28,8 @@ assert '"X-C3-Operator":data.challenge' in src
 for path in ('/api/operator/consult','/api/operator/return','/api/operator/close','/api/operator/challenge'):
     assert f'"{path}"' in setup and f'"{path}"' in src
 assert 'c3_same_card(c3_pc_cid,fat_card->cid)' in routes
+api = Path("main/field_api.inc").read_text()
+assert '"scope=archive-months"' in api and 'field_one_month(s,query+20)' in api
+assert 'read("archive-months")' in src and 'read("archive&month="+month)' in src
+assert 'data.revision!==index.revision' in src
 print("PASS C3 operator HTTP integration contract (static); physical validation outstanding")
