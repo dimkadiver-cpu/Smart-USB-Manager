@@ -1998,7 +1998,7 @@ function fieldSyncView(auto){
   $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Sistema e diagnostica.":"Verificare lo stato del dispositivo.";
   $("#field-gate-action").hidden=!acquiring;
   $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
-  $("#field-gate-hint").textContent=acquiring?(status?.operator_pc_ready?"PC di prova abilitato per questa sessione. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Prima consultazione con amministratore. Non usare sul TL2310."):"";
+  $("#field-gate-hint").textContent=acquiring?(status?.operator_pc_ready?"microSD di prova autorizzata. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Prima autorizzazione della microSD con amministratore. Non usare sul TL2310."):"";
   const notices=[["alert","Consultazione TL2310 non validata","Usare esclusivamente PC e microSD di prova.","amber"],["cloud","Backup non operativo","Chiusura e backup non ancora abilitati.","neutral"]];
   if(owner===null)notices.unshift(["wifi","Dispositivo non raggiungibile","Verificare la connessione.","red"]);
   else if(owner==="ERROR")notices.unshift(["sd","Errore memoria","Controllare la microSD.","red"]);
