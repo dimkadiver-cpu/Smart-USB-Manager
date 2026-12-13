@@ -77,6 +77,9 @@
 
 ## P4 — Collaudo e replica
 
+**Checklist esecutiva:** [Collaudo integrato PC, poi gate Hach](2026-12-13-spec05-integrated-pc-validation.md). P1–P3: ultimo consolidamento. Esito durevole confrontato con lavoro FAT prima di recupero automatico: READY assente o job/CID non coerenti, record invalido e cleanup senza ARCHIVED restano bloccati. Telemetria fat_audit_ms/reads. Errore RF/setup mostra lo stato storage reale e OFFLINE senza confondere acquisizione con guasto memoria. Test browser guidato OTA mock aggiunto: manutenzione+upload, reboot separato, login, confirm+ack e nessun rilascio implicito. Corretto CSS azioni non applicabili. Checklist P4 unica aggiunta; nessun gate fisico simulato. CI 684c229 native/compile c3 PASS rilevati, auditor puro 2c4a34d native PASS; workflow finali da verificare. Candidato non firmato/installato in questo ambiente; chiavi e dispositivo sono sul PC utente.
+
+
 - [ ] PC: checklist P0–P3, file estranei, correzioni, cumulativo, esito idempotente, verifica SHA, microSD e power loss reali, NTP/SMB, display e consumi. Nessun dato produttivo.
 - [ ] Gate Hach indipendente: determinare procedura verificabile di fine scritture/cache e detach; non inferire da inattività o test PC. Se non dimostrabile, non attivare consultazione Hach. Dopo approvazione, prova SPEC 01 con minimo proposto 20 cicli e misure indipendentemente registrate; zero perdite, doppioni, alterazioni, corruzioni e riavvii necessari. Nessun marker PC sul TL2310.
 - [ ] Seconda unità vergine: stesso pacchetto firmato, commissioning locale, credenziali proprie, configurazione e percorsi separati, riavvio e OTA conservando configurazione. Nessuna copia di NVS o segreti.

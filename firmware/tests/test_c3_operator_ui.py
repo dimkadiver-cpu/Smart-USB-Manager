@@ -94,4 +94,4 @@ assert 'sdmmc_read_sectors(r.card,out,sector,1)' in main
 assert 'result=fat32::verify' in main
 assert 'c3_reconcile_inspected_storage(true,&identity)' in main
 assert 'storage_recovery_action(c3_boot_facts(),inspection)' in main
-assert 'outcome.phase!=ClosePhase::ARCHIVED' in main
+assert 'auto_recovery_outcome_allowed(work,plan.job.c_str(),outcome_state,outcome,identity)' in main

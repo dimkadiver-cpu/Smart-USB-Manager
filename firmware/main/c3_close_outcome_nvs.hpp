@@ -1,6 +1,7 @@
 #pragma once
 #include "c3_pc_card_record.hpp"
 #include "c3_backup_policy.hpp"
+#include "c3_storage_boot_policy.hpp"
 #include "nvs.h"
 namespace smartusb::c3 {
 // One descriptive last-job checkpoint; never authorizes FAT, MSC or deletion.
@@ -43,6 +44,22 @@ inline bool decode_close_outcome(const CloseBytes &in,CloseOutcome &out){
     out=o;return true;
 }
 enum class CloseLoad { ABSENT, VALID, INVALID };
+// Automatic recovery must also agree with the durable acceptance/cleanup
+// checkpoint. No last outcome or another card is fine only for NO_PENDING.
+// A pre-admission receipt can coexist with a verified READY/DONE disk job.
+inline bool auto_recovery_outcome_allowed(RecoveryWork work,const char *job,CloseLoad state,
+    const CloseOutcome &o,const PcCardIdentity &cid){
+    if(state==CloseLoad::INVALID)return false;
+    const bool same_card=state==CloseLoad::VALID&&o.valid()&&o.cid==cid;
+    if(work==RecoveryWork::NO_PENDING)return !same_card||o.phase!=ClosePhase::READY;
+    if(!same_card||!job||std::strcmp(job,o.job))return false;
+    switch(work){
+        case RecoveryWork::READY:return o.phase==ClosePhase::PREPARING||o.phase==ClosePhase::READY;
+        case RecoveryWork::DONE:return o.phase==ClosePhase::PREPARING||o.phase==ClosePhase::READY||o.phase==ClosePhase::ARCHIVED;
+        case RecoveryWork::CLEANUP:return o.phase==ClosePhase::ARCHIVED;
+        default:return false;
+    }
+}
 inline const char *close_phase_name(ClosePhase p){
     switch(p){
         case ClosePhase::PREPARING:return "PREPARING";

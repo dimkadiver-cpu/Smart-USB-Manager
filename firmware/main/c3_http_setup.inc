@@ -48,8 +48,19 @@ static bool c3_ipv4(const sockaddr_storage &s,socklen_t n,uint32_t &out){
     return false;
 }
 static void c3_clear_network_display(){
-    field_lcd.show(smartusb::PanelMode::ERROR,"OFFLINE","SD ?","OFF");
-    const auto style=smartusb::panel_style(smartusb::PanelMode::ERROR);
+    // Network setup/RF failure must not imply a storage fault or expose
+    // credentials on a stale LCD. Keep the actual storage mode visible.
+    auto mode=smartusb::PanelMode::ERROR;
+    const char *sd="SD ?";
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!ownership.failed()){
+        if(runtime_storage_allowed&&ownership.owner()==Owner::USB_HOST){mode=smartusb::PanelMode::ACQUISITION;sd="SD HOST";}
+        else if(runtime_storage_allowed&&ownership.owner()==Owner::FIRMWARE){mode=smartusb::PanelMode::CONSULTATION;sd="SD FAT";}
+        else mode=smartusb::PanelMode::RECOVERY;
+    }
+#endif
+    field_lcd.show(mode,"OFFLINE",sd,"OFF");
+    const auto style=smartusb::panel_style(mode);
     field_led.color(style.r,style.g,style.b);
 }
 #include "c3_network.inc"

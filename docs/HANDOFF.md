@@ -1,5 +1,11 @@
 # Handoff — Smart USB Manager
 
+## SPEC 05 — Candidato integrato e checklist P4
+
+P1–P3: ultimo consolidamento. Esito durevole confrontato con lavoro FAT prima di recupero automatico: READY assente o job/CID non coerenti, record invalido e cleanup senza ARCHIVED restano bloccati. Telemetria fat_audit_ms/reads. Errore RF/setup mostra lo stato storage reale e OFFLINE senza confondere acquisizione con guasto memoria. Test browser guidato OTA mock aggiunto: manutenzione+upload, reboot separato, login, confirm+ack e nessun rilascio implicito. Corretto CSS azioni non applicabili. Checklist P4 unica aggiunta; nessun gate fisico simulato. CI 684c229 native/compile c3 PASS rilevati, auditor puro 2c4a34d native PASS; workflow finali da verificare. Candidato non firmato/installato in questo ambiente; chiavi e dispositivo sono sul PC utente.
+
+[Checklist unica PC/OTA/Hach](plans/2026-12-13-spec05-integrated-pc-validation.md).
+
 ## SPEC 05 — Recupero autonomo FAT32 candidato PC (13/12/2026)
 
 P1 software candidato PC: integrato audit FAT32 raw read-only al boot, prima di qualsiasi FAT mount, con esclusione MSC, stessa immagine/CID, timeout 20 s e limiti auditor (max 1.048.576 cluster, 2.048 nomi, profondità 12, 65.536 letture; solo FAT32 standard ASCII/LFN, due mirror e flag puliti). Rimontaggio esclusivo e nuova verifica CID/marker; decisione pura storage_recovery_action con classificazione read-only NO_PENDING/READY/DONE/CLEANUP, cleanup automatico solo con ricevuta ARCHIVED CID/job e nessun altro lavoro. Recovery engine verifica staging/copied bytes, poi unmount/checkpoint/CLEAN/MSC; FAT inconsistente, sporco, unsupported, risorse/IO, staging o identità ambigui mantengono ripristino guidato. Auditor è verifica strutturale, non autenticità di ogni CSV; non supporta exFAT/FAT16 né promette riparazione. Test host aggiunti; gate SD reale, limiti heap/tempo e cut point ancora aperti. Attivo solo nel candidato PC, mai autorizzazione Hach. Non flash prima di CI verde e stato Fix10b sicuro.

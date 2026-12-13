@@ -126,7 +126,8 @@ const test=async function(csv,fieldMode){
   $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
   if(fieldMode){
     let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false,remoteC3=false,c3LoginObserved=false,c3Timeout=0;
-    let remoteQualified=false,closeRequests=0;
+    let remoteQualified=false,closeRequests=0,otaFixture=null;
+    const otaCalls=[];
     let deviceRev="device-1",deviceValues={valid:true,lcd_pwm:true,auto_refresh:true,led_ready:true,lcd_ready:true,lcd_normal:100,lcd_dim:20,timeout_seconds:60,power_save:false,led_enabled:true,led_brightness:2,rotated:false};
     const archivePath="Backup/2026/01/2026-01.csv",loggerPath="logger/test.csv";
     const entries={logger:[{path:loggerPath,size:new TextEncoder().encode(csv).length}],archive:[{path:archivePath,size:new TextEncoder().encode(archiveCsv).length}]};
@@ -153,7 +154,37 @@ const test=async function(csv,fieldMode){
         secureLogin=true;return json({csrf:"b".repeat(64)});
       }
       if(url==="/api/admin/status")return secureLogin?json({ota:true,sta_ip:"192.168.10.2",result:"LOADED",trial:false,ap_retained:true}):new Response("",{status:403});
-      if(url==="/api/admin/firmware")return secureLogin?json({version:"ota-l1-c1-abcdef0",running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true}):new Response("",{status:403});
+      if(url==="/api/admin/firmware")return secureLogin?json(otaFixture||{version:"ota-l1-c1-abcdef0",running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true}):new Response("",{status:403});
+      if(url.startsWith("/api/admin/firmware/")){
+        assert(otaFixture&&secureLogin&&options.method==="POST"&&headers.get("X-CSRF-Token")==="b".repeat(64),"OTA admin request");
+        const action=url.split("/").at(-1);otaCalls.push(action);
+        if(action==="maintenance"){
+          assert(otaFixture.can_begin,"OTA maintenance permission");
+          Object.assign(otaFixture,{can_begin:false,can_release:false,lease:true,can_upload:true,can_cancel:true});
+          return json({token:"e".repeat(64)});
+        }
+        if(action==="upload"){
+          assert(otaFixture.can_upload&&headers.get("X-OTA-Token")==="e".repeat(64)&&options.body.size===8192,"OTA verified upload");
+          Object.assign(otaFixture,{phase:"VERIFIED",can_upload:false,can_reboot:true,bytes:8192,sha256:"a".repeat(64)});
+          return new Response("Verified");
+        }
+        if(action==="reboot"){
+          assert(otaFixture.can_reboot&&headers.get("X-OTA-Token")==="e".repeat(64)&&headers.get("X-OTA-Confirm")==="reboot","OTA explicit reboot");
+          Object.assign(otaFixture,{running:1,selected:1,state:"PENDING_UPDATE",phase:"PENDING_VERIFY",lease:false,can_reboot:false,can_cancel:false,can_confirm:true,remaining_s:100});
+          secureLogin=false;return new Response("Reboot");
+        }
+        if(action==="confirm"){
+          assert(otaFixture.can_confirm&&headers.get("X-OTA-Confirm")==="confirm","OTA reconnect confirmation");
+          Object.assign(otaFixture,{state:"CONFIRMED",phase:"VALID",can_confirm:false,can_ack:true,remaining_s:0});
+          return new Response("VALID");
+        }
+        if(action==="acknowledge"){
+          assert(otaFixture.can_ack&&headers.get("X-OTA-Confirm")==="ack","OTA confirmed reconciliation");
+          Object.assign(otaFixture,{state:"READY",phase:"HOLD",can_ack:false,can_begin:true,can_release:true});
+          return new Response("Reconciled");
+        }
+        throw Error("Unexpected OTA action "+action);
+      }
       if(url==="/api/admin/logout"){assert(headers.get("X-CSRF-Token")==="b".repeat(64),"secure logout token");secureLogin=false;return json({});}
       if(url==="/api/operator/challenge"){
         assert(remoteQualified&&!secureLogin&&headers.get("X-C3-Request")==="yes","operator challenge without admin");
@@ -297,8 +328,24 @@ const test=async function(csv,fieldMode){
         const r=el.getBoundingClientRect(),c=otaContent.getBoundingClientRect(),card=otaCard.getBoundingClientRect();
         assert(r.height>0&&r.top>=Math.max(c.top,card.top)-2&&r.bottom<=Math.min(c.bottom,card.bottom)+2,"C3 control reachable by scrolling: "+id);
       }
+      // Guided update: one confirmation prepares+verifies, separate reboot,
+      // fresh login confirms+acknowledges. Never release USB automatically.
+      otaFixture={version:"ota-l1-c3-test",running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true};
+      const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(8192)],"candidate.bin",{type:"application/octet-stream"}));
+      $("#secure-ota-file").files=dt.files;$("#secure-ota-file").dispatchEvent(new Event("change"));
+      $("#secure-ota-enter").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_reboot);
+      assert(otaCalls.join(",")==="maintenance,upload"&&$("#secure-ota-upload").hidden,"guided prepare verified, no implicit reboot");
+      $("#secure-ota-reboot").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
+      cred.value="test1234";$("#secure-login-form").requestSubmit();
+      await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_confirm);
+      $("#secure-ota-confirm").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_release);
+      assert(otaCalls.join(",")==="maintenance,upload,reboot,confirm,acknowledge","guided OTA never releases USB automatically");
       $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
       $("#field-settings-close").click();
+      otaFixture=null;
       // Qualified local operator, no NTP, no admin cookie. One date/closure
       // confirmation; an explicit pre-admission rejection allows re-entry.
       remoteQualified=true;remoteOwner="FIRMWARE";await fieldRefresh();

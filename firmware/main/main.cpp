@@ -92,6 +92,7 @@ static tinyusb_msc_storage_handle_t storage = nullptr;
 static bool c3_pc_qualified=false;
 static const char *c3_storage_recovery_result="NONE";
 static bool c3_close_outcome_warning=false;
+static unsigned c3_fat_audit_reads=0,c3_fat_audit_ms=0;
 static bool c3_recovery_usb_check=false;
 static smartusb::c3::PcCardIdentity c3_recovery_usb_identity{};
 static sdmmc_cid_t c3_pc_cid{};
@@ -375,12 +376,10 @@ static const char *c3_reconcile_inspected_storage(bool resume_acquisition,
     if(audited){
         const auto plan=inspect_pc_recovery(MOUNT);
         auto work=plan.work;
-        if(work==RecoveryWork::CLEANUP){
-            CloseOutcome outcome;
-            if(CloseOutcomeNvs::read(outcome)!=CloseLoad::VALID||
-               !(outcome.cid==identity)||outcome.phase!=ClosePhase::ARCHIVED||
-               plan.job!=outcome.job)work=RecoveryWork::AMBIGUOUS;
-        }
+        CloseOutcome outcome;
+        const auto outcome_state=CloseOutcomeNvs::read(outcome);
+        if(!auto_recovery_outcome_allowed(work,plan.job.c_str(),outcome_state,outcome,identity))
+            work=RecoveryWork::AMBIGUOUS;
         const RecoveryInspection inspection{true,identity_ok&&*audited==identity,marked,true,work};
         allowed=resume_acquisition&&storage_recovery_action(c3_boot_facts(),inspection)!=RecoveryAction::BLOCK;
     }
@@ -439,8 +438,13 @@ static void c3_auto_recover_interrupted(){
         same=expected.matches(PcCardState::CONSULTING,c3_pc_image(),identity);
         if(same){
             if(card.csd.sector_size==512){
-                C3AuditReader reader{&card,esp_timer_get_time()+20000000,0};
+                const auto started=esp_timer_get_time();
+                C3AuditReader reader{&card,started+20000000,0};
                 result=fat32::verify({uint64_t(card.csd.capacity),c3_audit_read,&reader});
+                c3_fat_audit_reads=reader.reads;
+                c3_fat_audit_ms=unsigned((esp_timer_get_time()-started)/1000);
+                ESP_LOGI(TAG,"FAT32 read-only audit result=%d, reads=%u, elapsed_ms=%u",
+                    int(result),c3_fat_audit_reads,c3_fat_audit_ms);
             }else result=R::UNSUPPORTED;
         }
     }
@@ -915,9 +919,7 @@ extern "C" void app_main() {
     }
 #endif
     if(!c3_start_setup()){
-        field_lcd.show(smartusb::PanelMode::ERROR,"OFFLINE","SD ?","OFF");
-        const auto style=smartusb::panel_style(smartusb::PanelMode::ERROR);
-        field_led.color(style.r,style.g,style.b);
+        c3_clear_network_display();
         ESP_LOGE(TAG,"C3 commissioning unavailable; no storage or network recovery bypass");
     }
     return;

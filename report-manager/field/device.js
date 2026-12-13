@@ -502,7 +502,7 @@ style.textContent=`
 #field-settings-dialog .lab-files>.btn{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
 #field-settings-dialog #secure-ota-version{display:block;overflow-wrap:anywhere}
 #field-settings-dialog #secure-ota-slots,#field-settings-dialog #secure-ota-state,#field-settings-dialog #secure-ota-remaining{display:block}
-#field-settings-dialog .field-ota-panel{padding:14px;min-width:0}
+#field-settings-dialog .field-ota-panel{padding:14px;min-width:0}#field-settings-dialog .field-ota-panel [hidden]{display:none!important}
 #field-settings-dialog .field-ota-release-row{padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:4px}
 #field-settings-dialog .display-preview{max-width:100%;overflow:hidden}
 #field-settings-dialog .dongle{max-width:100%}
@@ -1176,7 +1176,15 @@ function fieldSyncView(auto){
   $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.storage_recovery_required?"Consultazione interrotta. Verificare la SD di prova offline, quindi usare Impostazioni → Sistema e diagnostica.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Sistema e diagnostica.":"Verificare lo stato del dispositivo.";
   $("#field-gate-action").hidden=!acquiring;
   $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
-  $("#field-gate-hint").textContent=status?.storage_recovery_required?(status.storage_recovery_result||"Verifica memoria richiesta"):acquiring?(status?.operator_pc_ready?"microSD di prova autorizzata. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Prima autorizzazione della microSD con amministratore. Non usare sul TL2310."):"";
+  const recoveryReason={
+    FAT32_AUDIT_UNSUPPORTED:"Formato o struttura non supportati dal controllo automatico.",
+    FAT32_AUDIT_INCONSISTENT:"Filesystem non coerente: nessuna scrittura automatica.",
+    FAT32_AUDIT_IO_OR_TIMEOUT:"Controllo memoria non completato.",
+    FAT32_AUDIT_RESOURCE_LIMIT:"Controllo oltre i limiti del dispositivo.",
+    FAT32_AUDIT_CID_MISMATCH:"La microSD non corrisponde a quella della consultazione.",
+    AUTO_RECOVERY_WORK_OR_IDENTITY_BLOCKED:"Lavoro o identità non verificabili; dati conservati."
+  }[status?.storage_recovery_result]||"Verifica memoria richiesta.";
+  $("#field-gate-hint").textContent=status?.storage_recovery_required?recoveryReason:acquiring?(status?.operator_pc_ready?"microSD di prova autorizzata. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Prima autorizzazione della microSD con amministratore. Non usare sul TL2310."):"";
   const notices=[["alert","Consultazione TL2310 non validata","Usare esclusivamente PC e microSD di prova.","amber"],["cloud","Backup di collaudo","Automazione SMB subordinata a NTP e alla consultazione PC.","neutral"]];
   if(status?.last_close_matches_card&&status.last_close_job){
     const labels={PREPARING:"Accettazione non confermata",READY:"Lavoro preparato",ARCHIVED:"Archivio verificato",USB_RESTORED:"Ultima chiusura completata"};

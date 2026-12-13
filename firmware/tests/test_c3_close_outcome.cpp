@@ -14,7 +14,14 @@ int main(){
     assert(CloseOutcomeNvs::read(r)==CloseLoad::VALID&&r.phase==ClosePhase::PREPARING);
     assert(CloseOutcomeNvs::save(o));
     o.phase=ClosePhase::ARCHIVED;assert(CloseOutcomeNvs::save(o));
+    assert(auto_recovery_outcome_allowed(RecoveryWork::CLEANUP,o.job,CloseLoad::VALID,o,o.cid));
+    assert(!auto_recovery_outcome_allowed(RecoveryWork::READY,o.job,CloseLoad::VALID,o,o.cid));
+    assert(!auto_recovery_outcome_allowed(RecoveryWork::DONE,"11223344",CloseLoad::VALID,o,o.cid));
+    assert(!auto_recovery_outcome_allowed(RecoveryWork::DONE,o.job,CloseLoad::ABSENT,o,o.cid));
+    assert(!auto_recovery_outcome_allowed(RecoveryWork::NO_PENDING,nullptr,CloseLoad::INVALID,o,o.cid));
     auto previous=o;previous.phase=ClosePhase::READY;
+    assert(!auto_recovery_outcome_allowed(RecoveryWork::NO_PENDING,nullptr,CloseLoad::VALID,previous,o.cid));
+    assert(auto_recovery_outcome_allowed(RecoveryWork::READY,o.job,CloseLoad::VALID,previous,o.cid));
     const auto writes=fake_nvs::writes;
     assert(CloseOutcomeNvs::save(previous)&&fake_nvs::writes==writes);
     assert(CloseOutcomeNvs::read(r)==CloseLoad::VALID&&r.phase==ClosePhase::ARCHIVED);
