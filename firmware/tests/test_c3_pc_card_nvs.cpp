@@ -32,6 +32,15 @@ int main(){
     fake_nvs::fail_write=true;assert(!PcCardNvs::save(active));
     fake_nvs::fail_write=false;assert(PcCardNvs::save(active));
     assert(PcCardNvs::read(r)==PcRecordLoad::VALID&&r.matches(PcCardState::CONSULTING,q.image,q.cid));
+    auto unmounted=q;unmounted.state=PcCardState::UNMOUNTED;
+    fake_nvs::fail_commit=true;assert(!PcCardNvs::save(unmounted));
+    fake_nvs::fail_commit=false;
+    assert(PcCardNvs::read(r)==PcRecordLoad::VALID&&r.state==PcCardState::CONSULTING);
+    assert(PcCardNvs::save(unmounted));
+    assert(PcCardNvs::read(r)==PcRecordLoad::VALID&&r.matches(PcCardState::UNMOUNTED,q.image,q.cid));
+    assert(!r.matches(PcCardState::UNMOUNTED,q.image,other));
+    assert(!r.matches(PcCardState::UNMOUNTED,newer,q.cid));
+    assert(pc_manual_recovery_identity_allowed(PcRecordLoad::VALID,r,q.image,q.cid,true));
     fake_nvs::fail_read=true;assert(PcCardNvs::read(r)==PcRecordLoad::INVALID);
     assert(!PcCardNvs::save(q));fake_nvs::fail_read=false;
     assert(PcCardNvs::save(q));

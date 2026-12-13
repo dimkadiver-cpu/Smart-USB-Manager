@@ -12,7 +12,8 @@ inline bool pc_manual_recovery_identity_allowed(PcRecordLoad loaded,const PcCard
     if(loaded!=PcRecordLoad::VALID||!r.valid())return false;
     if(r.state==PcCardState::REVOKED)return true; // legacy/unqualified inspected path
     return pc_marker&&(r.matches(PcCardState::CONSULTING,image,cid)||
-                       r.matches(PcCardState::QUALIFIED,image,cid));
+                       r.matches(PcCardState::QUALIFIED,image,cid)||
+                       r.matches(PcCardState::UNMOUNTED,image,cid));
 }
 class PcCardNvs {
 public:

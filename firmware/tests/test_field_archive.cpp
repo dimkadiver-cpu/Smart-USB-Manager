@@ -110,7 +110,9 @@ int main(){
     assert(!strcmp(run(pc,"12345678","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits),"ALREADY_DONE"));
     // A cut after DONE and before cleanup marker must not silently skip
     // reconciliation. The original verified output remains unchanged.
+    assert(!pc_work_reconciled(pc)); // DONE is not a clean handoff yet
     assert(!strcmp(recover_pc_work(pc),"RECOVERED"));
+    assert(pc_work_reconciled(pc));
     assert(absent(work_root(pc,Mode::PC_WORKFLOW)+"/12345678"));
     assert(!strcmp(recover_pc_work(pc),"NO_PENDING_WORK"));
     // Recovery reconstructs the original job, month, payload and edits from

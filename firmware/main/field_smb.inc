@@ -119,7 +119,7 @@ static const char *run(const string &month,smartusb::archive_test::Mode mode=sma
     if(!valid_month(month))return "INVALID_MONTH";
     const string root=mode==Mode::PC_WORKFLOW?"/sd":"/sd/FieldTest";
     if(!test_marker(root,mode))return "TEST_MARKER_REQUIRED";
-    if(!all_work_safe("/sd"))return "ARCHIVE_JOB_PENDING";
+    if(!all_work_safe("/sd")||(mode==Mode::PC_WORKFLOW&&!pc_work_reconciled("/sd")))return "ARCHIVE_JOB_PENDING";
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     struct ScopedProfile {
         smartusb::c3::SmbProfile value;

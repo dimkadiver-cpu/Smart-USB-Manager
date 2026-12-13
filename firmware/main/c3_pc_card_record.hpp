@@ -7,7 +7,7 @@ namespace smartusb::c3 {
 // One versioned, PC-only record. A qualification is not a host-eject proof.
 // Bind to the running image as well as CID so legacy/unsupported upgrades
 // cannot automatically inherit an authorization created by another image.
-enum class PcCardState:uint8_t { REVOKED=0, QUALIFIED=1, CONSULTING=2 };
+enum class PcCardState:uint8_t { REVOKED=0, QUALIFIED=1, CONSULTING=2, UNMOUNTED=3 };
 struct PcCardIdentity {
     std::array<uint32_t,5> fields{}; // manufacturer, OEM, revision, serial, date
     std::array<uint8_t,8> name{};
@@ -33,7 +33,7 @@ struct PcCardRecord {
     PcCardIdentity cid{};
     bool valid()const{
         if(state==PcCardState::REVOKED)return image==PcImageId{}&&cid==PcCardIdentity{};
-        return (state==PcCardState::QUALIFIED||state==PcCardState::CONSULTING)&&
+        return (state==PcCardState::QUALIFIED||state==PcCardState::CONSULTING||state==PcCardState::UNMOUNTED)&&
             valid_pc_image(image)&&cid.valid();
     }
     bool matches(PcCardState expected,const PcImageId &running,const PcCardIdentity &card)const{

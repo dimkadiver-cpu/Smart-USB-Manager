@@ -227,6 +227,20 @@ inline string cleanup_marker(const string &root){return root+"/.smartusb-cleanup
 inline bool all_work_safe(const string &root){
     return absent(cleanup_marker(root))&&safe_to_return(root+"/FieldTest/work")&&safe_to_return(work_root(root,Mode::PC_WORKFLOW));
 }
+// PC transactions are disposable working copies, not retained evidence.
+// A DONE directory before cleanup must still be reconciled before USB/SMB/OTA.
+inline bool pc_work_reconciled(const string &root){
+    if(!all_work_safe(root))return false;
+    DIR *d=opendir(work_root(root,Mode::PC_WORKFLOW).c_str());
+    if(!d)return errno==ENOENT;
+    bool empty=true;
+    for(;;){
+        errno=0;dirent *e=readdir(d);
+        if(!e){if(errno)empty=false;break;}
+        if(strcmp(e->d_name,".")&&strcmp(e->d_name,"..")){empty=false;break;}
+    }
+    return closedir(d)==0&&empty;
+}
 inline bool name_taken(const string &dir,const string &name){
     DIR *d=opendir(dir.c_str());if(!d)return true;
     bool taken=false;

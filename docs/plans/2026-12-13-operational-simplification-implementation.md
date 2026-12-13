@@ -21,6 +21,9 @@
 
 ## P1 — Stato e recupero
 
+**Incremento:** P1: auto ripresa limitata al nuovo checkpoint durevole UNMOUNTED (solo dopo lavoro PC riconciliato e unmount FAT riuscito). Reset prima di CLEAN: verifica CID alla nuova init, guardia CLEAN readback e qualifica prima di MSC; non monta né modifica FAT. Cut prima di UNMOUNTED, CONSULTING con FAT potenzialmente interrotto, mismatch e HOLD restano guidati/bloccati. Assunzione: SD non modificata esternamente tra checkpoint e riavvio (come boot normale); non certifica integrità FAT dopo interruzione durante mount. PC DONE non ripulito ora blocca USB/SMB/OTA. Test matrice, record e filesystem aggiunti. CI precedente 9aeb01a entrambe success; CI nuovo commit non ancora verificata. Candidato PC non installato; gate fisici aperti.
+
+
 **Incremento:** P1: separata consultazione interrotta identificata (RELEASED+CONSULTING, record PC stessa immagine, OTA READY) da HOLD OTA; estratto unico helper di riconciliazione PC con esclusione MSC, verifica CID/marker, replay, unmount e CLEAN, verifica CID alla nuova init prima di MSC. Eccezione nuova: dopo ispezione FAT offline esplicitamente confermata da admin, stesso endpoint funziona su LAN/AP e ripristina USB senza secondo rilascio OTA. Legacy HOLD e identità ignota conservano percorso prudente AP/HOLD; nessun bypass OTA. Stato UI esplicito e route inventory aggiornati, test matrice/auth aggiornati. NON è ancora recupero autonomo senza intervento: manca prova positiva automatica di integrità FAT e gate power loss reale. Non promuovere mount/all_work_safe a certificazione. CI nuova da verificare; nessun flash.
 
 

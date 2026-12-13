@@ -44,6 +44,13 @@ constexpr bool retain_released_interlock(const StorageBootFacts &f){
     return storage_boot_action(f)==StorageBootAction::START_ACQUISITION||
            storage_boot_action(f)==StorageBootAction::INSPECT_INTERRUPTED;
 }
+// A separately persisted UNMOUNTED checkpoint proves the previous
+// session completed its work and successfully unmounted before the cut.
+// This does not certify an interrupted mounted FAT or a card modified offline.
+// The adapter must independently re-read the expected CID before CLEAN/MSC.
+constexpr bool may_finish_unmounted_checkpoint(const StorageBootFacts &f,bool durable_unmounted){
+    return durable_unmounted&&storage_boot_action(f)==StorageBootAction::INSPECT_INTERRUPTED;
+}
 enum class RecoveryWork { UNKNOWN, NO_PENDING, READY, DONE, CLEANUP, AMBIGUOUS };
 enum class RecoveryAction { BLOCK, VERIFY_NO_WORK, RECONCILE };
 struct RecoveryInspection {
