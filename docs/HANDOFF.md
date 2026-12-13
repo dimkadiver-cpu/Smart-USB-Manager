@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## P0 — Fix10b installato, prova operativa positiva riferita (13/12/2026)
+
+Fix10b ora in esecuzione: readback ota-l1-c3-a3c5acbc8776, running=selected=0, READY/HOLD, lease=false, can_release=true. Status pre-prova: owner NONE, busy/error false, STA connessa, AP off, consultation_interrupted=false, close_stage IDLE, close_result NONE, close_attempts 0, reset_reason 11, http_stack_hwm 8356, heap_free 248504, NTP assente, backup DISABLED. L'utente riferisce esito positivo complessivo, inclusa archiviazione e consultazione dell'archivio. Non ancora forniti status post-chiusura, hash prima/dopo, verifica lock/correzioni o tempi; non attribuire evidenze puntuali non raccolte né concludere causa del secondo errore storico. Per chiudere gate P0 raccogliere checkpoint finale e conferma integrità/ritorno USB; se ora in consultazione archivio, tornare in acquisizione senza archiviare di nuovo. CI P1 policy pura 4e236436: run 49149893079 completed/success, non prova del runtime o hardware. Nessun nuovo flash, nessun rilascio TL2310.
+
 ## P0 — Readback firmware fisico (13/12/2026)
 
 Readback utente: version ota-l1-c3-2026f95f785a (commit 2026f95f785a7601a671b76c1bbbb1fe0239c2f9, verificato antenato di Fix10b di due commit), running=selected=0, READY/HOLD, lease=false, can_release=true. Status owner NONE, busy/error false, STA/AP attivi, RECOVERY_AP, consultation_interrupted=false, clock_ready=false, backup DISABLED; assenti checkpoint Fix10b, coerenti con versione precedente. Il dispositivo riferisce guardia compatibile con rilascio, non prova integrità SD o hash BIN. Prima di aggiornare verificare SD sacrificabile, assenza lavoro pendente, backup e pacchetto privato firmato Fix10b con manifest; niente rilascio USB prima del test previsto. P0 chiusura fisica ancora aperto. Non usare il commit P1 non integrato come candidato P0. Nessuna autorizzazione TL2310.
