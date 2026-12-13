@@ -1284,7 +1284,7 @@ async function fieldRefresh(){
       field.auto={logger:false,archive:false};field.lastOwner=owner;
     }
     field.owner=owner;field.status=status;field.secureMode=status.secure_admin===true;
-    if(c3Mode()&&!c3DraftAttempted){
+    if(c3Mode()&&!c3DraftAttempted&&!status.ota_active){
       c3DraftAttempted=true;draftRevision=null;reportSettingsOverride={...emptyC3Draft};
       reportSettingsReadWarning="Caricamento configurazione persistente…";
       await draftLoad(true);if(seq!==field.refreshSeq)return;
@@ -1413,6 +1413,18 @@ style.textContent=`
 #field-settings-dialog #secure-ota-slots,#field-settings-dialog #secure-ota-state,#field-settings-dialog #secure-ota-remaining{display:block}
 #field-settings-dialog .field-ota-panel{padding:14px;min-width:0}#field-settings-dialog .field-ota-panel [hidden]{display:none!important}
 #field-settings-dialog .field-ota-release-row{padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:4px}
+#ota-monitor-panel{border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;background:var(--surface,#fff);min-width:0;flex:0 0 auto}
+#field-settings-dialog>#ota-monitor-panel{margin:10px 14px}
+#ota-monitor-panel h3,#ota-monitor-panel p{margin:0}
+#ota-monitor-panel .ota-monitor-versions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#ota-monitor-panel .ota-monitor-versions strong{display:block;overflow-wrap:anywhere;font-size:13px}
+#ota-monitor-phase{font-size:clamp(17px,3vw,23px);font-weight:750}
+#ota-monitor-progress{display:grid;gap:7px}
+#ota-monitor-progress progress{width:100%;height:13px;accent-color:#2866b5}
+#ota-monitor-percent{font-weight:750;font-size:24px}
+#ota-monitor-warning{border:1px solid #e8c77d;border-radius:8px;padding:10px;color:#785200;background:#fff8e6;font-weight:600}
+#ota-monitor-panel[data-stale="true"] progress{opacity:.55}
+@media(max-width:480px){#ota-monitor-panel .ota-monitor-versions{grid-template-columns:minmax(0,1fr)}}
 #field-settings-dialog .display-preview{max-width:100%;overflow:hidden}
 #field-settings-dialog .dongle{max-width:100%}
 #field-settings-dialog .lcd{width:min(208px,48vw)}
@@ -1527,6 +1539,12 @@ secureFirmwarePanel.innerHTML='<h3>Firmware — aggiornamento OTA</h3><p class="
 const releaseOtaPanel=document.createElement("section");releaseOtaPanel.hidden=true;
 releaseOtaPanel.innerHTML='<hr><h3>Aggiornamenti firmware · GitHub</h3><p class="small muted">La chiavetta scarica il BIN firmato dalla release pubblicata. Richiede Internet e ora NTP valida per HTTPS. Il caricamento manuale rimane disponibile.</p><div class="lab-files"><button id="release-ota-check" type="button" class="btn secondary">Verifica aggiornamenti</button><button id="release-ota-download" type="button" class="btn primary" hidden>Scarica e verifica</button></div><p id="release-ota-info" class="small muted" role="status">Nessun controllo eseguito.</p>';
 secureFirmwarePanel.append(releaseOtaPanel);
+const otaMonitorPanel=document.createElement("section");otaMonitorPanel.id="ota-monitor-panel";otaMonitorPanel.hidden=true;
+otaMonitorPanel.innerHTML='<div class="eyebrow">MONITOR OTA</div><h3>Aggiornamento firmware</h3><div class="ota-monitor-versions"><div><span class="small muted">In esecuzione</span><strong id="ota-monitor-running">—</strong></div><div><span class="small muted">Versione target</span><strong id="ota-monitor-target">—</strong></div></div><p class="small muted" id="ota-monitor-source">Sorgente: —</p><p id="ota-monitor-phase" role="status" aria-live="polite">Stato non verificato</p><div id="ota-monitor-progress" hidden><div class="lab-files"><strong id="ota-monitor-percent">—</strong><span class="small muted" id="ota-monitor-bytes"></span></div><progress id="ota-monitor-bar" max="100" aria-label="Byte firmware accettati"></progress></div><p id="ota-monitor-detail" class="small muted"></p><p id="ota-monitor-warning">Non scollegare la chiavetta.</p><p id="ota-monitor-connection" class="small muted"></p>';
+secureFirmwarePanel.prepend(otaMonitorPanel);
+const otaMonitorButton=document.createElement("button");otaMonitorButton.id="ota-monitor-open";otaMonitorButton.type="button";otaMonitorButton.className="btn secondary";otaMonitorButton.textContent="Apri monitor aggiornamento";secureFirmwarePanel.insertBefore(otaMonitorButton,releaseOtaPanel);
+let otaWatch=false,otaAutoOpened=false,otaMonitorLast=null,otaMonitorStale=false,otaMonitorSupported=null;
+let otaMonitorFetching=false,otaMonitorNext=0,otaReadEpoch=0,otaTransferInFlight=false,otaCancelPending=false;
 let releaseOta=null;
 technicalPanel.append(secureFirmwarePanel);
 const c3PasswordPanel=document.createElement("section");c3PasswordPanel.className="field-settings-section";
@@ -1589,6 +1607,92 @@ category(0);
 const networkNoticeLegacy=networkNotice.querySelector("p").textContent;
 const networkTestIntro=networkPanel.querySelector("p"),networkTestTitle=networkPanel.querySelector("summary");
 const secureMessage=t=>$("#secure-admin-msg").textContent=t;
+const otaPhaseLabels={IDLE:"Nessun aggiornamento in corso",HOLD_UNKNOWN:"Manutenzione firmware",PREPARING:"Preparazione",FETCH_MANIFEST:"Verifica manifest",CONNECTING:"Connessione HTTPS",TRANSFERRING:"Trasferimento firmware",VERIFYING:"Verifica del firmware",VERIFIED:"Firmware verificato",REBOOT_SELECTED:"Slot selezionato · riavvio richiesto",PENDING_VERIFY:"Conferma nuovo firmware",CONFIRMED:"Firmware confermato",ROLLED_BACK:"Rollback rilevato",INTERRUPTED:"Aggiornamento interrotto",FAILED:"Aggiornamento non riuscito",CANCELED:"Aggiornamento annullato",CLEANUP_REQUIRED:"Ripristino tecnico richiesto",RELEASED:"Acquisizione ripristinata",BOOTSTRAP_REQUIRED:"Convalida iniziale richiesta",ERROR:"Errore OTA"};
+const otaErrors={RESOURCE:"Risorse non disponibili",TRANSPORT:"Trasferimento o connessione interrotti",CLOCK:"Ora NTP non confermata",GUARD:"Autorizzazione, rete o scadenza non confermate",TIMEOUT:"Tempo massimo raggiunto",MANIFEST:"Manifest non valido o release modificata",WRITE:"Scrittura nello slot non confermata",VERIFY:"Integrità, firma o versione non confermate",CLEANUP:"Chiusura della sessione non confermata",CANCELED:"Annullamento confermato"};
+function otaMonitorAccept(o){
+  const m=o?.monitor;
+  if(!m){
+    // Older firmware: retain its original flow, but never invent progress.
+    otaMonitorSupported=false;otaMonitorStale=false;otaMonitorLast=null;return true;
+  }
+  otaMonitorSupported=true;
+  const version=v=>typeof v==="string"&&/^ota-l1-c3-[0-9a-f]{7,16}$/.test(v);
+  const known=Number.isInteger(m.bytes_written)&&Number.isInteger(m.bytes_total)&&m.bytes_total>=8192&&m.bytes_total<=3145728&&m.bytes_total%4096===0&&m.bytes_written>=0&&m.bytes_written<=m.bytes_total;
+  const unknown=m.bytes_written===null&&m.bytes_total===null&&m.percent===null;
+  if(m.schema!==1||!Object.hasOwn(otaPhaseLabels,m.phase)||typeof m.active!=="boolean"||
+     typeof m.cancel_requested!=="boolean"||!["MANUAL","GITHUB","UNKNOWN"].includes(m.source)||
+     !(m.op_id===null||typeof m.op_id==="string"&&/^[0-9a-f]{16}$/.test(m.op_id))||
+     !Number.isSafeInteger(m.seq)||m.seq<0||!(version(m.running_version)||m.running_version==="unknown")||
+     !(m.target_version===null||version(m.target_version))||
+     !(unknown||known&&m.percent===Math.floor(100*m.bytes_written/m.bytes_total))||
+     (m.active&&(!m.op_id||!known))){
+    otaMonitorStale=true;return false;
+  }
+  if(m.op_id&&otaMonitorLast?.op_id===m.op_id&&
+     (m.seq<otaMonitorLast.seq||(known&&Number.isInteger(otaMonitorLast.bytes_written)&&m.bytes_written<otaMonitorLast.bytes_written))){
+    otaMonitorStale=true;return false;
+  }
+  otaMonitorLast={...m,remaining_s:o.remaining_s||0};otaMonitorStale=false;
+  const important=m.active||["VERIFIED","REBOOT_SELECTED","PENDING_VERIFY","CONFIRMED","ROLLED_BACK","INTERRUPTED","FAILED","CANCELED","CLEANUP_REQUIRED"].includes(m.phase);
+  if(important){otaWatch=true;if(!otaAutoOpened&&!operationDialog.open)openOtaMonitor(false);}
+  return true;
+}
+function otaMonitorRender(){
+  const m=otaMonitorLast,stale=otaMonitorStale;
+  otaMonitorButton.hidden=!c3Mode();
+  otaMonitorPanel.hidden=!otaWatch||(!c3Mode()&&!m);
+  if(secureCsrf&&secureMode()){
+    if(otaMonitorPanel.parentElement!==secureFirmwarePanel)secureFirmwarePanel.prepend(otaMonitorPanel);
+  }else if(otaMonitorPanel.parentElement!==settingsDialog)authBar.after(otaMonitorPanel);
+  if(otaMonitorPanel.hidden)return;
+  otaMonitorPanel.dataset.stale=String(stale);
+  $("#ota-monitor-running").textContent=m?.running_version||"—";
+  $("#ota-monitor-target").textContent=m?.target_version||"Non ancora verificata";
+  $("#ota-monitor-source").textContent="Sorgente: "+({MANUAL:"File BIN manuale",GITHUB:"GitHub Releases",UNKNOWN:"Non attestata"}[m?.source]||"—");
+  $("#ota-monitor-phase").textContent=m?(m.cancel_requested&&m.active?"Annullamento richiesto":otaPhaseLabels[m.phase]):otaMonitorSupported===false?"Monitor non disponibile in questa versione":"In attesa dello stato del dispositivo";
+  const progress=!!m&&Number.isInteger(m.percent)&&["TRANSFERRING","VERIFYING"].includes(m.phase);
+  $("#ota-monitor-progress").hidden=!progress;
+  $("#ota-monitor-percent").textContent=progress?m.percent+"%":"";
+  $("#ota-monitor-bytes").textContent=progress?m.bytes_written.toLocaleString("it-IT")+" / "+m.bytes_total.toLocaleString("it-IT")+" B accettati":"";
+  if(progress)$("#ota-monitor-bar").value=m.percent;else $("#ota-monitor-bar").removeAttribute("value");
+  const detail=m?.phase==="VERIFYING"?"Trasferimento completato. Il 100% non equivale a firma valida o firmware confermato.":m?.phase==="VERIFIED"?"Immagine verificata nello slot inattivo. Il riavvio resta esplicito.":m?.phase==="PENDING_VERIFY"?"Nuovo firmware non ancora VALID. Tempo residuo: "+m.remaining_s+" s.":m?.phase==="CONFIRMED"?"Firmware VALID. Riconciliazione e ritorno in acquisizione secondo le azioni disponibili.":m?.phase==="RELEASED"?"USB assegnata all’host, verificata dal dispositivo.":m?.phase==="HOLD_UNKNOWN"?"Trasferimento precedente non attestato; controllare le azioni autorizzate.":otaErrors[m?.error]||"";
+  $("#ota-monitor-detail").textContent=detail;
+  $("#ota-monitor-warning").textContent=m?.phase==="RELEASED"&&!stale?"Acquisizione attiva": "Non scollegare la chiavetta · USB in pausa durante HOLD";
+  $("#ota-monitor-connection").textContent=stale?"Ultima lettura non attuale. Riconnettersi e autenticarsi se richiesto; non ripetere comandi.":m?(!secureCsrf?"Lettura autenticata senza chiave di comando. Per un nuovo accesso attendere il termine del trasferimento.":"Stato letto dal dispositivo. Nessun riavvio o rilascio automatico."):"Nessuna percentuale stimata dal browser.";
+}
+function openOtaMonitor(poll=true){
+  otaWatch=true;otaAutoOpened=true;
+  if(!settingsDialog.open&&!operationDialog.open)settingsDialog.showModal();
+  category(7);secureUiSync(false);otaMonitorRender();
+  if(settingsDialog.open&&secureCsrf)requestAnimationFrame(()=>otaMonitorPanel.scrollIntoView({block:"start"}));
+  if(poll)void otaMonitorPoll(true);
+}
+async function otaMonitorPoll(force=false){
+  if(otaMonitorFetching||secureRefreshing||secureLoginPending||
+     (secureBusy&&!otaTransferInFlight)||(!force&&Date.now()<otaMonitorNext)||
+     (!c3Mode()&&!(otaWatch&&otaMonitorLast))||
+     (!force&&!otaWatch&&!field.status?.ota_active&&!field.status?.maintenance_hold))return;
+  otaMonitorFetching=true;const epoch=otaReadEpoch;let retry=1000;
+  try{
+    // GET is read-only and uses the existing cookie; a refreshed tab does not
+    // login or recreate a lease merely to observe a running operation.
+    const r=await fetch("/api/admin/firmware",{credentials:"same-origin",cache:"no-store",redirect:"error",mode:"same-origin",signal:AbortSignal.timeout(4000)});
+    if(epoch!==otaReadEpoch||secureRefreshing)return;
+    if(!r.ok){retry=5000;if(otaWatch){otaMonitorStale=true;secureRender();}return;}
+    const o=await r.json();
+    if(epoch!==otaReadEpoch||secureRefreshing)return;
+    if(!otaMonitorAccept(o)){retry=5000;secureRender();return;}
+    secureFirmware=o;if(!o.lease)secureOtaToken="";
+    secureRender();
+  }catch(e){if(epoch===otaReadEpoch&&otaWatch){otaMonitorStale=true;secureRender();}retry=5000;}
+  finally{otaMonitorFetching=false;otaMonitorNext=Date.now()+retry;}
+}
+function otaBeginTransfer(){
+  ++otaReadEpoch;otaTransferInFlight=true;otaMonitorLast=null;otaMonitorStale=false;otaMonitorSupported=null;
+  openOtaMonitor(false);otaMonitorNext=0;void otaMonitorPoll(true);
+}
+function otaEndTransfer(){++otaReadEpoch;otaTransferInFlight=false;otaMonitorNext=0;}
+otaMonitorButton.addEventListener("click",()=>openOtaMonitor());
 function secureRender(){
   const o=secureFirmware,n=secureStatus;
   const logged=!!secureCsrf;
@@ -1611,7 +1715,7 @@ function secureRender(){
   const receipt=field.status?.backup_last_verified;
   const receiptText=field.status?.backup_receipt_invalid?" · Storico NVS non leggibile":receipt?" · Ultima copia verificata (storico dispositivo): "+receipt+(field.status.backup_last_epoch?" · "+new Date(field.status.backup_last_epoch*1000).toLocaleString("it-IT"):""):"";
   $("#c3-backup-status").textContent=(field.status?.clock_ready?"Ora NTP disponibile":"Ora NTP non confermata")+" · "+(field.status?.backup_result||"—")+" "+(field.status?.backup_month||"")+receiptText;
-  const configAllowed=logged&&n&&!o?.lease&&(!o||["READY","BOOTSTRAP_REQUIRED"].includes(o.state));
+  const configAllowed=logged&&n&&!o?.lease&&!o?.monitor?.active&&(!o||["READY","BOOTSTRAP_REQUIRED"].includes(o.state));
   ntpPanel.hidden=!c3Mode();
   const ntpAllowed=configAllowed&&!secureBusy&&!n?.trial;
   $("#ntp-mode").disabled=!ntpAllowed||!ntpStatus;
@@ -1635,13 +1739,15 @@ function secureRender(){
   enable("secure-tls-stage",!c3Mode()&&configAllowed&&!n.trial&&["ACTIVE","FALLBACK"].includes(n.tls_state)&&$("#secure-tls-file").files?.[0]);
   enable("secure-tls-confirm",!c3Mode()&&configAllowed&&!n.trial&&n.tls_state==="TRIAL");
   enable("secure-tls-cancel",!c3Mode()&&configAllowed&&!n.trial&&n.tls_state==="STAGED");
-  enable("secure-ota-enter",o?.can_begin&&!secureOtaToken);
-  enable("secure-ota-upload",o?.can_upload&&secureOtaToken&&$("#secure-ota-file").files?.[0]);
-  enable("secure-ota-reboot",o?.can_reboot&&secureOtaToken);
-  enable("secure-ota-confirm",o?.can_confirm);
-  enable("secure-ota-cancel",o?.can_cancel&&secureOtaToken);
-  enable("secure-ota-ack",o?.can_ack);
-  enable("secure-ota-release",o?.can_release);
+  const fresh=!otaMonitorStale,active=o?.monitor?.active===true;
+  enable("secure-ota-enter",fresh&&!active&&o?.can_begin&&!secureOtaToken);
+  enable("secure-ota-upload",fresh&&!active&&o?.can_upload&&secureOtaToken&&$("#secure-ota-file").files?.[0]);
+  enable("secure-ota-reboot",fresh&&!active&&o?.can_reboot&&secureOtaToken);
+  enable("secure-ota-confirm",fresh&&!active&&o?.can_confirm);
+  enable("secure-ota-cancel",fresh&&o?.can_cancel&&secureOtaToken);
+  if(active)$("#secure-ota-cancel").disabled=!logged||!fresh||!o.can_cancel||!secureOtaToken||otaCancelPending;
+  enable("secure-ota-ack",fresh&&!active&&o?.can_ack);
+  enable("secure-ota-release",fresh&&!active&&o?.can_release);
   $("#secure-ota-version").textContent=o?.version||"—";
   const slot=i=>i===0?"A":i===1?"B":"—";
   $("#secure-ota-slots").textContent=o?slot(o.running)+" / "+slot(o.selected):"—";
@@ -1652,9 +1758,9 @@ function secureRender(){
   // Legacy profiles retain all their original diagnostic controls.
   const guided=c3Mode();
   releaseOtaPanel.hidden=!guided;
-  $("#release-ota-check").disabled=!logged||secureBusy||!n?.via_sta||o?.state!=="READY"||!!o?.lease;
+  $("#release-ota-check").disabled=!logged||secureBusy||!fresh||active||!n?.via_sta||o?.state!=="READY"||!!o?.lease;
   $("#release-ota-download").hidden=!releaseOta?.different;
-  $("#release-ota-download").disabled=!logged||secureBusy||!n?.via_sta||!o?.can_begin||!!secureOtaToken;
+  $("#release-ota-download").disabled=!logged||secureBusy||!fresh||active||!n?.via_sta||!o?.can_begin||!!secureOtaToken;
   if(releaseOta&&o?.version===releaseOta.version)$("#release-ota-download").hidden=true;
   for(const [id,show] of [
     ["secure-ota-enter",o?.can_begin&&!secureOtaToken],
@@ -1668,7 +1774,7 @@ function secureRender(){
   $("#secure-ota-file").closest("label").hidden=guided&&!(o?.state==="READY"&&(o?.can_begin||o?.can_upload));
   $("#secure-ota-enter").textContent=guided&&o?.state==="READY"?"Prepara e verifica aggiornamento":"Attiva manutenzione";
   if(guided&&o?.state==="READY"&&!$("#secure-ota-file").files?.[0])$("#secure-ota-enter").disabled=true;
-  $("#secure-ota-hint").textContent=!o?"Stato OTA non verificabile.":o.lease&&!secureOtaToken?"Sessione già attiva. Uscire e autenticarsi nuovamente per annullare una sessione non più accessibile.":
+  $("#secure-ota-hint").textContent=!o||!fresh?"Stato OTA non verificabile.":active?"Aggiornamento in corso. Seguire il monitor; nessun altro comando autorizzato salvo annullamento.":o.lease&&!secureOtaToken?"Sessione già attiva. Uscire e autenticarsi nuovamente per annullare una sessione non più accessibile.":
     o.state==="BOOTSTRAP_REQUIRED"?"Prima convalidare A: manutenzione, riavvio, autenticazione STA e conferma.":
     o.state==="REBOOT_SELECTED"?"Slot già selezionato. Verificare lo stato prima di riavviare; non ripetere l'upload.":
     o.phase==="IDLE"&&field.owner==="USB_HOST"?"Per aggiornare: espellere la SD di prova da Windows e aprire Consulta misure. Non forzare il rilascio del TL2310.":
@@ -1678,6 +1784,7 @@ function secureRender(){
     guided&&o.can_begin&&o.state==="READY"?"Selezionare il BIN firmato per preparare l'aggiornamento; l'acquisizione si avvia solo con il pulsante dedicato.":
     guided&&o.can_release?"Avviare l'acquisizione su PC e SD di prova solo dopo verifica del firmware.":
     "Il ritorno in acquisizione richiede VALID, riconciliazione e rilascio esplicito.";
+  otaMonitorRender();
 }
 function secureUiSync(refresh=true){
   const secure=secureMode();
@@ -1705,9 +1812,10 @@ function secureUiSync(refresh=true){
   $("#field-smb-save-text").textContent=c3?"Salva destinazione SMB di prova":"Configura share in RAM";
   networkTestTitle.textContent=c3?"Configurazione SMB di prova — persistente":secure?"Configurazione SMB di prova — RAM":"Rete e backup — configurazione temporanea di prova";
   secureRender();
-  if(refresh&&secure&&secureCsrf&&settingsDialog.open&&!secureBusy&&!secureRefreshing)void secureAdminRefresh();
+  if(refresh&&secure&&secureCsrf&&settingsDialog.open&&!secureBusy&&!secureRefreshing&&!field.status?.ota_active&&!secureFirmware?.monitor?.active)void secureAdminRefresh();
 }
 function secureReset(){
+  ++otaReadEpoch;if(otaWatch&&otaMonitorLast)otaMonitorStale=true;
   ntpStatus=null;ntpEditing=false;$("#ntp-mode").value="dhcp";$("#ntp-server").value="";
   releaseOta=null;$("#release-ota-info").textContent="Nessun controllo eseguito.";
   secureCsrf="";secureOtaToken="";secureStatus=null;secureFirmware=null;
@@ -1732,7 +1840,7 @@ async function secureAdminRefresh(){
       const o=await secureRequest("/api/admin/firmware");
       if(o.status===403){secureReset();secureMessage("Sessione terminata.");return;}
       if(!o.ok)throw Error("Stato OTA");
-      secureFirmware=await o.json();if(!secureFirmware.lease)secureOtaToken="";
+      secureFirmware=await o.json();otaMonitorAccept(secureFirmware);if(!secureFirmware.lease)secureOtaToken="";
     }else secureFirmware=null;
     if(c3Mode()){
       try{
@@ -1740,14 +1848,14 @@ async function secureAdminRefresh(){
         if(r.ok)ntpAccept(await r.json());else ntpStatus=null;
       }catch(e){ntpStatus=null;}
     }
-  }catch(e){secureStatus=null;secureFirmware=null;ntpStatus=null;secureMessage("Stato non verificato. Aggiornare prima di ripetere comandi.");}
+  }catch(e){secureStatus=null;secureFirmware=null;ntpStatus=null;if(otaWatch&&otaMonitorLast)otaMonitorStale=true;secureMessage("Stato non verificato. Aggiornare prima di ripetere comandi.");}
   finally{secureRefreshing=false;secureUiSync(false);}
 }
 async function secureExclusive(fn){
   if(secureBusy||secureRefreshing)return;
-  secureBusy=true;secureRender();
+  ++otaReadEpoch;secureBusy=true;secureRender();
   try{await fn();}catch(e){secureMessage("Esito non verificato. Controllare lo stato prima di ripetere.");}
-  finally{secureBusy=false;secureUiSync(false);await secureAdminRefresh();void fieldRefresh();}
+  finally{++otaReadEpoch;secureBusy=false;secureUiSync(false);await secureAdminRefresh();void fieldRefresh();}
 }
 $("#secure-login-form").addEventListener("submit",e=>{e.preventDefault();void secureExclusive(async()=>{
   let secret=$("#secure-credential").value;$("#secure-credential").value="";
@@ -1766,7 +1874,7 @@ $("#secure-login-form").addEventListener("submit",e=>{e.preventDefault();void se
     // C3 PBKDF2-HMAC-SHA256 (120000 rounds) may exceed the normal 8 s
     // request timeout on ESP32-S3. Do not weaken the KDF to fix the UI.
     r=await secureRequest("/api/admin/login","POST",secret,"text/plain",extra,c3?60000:8000);
-    if(!r.ok){secureReset();secureMessage("Accesso rifiutato ("+r.status+").");return;}
+    if(!r.ok){secureReset();secureMessage(r.status===409?"Aggiornamento in corso: nuovo accesso non disponibile fino al termine.":"Accesso rifiutato ("+r.status+").");return;}
     const j=await r.json();if(typeof j.csrf!=="string"||!/^[0-9a-f]{64}$/.test(j.csrf))throw Error("session");
     secureCsrf=j.csrf;secureMessage("Accesso eseguito.");
   }catch(e){
@@ -1893,20 +2001,26 @@ $("#release-ota-download").addEventListener("click",()=>void secureExclusive(asy
   if(!status.ok)throw Error("OTA state after maintenance");
   secureFirmware=await status.json();
   if(!secureFirmware.lease||!secureFirmware.can_upload){secureMessage("HOLD attivo; download non autorizzato.");return;}
-  secureMessage("Download HTTPS e verifica firma in corso…");
-  const download=await secureRequest("/api/admin/firmware/release-download","POST",undefined,undefined,{
-    "X-OTA-Token":secureOtaToken,"X-OTA-Release-Version":m.version,"X-OTA-Release-SHA256":m.sha256,"X-OTA-Release-Bytes":String(m.bytes)
-  },250000);
-  secureMessage(download.ok?"Release verificata. Confermare il riavvio separatamente.":"Download non verificato; controllare HOLD. Caricamento manuale disponibile quando autorizzato.");
+  secureMessage("Download HTTPS richiesto; seguire lo stato del dispositivo.");
+  otaBeginTransfer();
+  try{
+    const download=await secureRequest("/api/admin/firmware/release-download","POST",undefined,undefined,{
+      "X-OTA-Token":secureOtaToken,"X-OTA-Release-Version":m.version,"X-OTA-Release-SHA256":m.sha256,"X-OTA-Release-Bytes":String(m.bytes)
+    },250000);
+    secureMessage(download.status===202?"Download ammesso. Attendere la verifica sul dispositivo.":download.ok?"Risposta ricevuta. Verificare lo stato prima del riavvio.":"Download non verificato; controllare HOLD. Caricamento manuale disponibile quando autorizzato.");
+  }finally{otaEndTransfer();}
 }));
 $("#secure-ota-file").addEventListener("change",secureRender);
 function validOtaFile(file){return !!file&&file.size>=8192&&file.size<=3145728&&file.size%4096===0;}
 async function uploadVerifiedOta(file){
   if(!secureOtaToken||!secureFirmware?.can_upload||!validOtaFile(file))return false;
-  secureMessage("Invio e verifica in corso; nessuna percentuale server simulata.");
-  const r=await secureRequest("/api/admin/firmware/upload","POST",file,"application/octet-stream",{"X-OTA-Token":secureOtaToken},210000);
-  secureMessage(r.ok?"Immagine verificata. Controllare SHA-256 prima del riavvio.":"Immagine non confermata.");
-  return r.ok;
+  secureMessage("Invio e verifica in corso; seguire il monitor.");
+  const monitored=c3Mode();if(monitored)otaBeginTransfer();
+  try{
+    const r=await secureRequest("/api/admin/firmware/upload","POST",file,"application/octet-stream",{"X-OTA-Token":secureOtaToken},210000);
+    secureMessage(r.status===202?"Trasferimento ricevuto; attendere lo stato finale del dispositivo.":r.ok?"Risposta ricevuta. Controllare SHA-256 e stato prima del riavvio.":"Immagine non confermata.");
+    return r.ok;
+  }finally{if(monitored)otaEndTransfer();}
 }
 $("#secure-ota-enter").addEventListener("click",()=>void secureExclusive(async()=>{
   if(!secureFirmware?.can_begin)return;
@@ -1960,12 +2074,26 @@ $("#secure-ota-confirm").addEventListener("click",()=>void secureExclusive(async
     }
   }
 }));
-$("#secure-ota-cancel").addEventListener("click",()=>void secureExclusive(async()=>{
-  if(!secureOtaToken||!secureFirmware?.can_cancel)return;
-  const r=await secureRequest("/api/admin/firmware/cancel","POST",undefined,undefined,{"X-OTA-Token":secureOtaToken});
-  if(r.ok){secureOtaToken="";$("#secure-ota-file").value="";}
-  secureMessage(r.ok?"Manutenzione annullata; HOLD mantenuto.":"Annullamento non confermato.");
-}));
+$("#secure-ota-cancel").addEventListener("click",()=>{
+  const m=secureFirmware?.monitor;
+  if(m?.active){
+    if(otaCancelPending||otaMonitorStale||!secureCsrf||!secureOtaToken||!secureFirmware.can_cancel||!m.op_id)return;
+    otaCancelPending=true;secureRender();
+    void (async()=>{
+      try{
+        const r=await secureRequest("/api/admin/firmware/cancel","POST",undefined,undefined,{"X-OTA-Token":secureOtaToken,"X-OTA-Operation":m.op_id});
+        secureMessage(r.status===202?"Annullamento richiesto; attendere conferma del dispositivo.":r.ok?"Risposta ricevuta; verificare lo stato.":"Annullamento non confermato.");
+      }catch(e){secureMessage("Esito annullamento non verificato; leggere lo stato.");}
+      finally{otaCancelPending=false;otaMonitorNext=0;secureRender();void otaMonitorPoll(true);}
+    })();return;
+  }
+  void secureExclusive(async()=>{
+    if(!secureOtaToken||!secureFirmware?.can_cancel||otaMonitorStale)return;
+    const r=await secureRequest("/api/admin/firmware/cancel","POST",undefined,undefined,{"X-OTA-Token":secureOtaToken});
+    if(r.ok){secureOtaToken="";$("#secure-ota-file").value="";}
+    secureMessage(r.ok?"Manutenzione annullata; HOLD mantenuto.":"Annullamento non confermato.");
+  });
+});
 $("#secure-ota-ack").addEventListener("click",()=>void secureExclusive(async()=>{
   if(!secureFirmware?.can_ack||!await appConfirm("Riconciliare il record dell'aggiornamento? USB rimane disabilitata."))return;
   const r=await secureRequest("/api/admin/firmware/acknowledge","POST",undefined,undefined,{"X-OTA-Confirm":"ack"},60000);
@@ -1976,7 +2104,10 @@ $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async
   const r=await secureRequest("/api/admin/firmware/release","POST",undefined,undefined,{"X-OTA-Confirm":"release",...(c3Mode()?{"X-OTA-PC-Ejected":"yes"}:{})},60000);
   secureMessage(r.ok?"MSC disponibile; verificare sul PC.":"Rilascio non confermato.");
 }));
-gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();secureUiSync();if(c3Mode())void draftLoad(true);});
+gear.addEventListener("click",()=>{
+  if(c3Mode()&&(field.status?.ota_active||secureFirmware?.monitor?.active)){openOtaMonitor();return;}
+  category(0);settingsDialog.showModal();secureUiSync();if(c3Mode())void draftLoad(true);
+});
 $("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
 settingsDialog.addEventListener("close",()=>{gear.focus();});
 document.querySelector(".nav-caption").textContent="Pre-rilascio";
@@ -2137,6 +2268,9 @@ document.head.append(operatorStyle);
 const fieldGate=document.createElement("section");fieldGate.className="card hero acquisition-view";fieldGate.id="field-gate";
 fieldGate.innerHTML='<div id="field-gate-icon" class="hero-icon"></div><span id="field-gate-pill" class="pill neutral"><i></i><span></span></span><h2 id="field-gate-title"></h2><p id="field-gate-text"></p><div id="field-gate-action"></div><small id="field-gate-hint"></small><p id="field-gate-message" class="small muted" role="status"></p>';
 fieldGate.querySelector("#field-gate-action").append(commands.querySelector("#field-consult"));
+const fieldMonitorButton=document.createElement("button");fieldMonitorButton.type="button";fieldMonitorButton.id="field-ota-monitor";fieldMonitorButton.className="btn secondary";fieldMonitorButton.textContent="Monitor aggiornamento firmware";fieldMonitorButton.hidden=true;
+fieldGate.querySelector("#field-gate-action").after(fieldMonitorButton);
+fieldMonitorButton.addEventListener("click",()=>openOtaMonitor());
 const workspaces=new Map();
 for(const view of [measurements,archiveView]){
   const work=document.createElement("div");work.className="field-workspace";work.append(...view.childNodes);view.append(work);workspaces.set(view,work);
@@ -2157,12 +2291,13 @@ function fieldSyncView(auto){
   const acquiring=owner==="USB_HOST"&&!status?.busy&&!field.commanding;
   const waiting=field.commanding||status?.busy;
   const color=acquiring?"green":waiting?"amber":owner==="ERROR"?"red":"neutral";
-  const title=waiting?"Attendere":status?.storage_recovery_required?"Ripristino memoria":status?.maintenance_hold&&owner==="NONE"?"Manutenzione firmware":acquiring?(archiveActive?"Archivio in attesa di consultazione":"Acquisizione in corso"):owner==="ERROR"?"Memoria non disponibile":owner===null?"Dispositivo non raggiungibile":"Memoria non assegnata";
+  const title=status?.ota_active?"Aggiornamento firmware":waiting?"Attendere":status?.storage_recovery_required?"Ripristino memoria":status?.maintenance_hold&&owner==="NONE"?"Manutenzione firmware":acquiring?(archiveActive?"Archivio in attesa di consultazione":"Acquisizione in corso"):owner==="ERROR"?"Memoria non disponibile":owner===null?"Dispositivo non raggiungibile":"Memoria non assegnata";
   $("#field-gate-icon").className="hero-icon "+color;$("#field-gate-icon").innerHTML=fieldIcon(acquiring?(archiveActive?"archive":"usb"):waiting?"refresh":"alert",36);
   $("#field-gate-pill").className="pill "+color;$("#field-gate-pill span").textContent=acquiring?"Acquisizione disponibile":waiting?"Operazione in corso":"Non disponibile";
   $("#field-gate-title").textContent=title;
   $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.storage_recovery_required?"Consultazione interrotta. Verificare la SD di prova offline, quindi usare Impostazioni → Sistema e diagnostica.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Sistema e diagnostica.":"Verificare lo stato del dispositivo.";
   $("#field-gate-action").hidden=!acquiring;
+  fieldMonitorButton.hidden=!c3Mode()||!(status?.ota_active||status?.maintenance_hold);
   $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
   const recoveryReason={
     FAT32_AUDIT_UNSUPPORTED:"Formato o struttura non supportati dal controllo automatico.",
@@ -2191,6 +2326,7 @@ function fieldSyncView(auto){
 for(const id of ["tab-measurements","tab-archive"])$("#"+id).addEventListener("click",()=>fieldSyncView(true));
 fieldSyncView(false);
 void fieldRefresh();setInterval(fieldRefresh,3000);
+setInterval(()=>void otaMonitorPoll(),1000);
 
 // Preview-only controls, kept outside operator UI.
 document.title="Smart USB Manager — mockup allineato al firmware";
