@@ -10,6 +10,11 @@ static SemaphoreHandle_t probe_ota_mutex=nullptr;
 static char probe_ota_token[65]{},probe_ota_session[65]{};
 static uint64_t probe_ota_expiry=0,probe_ota_deadline=0;
 static bool probe_ota_timed_out=false;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+static esp_err_t c3_monitor_status_response(httpd_req_t *,const char *);
+static void c3_monitor_note_ack(smartusb::BootDisposition);
+static void c3_monitor_note_release();
+#endif
 class ProbeOtaLock {
 public:
     explicit ProbeOtaLock(TickType_t ticks=pdMS_TO_TICKS(1000)){
@@ -182,8 +187,12 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
         sta&&!lease&&(d==D::CONFIRMED||d==D::ROLLED_BACK||d==D::INTERRUPTED)&&state!=M::ERROR?"true":"false",
         static_cast<unsigned long long>(remaining),probe_ota_timed_out?"true":"false",
         static_cast<unsigned>(v?v->length:(digest?probe_ota_boot.expected.length:0)),hex,release?"true":"false");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    return c3_monitor_status_response(req,body);
+#else
     httpd_resp_set_type(req,"application/json");httpd_resp_set_hdr(req,"Cache-Control","no-store");
     return httpd_resp_sendstr(req,body);
+#endif
 }
 static esp_err_t probe_ota_enter(httpd_req_t *req){
     ProbeOtaLock lock;if(!lock)return probe_reject(req,"503 Service Unavailable","OTA busy");
@@ -244,7 +253,7 @@ static bool probe_ota_length(httpd_req_t *req){
     }
     return n==req->content_len;
 }
-static esp_err_t probe_ota_upload(httpd_req_t *req){
+[[maybe_unused]] static esp_err_t probe_ota_upload(httpd_req_t *req){
     ProbeOtaLock lock;if(!lock)return probe_reject(req,"503 Service Unavailable","OTA busy");
     probe_ota_expire();
     if(!probe_ota_auth(req,true))return probe_reject(req,"403 Forbidden","Maintenance authentication required");
@@ -342,9 +351,15 @@ static esp_err_t probe_ota_ack(httpd_req_t *req){
     probe_ota_expire();
     if(req->content_len||!probe_ota_auth(req,false)||!probe_header(req,"X-OTA-Confirm","ack"))
         return probe_reject(req,"403 Forbidden","Explicit reconciliation required");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    const auto prior=probe_ota_boot.disposition;
+#endif
     if(probe_ota_token[0]||!smartusb::ota_acknowledge(probe_ota_maintenance,probe_ota_facts()))
         return probe_reject(req,"409 Conflict","Reconciliation unavailable");
     probe_ota_boot=smartusb::ota_boot_snapshot();probe_ota_timed_out=false;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    c3_monitor_note_ack(prior);
+#endif
     return probe_reply(req,"200 OK","Expected record reconciled; USB remains disabled");
 }
 #ifdef SMARTUSB_STORAGE_COORDINATOR
@@ -377,6 +392,9 @@ static esp_err_t probe_ota_release(httpd_req_t *req){
         return probe_reject(req,"503 Service Unavailable","USB startup failed; no automatic recovery");
     }
     probe_ota_boot=smartusb::ota_boot_snapshot();
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    c3_monitor_note_release();
+#endif
     return probe_reply(req,"200 OK","MSC available; verify on authorized PC");
 }
 #endif

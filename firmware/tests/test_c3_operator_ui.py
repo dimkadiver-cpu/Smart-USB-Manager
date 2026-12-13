@@ -102,10 +102,15 @@ for path in ('/api/admin/firmware/release-check','/api/admin/firmware/release-do
     assert f'"{path}"' in setup and f'"{path}"' in src
 assert 'cfg.crt_bundle_attach=esp_crt_bundle_attach' in pull
 assert 'cfg.disable_auto_redirect=true' in pull and 'allowed_url(h->redirect)' in pull
-assert 'c3_local_date(date)' in pull and 'probe_ota_auth(req,true)' in pull
-assert 'same(expected,actual)' in pull and 'digest_matches(expected,verified->sha256)' in pull
-assert 'probe_ota_stage.begin' in pull and 'probe_ota_stage.finish' in pull
-assert 'esp_restart(' not in pull and 'ota_select_update(' not in pull
+monitor=Path("main/c3_ota_monitor.inc").read_text()
+assert 'c3_local_date(date)' in pull and 'probe_ota_auth(req,true)' in monitor
+assert 'same(j.manifest,actual)' in monitor and 'digest_matches(j.manifest,verified->sha256)' in monitor
+assert 'probe_ota_stage.begin' in monitor and 'probe_ota_stage.finish' in monitor
+assert 'esp_restart(' not in pull+monitor and 'ota_select_update(' not in pull+monitor
+assert 'httpd_req_async_handler_begin' in monitor and 'httpd_req_async_handler_complete' in monitor
+assert 'c3_monitor_dispatch' in setup and 'u.handler=c3_monitor_dispatch' in setup
+assert 'c3_monitor::finish_if_ready();' in setup and 'c3_monitor::active()' in setup
+assert 'probe_ota_stage.verified()!=nullptr' in monitor and 'real_guard(j,f)' in monitor
 
 # NTP configuration is admin-only, stored independently, no public default.
 ntp=Path("main/c3_backup.inc").read_text()

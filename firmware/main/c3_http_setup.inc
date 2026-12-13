@@ -123,6 +123,7 @@ static bool c3_pre_facts(httpd_req_t *req,smartusb::c3::Facts &f,uint32_t src,ui
 #include "c3_ota_transport.inc"
 #include "c3_backup.inc"
 #include "c3_release_ota.inc"
+#include "c3_ota_monitor.inc"
 #include "c3_field_routes.inc"
 #endif
 static bool c3_read_password(httpd_req_t *req,char (&password)[64],size_t &n){
@@ -542,7 +543,7 @@ static void c3_button_work(void *){
     }
     if(c3_rf_ready&&uint32_t(now-at)<=250&&!ownership.busy()&&!ownership.failed()){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-        if(!probe_ota_network_allowed()){c3_button_queued.store(false);return;}
+        if(c3_monitor::active()||!probe_ota_network_allowed()){c3_button_queued.store(false);return;}
 #endif
         const auto action=c3_button_action.load();
         if(c3_recover_ap()){
@@ -578,6 +579,13 @@ static bool c3_start_button(httpd_handle_t server){
 }
 static void c3_tick_work(void *){
     if(!c3_rf_ready){c3_tick_pending.store(false);return;}
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    c3_monitor::finish_if_ready();
+    if(c3_monitor::active()){
+        c3_render_network();
+        c3_tick_pending.store(false);return;
+    }
+#endif
     c3_network_tick();
     if(!c3_admin_recovery.active(c3_now())||!c3_ap_on()||!c3_protected_ap())c3_admin_recovery.clear();
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
@@ -593,6 +601,40 @@ static void c3_tick(void *arg){
     if(httpd_queue_work(static_cast<httpd_handle_t>(arg),c3_tick_work,nullptr)!=ESP_OK)
         c3_tick_pending.store(false);
 }
+struct C3RouteEntry {const char *path;httpd_method_t method;esp_err_t (*fn)(httpd_req_t *);};
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+static esp_err_t c3_monitor_dispatch(httpd_req_t *req){
+    using namespace smartusb::c3;
+    using namespace smartusb::c3::ota_monitor;
+    const auto *route=static_cast<const C3RouteEntry*>(req->user_ctx);
+    if(!route)return c3_reject(req,"503 Service Unavailable","Route unavailable");
+    c3_monitor::finish_if_ready();
+    if(c3_monitor::active()){
+        const auto access=busy_route(route->method==HTTP_GET?Method::GET:Method::POST,route->path);
+        if(access==BusyRoute::FAST_READ){
+            if(!strcmp(route->path,"/api/admin/firmware"))return c3_monitor::active_status(req);
+            // No SD/NVS/SMB IO while staging. Only public operational facts.
+            uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);
+            if(!allows(Access::OPERATOR_READ,f))return c3_reject(req,"403 Forbidden","Local operator required");
+            char ip[16]="OFFLINE",body[512]{};
+            const bool sta=c3_sta_ready(),ap=c3_ap_on();
+            if(sta){esp_ip4_addr_t a{};a.addr=htonl(c3_sta_subnet().ip);snprintf(ip,sizeof(ip),IPSTR,IP2STR(&a));}
+            else if(ap)strcpy(ip,"192.168.4.1");
+            snprintf(body,sizeof(body),"{\"owner\":\"NONE\",\"busy\":true,\"error\":false,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":true,\"ota_active\":true,\"experimental_handoff\":false,\"archive_test\":false,\"smb_test\":false}",
+                ip,sta?"true":"false",ap?"true":"false");
+            return c3_response(req,"200 OK",body,"application/json");
+        }
+        if(access==BusyRoute::CANCEL)return c3_monitor::cancel_active(req);
+        // Keep the original single admin session: no new login/PBKDF2 while
+        // a job is active. Explicit logout still revokes the existing lease.
+        if(access==BusyRoute::SESSION&&strcmp(route->path,"/api/admin/logout"))
+            return c3_reject(req,"409 Conflict","OTA active; wait before login");
+        if(access!=BusyRoute::READ&&access!=BusyRoute::SESSION)
+            return c3_reject(req,"409 Conflict","OTA active; operation blocked");
+    }
+    return route->fn(req);
+}
+#endif
 static bool c3_start_setup(){
     using namespace smartusb::c3;
     if(!field_lcd.ready())return false;
@@ -625,7 +667,7 @@ static bool c3_start_setup(){
     c3_backup_init();
 #endif
     if(esp_wifi_start()!=ESP_OK)return false;
-    const struct {const char *path;httpd_method_t method;esp_err_t (*fn)(httpd_req_t *);} routes[]={
+    static const C3RouteEntry routes[]={
         {"/",HTTP_GET,c3_root},{"/api/c3/challenge",HTTP_GET,c3_challenge},
         {"/api/admin/setup",HTTP_POST,c3_setup},{"/api/admin/login",HTTP_POST,c3_login},
         {"/api/admin/status",HTTP_GET,c3_admin_status},{"/api/admin/logout",HTTP_POST,c3_logout},
@@ -646,7 +688,7 @@ static bool c3_start_setup(){
         {"/api/field/device-settings",HTTP_POST,c3_device_post},
         {"/api/admin/firmware",HTTP_GET,probe_ota_status},
         {"/api/admin/firmware/maintenance",HTTP_POST,probe_ota_enter},
-        {"/api/admin/firmware/upload",HTTP_POST,probe_ota_upload},
+        {"/api/admin/firmware/upload",HTTP_POST,c3_monitor_upload},
         {"/api/admin/firmware/release-check",HTTP_POST,c3_release_ota_check},
         {"/api/admin/firmware/release-download",HTTP_POST,c3_release_ota_download},
         {"/api/admin/firmware/cancel",HTTP_POST,probe_ota_cancel},
@@ -689,7 +731,12 @@ static bool c3_start_setup(){
         c3_rf_ready=false;httpd_stop(server);esp_wifi_stop();return false;
     }
     for(const auto &r:routes){
-        httpd_uri_t u{};u.uri=r.path;u.method=r.method;u.handler=r.fn;
+        httpd_uri_t u{};u.uri=r.path;u.method=r.method;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+        u.handler=c3_monitor_dispatch;u.user_ctx=const_cast<C3RouteEntry*>(&r);
+#else
+        u.handler=r.fn;
+#endif
         const auto err=httpd_register_uri_handler(server,&u);
         if(err!=ESP_OK){
             ESP_LOGE(TAG,"C3 HTTP registration failed: %s method=%d: %s",r.path,int(r.method),esp_err_to_name(err));
