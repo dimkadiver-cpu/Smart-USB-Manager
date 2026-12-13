@@ -2,6 +2,8 @@
 
 13/12/2026 — Riferimento: [SPEC 05 v0.2](../specs/05-operational-simplification.md). Branch feature/firmware-foundation; codice Fix10b a3c5acbc8776e77c651438e57b1886b1a063c580. Nessun rilascio TL2310. Sequenza a gate, niente modifica distruttiva di NVS/SD, nuove eFuse, chiavi o flash non riconciliati.
 
+**Riepilogo aggiornato:** vedere Stato consolidato del candidato in fondo. Non leggere i primi aggiornamenti storici come stato corrente.
+
 ## P0 — Stabilizzazione, prima di ogni nuovo flash
 
 - [x] Lettura del branch a 620a71c099cba1111ecd1e4d52edf0f182db1476: inventario main.cpp, c3_field_routes.inc, probe_ota.inc, c3_backup_policy.hpp, interlock/storage NVS, field_archive.hpp, field_smb.inc, device.js; confronto contratti SPEC 01/03/04 e handoff.
@@ -85,6 +87,19 @@
 - [ ] Seconda unità vergine: stesso pacchetto firmato, commissioning locale, credenziali proprie, configurazione e percorsi separati, riavvio e OTA conservando configurazione. Nessuna copia di NVS o segreti.
 - [ ] Gate rilascio: evidenze reali, risorse e rischi documentati, approvazione esplicita prima di merge/main e uso produttivo.
 
-## Stato iniziale e limiti
+## Stato consolidato del candidato (13/12/2026)
 
-P0 remoto completato; P0 fisico non eseguito, BIN in esecuzione non confermato, secondo errore chiusura non diagnosticato. P1: sola policy pura e test predisposti, non integrati nel runtime; resto P1–P4 non implementato. Le decisioni progettuali del §8 (mantenere guardie legacy, limite conservativo mesi SMB, record esito minimo) sono soluzioni tecniche proposte per l'obiettivo approvato; implementarle solo con test e senza ampliare il perimetro.
+**Commit codice da collaudare:** `cc26b9a880e888e32fecd8fbb6c881e42869264b`. Un eventuale commit solo documentale successivo non modifica il candidato. Build locale con chiavi esistenti, nessun flash/merge eseguito da remoto.
+
+| Area | Implementazione | Evidenza / gate residuo |
+|---|---|---|
+| P0 | Fix10b letto realmente, ciclo chiusura confermato da status utente | smoke positivo; hash indipendenti, lock, tempi e owner corrente prima del nuovo flash ancora da raccogliere |
+| P1 | CID persistente; storage separato da HOLD OTA; checkpoint UNMOUNTED; audit FAT32 read-only + classificazione lavoro + esito CID/job + replay condizionale | test host e compilazione C3 del precedente 6159970 PASS; prova SD/power loss, memoria e durata ancora necessarie |
+| P2 | data civile confermata senza NTP/admin nel ruolo PC; mese/retry durevoli; limite SMB e migrazione; esito ultima chiusura; UI operatore | test host/browser precedenti PASS; native tests del candidato finale PASS; verifica PC, SMB e browser finale ancora aperti |
+| P3 | OTA guidato da permessi server: prepare+upload, reboot separato, confirm+ack e release esplicito; review storia SMB su update; rete indipendente | prove OTA native e UI simulata, CI finale da completare; A→B→A, rollback, rete reale e preservazione impostazioni da collaudare |
+| P4 | checklist integrata pronta | nessun gate fisico nuovo eseguito; Hach e seconda unità non validati |
+
+CI verificata: `684c229` firmware run 49158191523 completed/success; `2c4a34d` auditor host PASS (SMB compile intermedio fallito, log non acquisito; il successivo `6159970` SMB compile PASS); `6159970` native-tests e compilazione c3-integrated PASS. Candidato `cc26b9a`: native-tests PASS, workflow [firmware 49158840811](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49158840811) e [browser 49158840961](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49158840961) ancora in corso al readback. Non dichiarare CI completa prima della conclusione effettiva.
+
+L'audit verifica la struttura FAT32 supportata, non certifica ogni byte dei CSV e non ripara filesystem. ExFAT/FAT16, FAT dirty, layout non supportato, risorse/IO, lavoro o identità ambigui rimangono bloccati, con procedura guidata. Scelte conservative: qualifica PC vincolata all'immagine (riqualifica dopo OTA), review storico SMB quando preconfigurato dopo update, limite mesi monotono. Nessun uso TL2310 prima del gate dedicato. Le checkbox sotto restano gate misti implementazione/evidenza fisica, non sono da interpretare come completamento certificato.
+

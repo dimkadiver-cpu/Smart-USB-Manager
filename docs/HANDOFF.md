@@ -1,5 +1,23 @@
 # Handoff — Smart USB Manager
 
+## Stato consolidato del candidato (13/12/2026)
+
+**Commit codice da collaudare:** `cc26b9a880e888e32fecd8fbb6c881e42869264b`. Un eventuale commit solo documentale successivo non modifica il candidato. Build locale con chiavi esistenti, nessun flash/merge eseguito da remoto.
+
+| Area | Implementazione | Evidenza / gate residuo |
+|---|---|---|
+| P0 | Fix10b letto realmente, ciclo chiusura confermato da status utente | smoke positivo; hash indipendenti, lock, tempi e owner corrente prima del nuovo flash ancora da raccogliere |
+| P1 | CID persistente; storage separato da HOLD OTA; checkpoint UNMOUNTED; audit FAT32 read-only + classificazione lavoro + esito CID/job + replay condizionale | test host e compilazione C3 del precedente 6159970 PASS; prova SD/power loss, memoria e durata ancora necessarie |
+| P2 | data civile confermata senza NTP/admin nel ruolo PC; mese/retry durevoli; limite SMB e migrazione; esito ultima chiusura; UI operatore | test host/browser precedenti PASS; native tests del candidato finale PASS; verifica PC, SMB e browser finale ancora aperti |
+| P3 | OTA guidato da permessi server: prepare+upload, reboot separato, confirm+ack e release esplicito; review storia SMB su update; rete indipendente | prove OTA native e UI simulata, CI finale da completare; A→B→A, rollback, rete reale e preservazione impostazioni da collaudare |
+| P4 | checklist integrata pronta | nessun gate fisico nuovo eseguito; Hach e seconda unità non validati |
+
+CI verificata: `684c229` firmware run 49158191523 completed/success; `2c4a34d` auditor host PASS (SMB compile intermedio fallito, log non acquisito; il successivo `6159970` SMB compile PASS); `6159970` native-tests e compilazione c3-integrated PASS. Candidato `cc26b9a`: native-tests PASS, workflow [firmware 49158840811](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49158840811) e [browser 49158840961](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49158840961) ancora in corso al readback. Non dichiarare CI completa prima della conclusione effettiva.
+
+L'audit verifica la struttura FAT32 supportata, non certifica ogni byte dei CSV e non ripara filesystem. ExFAT/FAT16, FAT dirty, layout non supportato, risorse/IO, lavoro o identità ambigui rimangono bloccati, con procedura guidata. Scelte conservative: qualifica PC vincolata all'immagine (riqualifica dopo OTA), review storico SMB quando preconfigurato dopo update, limite mesi monotono. Nessun uso TL2310 prima del gate dedicato. Le checkbox sotto restano gate misti implementazione/evidenza fisica, non sono da interpretare come completamento certificato.
+
+**Prossima azione:** verificare la conclusione delle due CI del commit codice, poi seguire la [checklist unica PC/OTA/Hach](plans/2026-12-13-spec05-integrated-pc-validation.md). Nessun nuovo intervento sulla chiavetta prima dei pre-requisiti. Gli aggiornamenti storici sotto non prevalgono su questo riepilogo.
+
 ## SPEC 05 — Candidato integrato e checklist P4
 
 P1–P3: ultimo consolidamento. Esito durevole confrontato con lavoro FAT prima di recupero automatico: READY assente o job/CID non coerenti, record invalido e cleanup senza ARCHIVED restano bloccati. Telemetria fat_audit_ms/reads. Errore RF/setup mostra lo stato storage reale e OFFLINE senza confondere acquisizione con guasto memoria. Test browser guidato OTA mock aggiunto: manutenzione+upload, reboot separato, login, confirm+ack e nessun rilascio implicito. Corretto CSS azioni non applicabili. Checklist P4 unica aggiunta; nessun gate fisico simulato. CI 684c229 native/compile c3 PASS rilevati, auditor puro 2c4a34d native PASS; workflow finali da verificare. Candidato non firmato/installato in questo ambiente; chiavi e dispositivo sono sul PC utente.
