@@ -172,10 +172,8 @@ static esp_err_t c3_storage_recover_test(httpd_req_t *req){
     using namespace smartusb::archive_test;
     PcCardRecord expected;
     const auto record=PcCardNvs::read(expected);
-    const bool identity_ok=record==PcRecordLoad::ABSENT||
-        (record==PcRecordLoad::VALID&&(expected.state==PcCardState::REVOKED||
-         (expected.matches(PcCardState::CONSULTING,c3_pc_image(),c3_card_identity(card->cid))&&
-          test_marker("/sd",Mode::PC_WORKFLOW))));
+    const bool identity_ok=pc_manual_recovery_identity_allowed(record,expected,
+        c3_pc_image(),c3_card_identity(card->cid),test_marker("/sd",Mode::PC_WORKFLOW));
     const char *recovered=identity_ok?recover_pc_work("/sd"):"PC_IDENTITY_OR_RECORD_MISMATCH";
     const bool safe=(!strcmp(recovered,"RECOVERED")||!strcmp(recovered,"NO_PENDING_WORK"))&&all_work_safe("/sd");
     if(esp_vfs_fat_sdcard_unmount(MOUNT,card)!=ESP_OK){

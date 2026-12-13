@@ -2,6 +2,8 @@
 
 ## SPEC 05 — Record persistente PC e identità consultazione (13/12/2026)
 
+Correzione cut point: percorso manuale admin esplicitamente ispezionato accetta anche record QUALIFIED con guardia CONSULTING se CID, immagine e marker corrispondono (interruzione dopo unmount/commit record e prima di CLEAN). Non autorizza recupero automatico. Hint UI e mockup aggiornati per qualificazione persistente.
+
 P1/P2 incremento CID: aggiunto record canonico pc_card_v1 in c3_config con QUALIFIED/CONSULTING/REVOKED, CID e versione immagine, commit/readback e test mock. Integrato ripristino qualificazione su reboot ordinario, persistenza prima del detach per operatore già qualificato e dopo verifica marker per prima qualifica admin, ritorno dopo unmount, revoca cambio scheda/marker/OTA. Il recupero manuale esistente verifica CID quando record CONSULTING presente; casi legacy esplicitamente ispezionati conservano percorso admin. Scelta conservativa PC: nuova qualifica dopo OTA/cambio immagine e dopo recovery manuale; niente autorizzazione Hach. Non attivato recupero automatico: controllo FAT positivo e fault injection hardware ancora aperti. NVS guardie legacy immutate; CI del commit da verificare. Nessun flash intermedio.
 
 ## P0 — Chiusura Fix10b confermata dal dispositivo (13/12/2026)

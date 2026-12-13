@@ -3,6 +3,17 @@
 #include "nvs.h"
 namespace smartusb::c3 {
 enum class PcRecordLoad { ABSENT, VALID, INVALID };
+// For the existing explicitly inspected ADMIN recovery only. No automatic
+// storage release. QUALIFIED + CONSULTING guard can result from a cut after
+// unmount and record commit but before the guard becomes CLEAN.
+inline bool pc_manual_recovery_identity_allowed(PcRecordLoad loaded,const PcCardRecord &r,
+    const PcImageId &image,const PcCardIdentity &cid,bool pc_marker){
+    if(loaded==PcRecordLoad::ABSENT)return true; // legacy inspected path
+    if(loaded!=PcRecordLoad::VALID||!r.valid())return false;
+    if(r.state==PcCardState::REVOKED)return true; // legacy/unqualified inspected path
+    return pc_marker&&(r.matches(PcCardState::CONSULTING,image,cid)||
+                       r.matches(PcCardState::QUALIFIED,image,cid));
+}
 class PcCardNvs {
 public:
     static PcRecordLoad read(PcCardRecord &out){

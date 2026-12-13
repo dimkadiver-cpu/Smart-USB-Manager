@@ -17,8 +17,16 @@ int main(){
     assert(!r.matches(PcCardState::QUALIFIED,q.image,other));
     assert(!r.matches(PcCardState::QUALIFIED,newer,q.cid));
     assert(!r.matches(PcCardState::CONSULTING,q.image,q.cid));
+    assert(pc_manual_recovery_identity_allowed(PcRecordLoad::VALID,q,q.image,q.cid,true));
+    assert(!pc_manual_recovery_identity_allowed(PcRecordLoad::VALID,q,q.image,other,true));
+    assert(!pc_manual_recovery_identity_allowed(PcRecordLoad::VALID,q,newer,q.cid,true));
+    assert(!pc_manual_recovery_identity_allowed(PcRecordLoad::VALID,q,q.image,q.cid,false));
+    assert(!pc_manual_recovery_identity_allowed(PcRecordLoad::INVALID,q,q.image,q.cid,true));
+    assert(pc_manual_recovery_identity_allowed(PcRecordLoad::ABSENT,{},q.image,q.cid,false));
     auto writes=fake_nvs::writes;assert(PcCardNvs::save(q)&&fake_nvs::writes==writes);
     auto active=q;active.state=PcCardState::CONSULTING;
+    assert(pc_manual_recovery_identity_allowed(PcRecordLoad::VALID,active,q.image,q.cid,true));
+    assert(!pc_manual_recovery_identity_allowed(PcRecordLoad::VALID,active,q.image,other,true));
     fake_nvs::fail_commit=true;assert(!PcCardNvs::save(active));
     fake_nvs::fail_commit=false;assert(PcCardNvs::read(r)==PcRecordLoad::VALID&&r.state==PcCardState::QUALIFIED);
     fake_nvs::fail_write=true;assert(!PcCardNvs::save(active));
