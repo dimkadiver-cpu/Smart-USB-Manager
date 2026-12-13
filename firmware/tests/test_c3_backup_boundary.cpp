@@ -24,6 +24,13 @@ int main(){
     assert(ReceiptNvs::save({nov,0}));
     assert(ReceiptNvs::invalidate()); // destination change must not lower watermark
     assert(BoundaryNvs::read(b)==BoundaryState::VALID&&b.through==dec);
+    assert(BoundaryNvs::require_review()&&BoundaryNvs::review_required());
+    assert(!BoundaryNvs::consistent(b)&&!BoundaryNvs::begin_publication("2027-01"));
+    assert(BoundaryNvs::read(b)==BoundaryState::VALID&&b.through==dec);
+    assert(!BoundaryNvs::reconcile({nov}));
+    // A legacy image may have started a partial Jan copy without a receipt.
+    assert(BoundaryNvs::reconcile({jan})&&!BoundaryNvs::review_required());
+    assert(BoundaryNvs::consistent(b)&&b.through==jan);
     assert(BoundaryNvs::begin_publication("2027-01"));
     assert(BoundaryNvs::read(b)==BoundaryState::VALID&&b.through==jan);
     fake_nvs::fail_read=true;assert(!BoundaryNvs::begin_publication("2027-02"));

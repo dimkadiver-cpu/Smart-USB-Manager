@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## SPEC 05 — Protezione storia SMB durante OTA (13/12/2026)
+
+P3/P2 rollback SMB: prima della selezione di un BIN OTA su unità con profilo/ricevuta SMB già presente, persistito backup_review_v1 e readback; al rientro nel firmware nuovo blocca nuove chiusure/pubblicazioni finché admin riconcilia tutti i mesi/destinazioni (anche legacy parziali). Conserva watermark e non blocca acquisizione o ritorno. Unità senza SMB non richiede conferma aggiuntiva. Scelta prudente: ogni OTA con SMB preconfigurato richiede verifica una tantum, perché i BIN firmati precedenti non attestano supporto watermark; flash manuale o rollback da firmware legacy senza questo marker richiedono riconciliazione esplicita esterna, non garantiti. Test NVS aggiornato, gate fisico OTA resta aperto.
+
 ## SPEC 05 — OTA guidato (13/12/2026)
 
 P3 UI: flusso C3 guidato da can_* reali, mostra soltanto azioni applicabili. Selezione BIN + conferma unica prepara HOLD e carica/verifica solo dopo nuovo readback lease/can_upload. Riavvio e rilascio USB restano espliciti. Dopo conferma app VALID il client riconcilia automaticamente soltanto CONFIRMED con can_ack=true e lease=false; se esito ignoto non ripete. Legacy UI invariata. Corretto messaggio recovery split e avvisi obsoleti PC. Niente modifica firme, lease, scadenze, endpoint, layout, chiavi o rollback. Test browser aggiornato per visibilità. P3 rete: riconnessione/backoff, AP protetto e conferma STA già esistono; nessun nuovo accoppiamento USB. Prove reali OTA/rete ancora necessarie.
