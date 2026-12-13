@@ -35,6 +35,38 @@ private:
     struct Slot{char token[65]{};uint32_t source=0,destination=0;uint64_t until=0;bool active=false;};
     Slot slots_[4]{};
 };
+// Physical authorization is RAM-only, bounded and never a login session.
+class AdminRecovery {
+public:
+    bool open(uint64_t now){
+        if(now>UINT64_MAX-300000)return false;
+        until_=now+300000;opened_=now;return true;
+    }
+    bool active(uint64_t now)const{return until_&&now>=opened_&&now<until_;}
+    void clear(){until_=opened_=0;}
+private:
+    uint64_t opened_=0,until_=0;
+};
+// Passwords cannot contain control characters, so LF is an unambiguous
+// separator. Require exact count, bounds and confirmation on the server.
+inline bool password_fields(char *body,size_t n,bool recovery,char *(&fields)[3],size_t (&lengths)[3]){
+    if(!body||n==0||n>191)return false;
+    const unsigned count=recovery?2:3;
+    unsigned index=0;fields[0]=body;
+    for(size_t i=0;i<n;++i){
+        const unsigned char ch=static_cast<unsigned char>(body[i]);
+        if(ch=='\n'){
+            if(index+1>=count)return false;
+            body[i]=0;fields[++index]=body+i+1;
+        }else{
+            if(ch<32||ch==127||++lengths[index]>63)return false;
+        }
+    }
+    if(index+1!=count)return false;
+    for(unsigned i=0;i<count;++i)if(lengths[i]<8)return false;
+    return lengths[count-2]==lengths[count-1]&&
+        equal_secret(fields[count-2],fields[count-1],lengths[count-1]);
+}
 inline bool c3_cookie(const char *header,char (&out)[65]){
     wipe_secret(out,sizeof(out));
     constexpr char prefix[]="smartusb_c3=";

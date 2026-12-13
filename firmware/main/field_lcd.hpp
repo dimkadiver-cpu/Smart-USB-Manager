@@ -123,7 +123,7 @@ public:
     }
     // New initial password: eight digits, rendered in a single large row.
     // Legacy formats remain supported for compatibility.
-    bool show_ap_credentials(PanelMode mode,const char *sd,const char *ssid,const char *password,const char *sta_ip){
+    bool show_ap_credentials(PanelMode mode,const char *sd,const char *ssid,const char *password,const char *sta_ip,bool reset_admin=false){
 #ifdef CONFIG_SMART_USB_POC_LCD
         if(!ready_||!ssid||!password||strlen(ssid)!=15)return false;
         const size_t n=strlen(password);
@@ -139,9 +139,13 @@ public:
         const char *network=dual?"STA":"AP";
         // PSK and SSID are immutable during this boot; cache only public state.
         if(drawn_&&ap_credentials_&&last_mode_==mode&&!strcmp(last_ip_,ip)&&
-           !strcmp(last_sd_,sd)&&!strcmp(last_network_,network))return true;
+           !strcmp(last_sd_,sd)&&!strcmp(last_network_,network)&&last_reset_admin_==reset_admin)return true;
         show(mode,ip,sd,network);
         const auto style=panel_style(mode);
+        if(reset_admin){
+            fill(0,0,113,14,0);
+            text(5,2,"RESET ADMIN",0xffff,2,2,1);
+        }
         fill(0,15,160,46,0);
         if(dual){
             char label[20]{};
@@ -169,17 +173,17 @@ public:
         }
         // Force a complete ordinary-state redraw when AP turns off.
         // Never cache any portion of the password in the LCD snapshot.
-        ap_credentials_=true;
+        ap_credentials_=true;last_reset_admin_=reset_admin;
         return true;
 #else
-        (void)mode;(void)sd;(void)ssid;(void)password;(void)sta_ip;return false;
+        (void)mode;(void)sd;(void)ssid;(void)password;(void)sta_ip;(void)reset_admin;return false;
 #endif
     }
 private:
     bool ready_=false,pwm_=false;
 #ifdef CONFIG_SMART_USB_POC_LCD
     char last_ip_[22]{},last_sd_[12]{},last_network_[5]{};
-    bool drawn_=false,rotated_=false,ap_credentials_=false;
+    bool drawn_=false,rotated_=false,ap_credentials_=false,last_reset_admin_=false;
     PanelMode last_mode_=PanelMode::ERROR;
     void invalidate(){drawn_=false;fill(0,0,160,80,0);}
     uint8_t last_brightness_=100;

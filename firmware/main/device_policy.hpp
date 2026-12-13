@@ -39,7 +39,7 @@ inline bool decode_device(uint64_t word, DeviceSettings &out) {
 inline uint32_t backlight_duty(uint8_t percent) {
     return (uint32_t(percent>100?100:percent)*256+50)/100;
 }
-enum class ButtonAction { NONE, WAKE, RETURN_WITHOUT_ARCHIVE, SETUP };
+enum class ButtonAction { NONE, WAKE, RETURN_WITHOUT_ARCHIVE, SETUP, RESET_ADMIN };
 inline ButtonAction button_action(uint32_t duration_ms) {
     // Measured only on release after debounce; never dispatch while held.
     if (duration_ms < 30) return ButtonAction::NONE;
@@ -51,7 +51,8 @@ inline ButtonAction c3_setup_button_action(uint32_t duration_ms){
     if(duration_ms<30)return ButtonAction::NONE;
     if(duration_ms<3000)return ButtonAction::WAKE;
     if(duration_ms<5000)return ButtonAction::NONE;
-    return ButtonAction::SETUP;
+    if(duration_ms<15000)return ButtonAction::SETUP;
+    return ButtonAction::RESET_ADMIN;
 }
 // Sample in a dedicated periodic context. Ignore boot-held and noisy presses;
 // a scheduling gap must not turn a short press into a destructive action.

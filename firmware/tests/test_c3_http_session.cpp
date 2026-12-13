@@ -36,4 +36,16 @@ int main(){
     assert(!c3_cookie("smartusb_c3=invalid",token));
     assert(!c3_cookie(nullptr,token));
     std::puts("PASS c3 pre-auth single-use, expiry, socket binding, cookie parsing");
+    AdminRecovery recovery;
+    assert(!recovery.active(0)&&recovery.open(1000));
+    assert(!recovery.active(999)&&recovery.active(300999)&&!recovery.active(301000));
+    recovery.clear();assert(!recovery.active(1001));
+    assert(!recovery.open(UINT64_MAX));
+    char payload[]="old-pass\nnew-pass\nnew-pass";
+    char *fields[3]{};size_t lengths[3]{};
+    assert(password_fields(payload,sizeof(payload)-1,false,fields,lengths));
+    assert(lengths[1]==8&&std::strcmp(fields[1],"new-pass")==0);
+    char bad[]="new-pass\nwrong-pw";
+    char *f2[3]{};size_t l2[3]{};
+    assert(!password_fields(bad,sizeof(bad)-1,true,f2,l2));
 }

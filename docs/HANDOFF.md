@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## Fix7 — implementazione cambio/recupero admin e AP off (13/12/2026)
+
+Incremento C3.3a implementato sul branch feature/firmware-foundation: mappa pulsante c3 >=15 s apre finestra RAM 300 s, LCD RESET ADMIN e modulo recupero da AP protetto; cambio ordinario da Sistema e diagnostica; comando AP off da STA; record v1/v2 e revoca sessione, senza reset dati. Test automatici da completare/verificare e collaudo fisico da eseguire; nessun flash/merge. Le evidenze Fix6 sotto restano le ultime fisiche.
+
 ## Ripartenza corrente — Fix6, rete locale e recupero admin (13/12/2026)
 
 **Questa sezione prevale su tutte le indicazioni di ripartenza precedenti.** Branch feature/firmware-foundation. Ultimo commit firmware 4e9acb56acbd1f108f7f74626a5f6ce8095da455 (Fix6 include Fix5 LCD e login SHA-256 rapido); [CI firmware 49117640886](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49117640886) verificata completed/success, 7/7. Utente riferisce completato aggiornamento, configurazione e salvataggio rete locale, AP spento automaticamente; dopo estrazione/reinserimento chiavetta si riconnette a Wi-Fi e mostra IP, accesso admin veloce. Recupero fisico >=5 s: AP ricompare, IP LAN resta accessibile e password admin funziona; tablet collegato a WPA2 AP con password funzionante. Questi sono riscontri utente, non log acquisiti: readback versione/slot/HOLD ancora da raccogliere; non è confermata autenticazione HTTP admin dal tablet né leggibilità completa LCD in AP+STA. Chiusura AP senza reboot attraverso Conferma e salva dalla STA spiegata ma non confermata come provata. Nessuna misura cronometrica della latenza.

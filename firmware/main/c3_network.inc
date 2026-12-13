@@ -78,7 +78,7 @@ static bool c3_apply_sta(const smartusb::StaProfile &p,bool keep_ap){
 }
 static bool c3_restore_network(){
     c3_trial.clear();smartusb::wipe_secret(&c3_candidate_network,sizeof(c3_candidate_network));
-    c3_ap_off_pending=false;c3_revoke();
+    c3_ap_off_pending=false;c3_admin_recovery.clear();c3_revoke();
     network_got_ip.store(false);esp_wifi_disconnect();
     c3_try_sta=false;
     // Keep protected AP available after unsuccessful trial.
@@ -117,7 +117,11 @@ static void c3_network_tick(){
         }
         if(c3_ap_off_pending&&c3_button_available&&!c3_trial.active()&&!c3_persistence_uncertain&&c3_protected_ap()){
             if(esp_wifi_set_mode(WIFI_MODE_STA)==ESP_OK){
-                c3_ap_off_pending=false;c3_recovery_active=false;c3_net_result="CONNECTED";
+                c3_ap_off_pending=false;c3_recovery_active=false;c3_admin_recovery.clear();c3_preauth.clear();
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+                c3_operator_tokens.clear();
+#endif
+                c3_net_result="CONNECTED";
             }
         }
         // Recovery AP is closed only after an explicit authenticated STA

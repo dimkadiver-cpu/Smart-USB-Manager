@@ -23,6 +23,8 @@ int main(){
     assert(c3_setup_button_action(4999)==ButtonAction::NONE);
     assert(c3_setup_button_action(5000)==ButtonAction::SETUP);
     assert(c3_setup_button_action(10000)==ButtonAction::SETUP);
+    assert(c3_setup_button_action(14999)==ButtonAction::SETUP);
+    assert(c3_setup_button_action(15000)==ButtonAction::RESET_ADMIN);
     DisplayPower p;
     p.activity(1000);
     assert(p.brightness(s,999999)==100);

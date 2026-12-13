@@ -11,7 +11,8 @@ static smartusb::c3::PreAuth c3_preauth;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 static smartusb::c3::PreAuth c3_operator_tokens;
 #endif
-static smartusb::AdminSession c3_admin;
+static smartusb::AdminSession c3_admin,c3_recovery_rate;
+static smartusb::c3::AdminRecovery c3_admin_recovery;
 static char c3_ap_name[22]{};
 static std::atomic<bool> c3_rf_ready{false};
 static std::atomic<bool> c3_tick_pending{false};
@@ -76,6 +77,7 @@ static smartusb::c3::Facts c3_request(httpd_req_t *req,uint32_t &src,uint32_t &d
     f.host_valid=c3_header(req,"Host",address);
     f.origin_valid=c3_header(req,"Origin",origin);
     f.configured=c3_factory.admin_configured;f.factory_setup=!f.configured;
+    f.admin_recovery=f.protected_ap&&c3_admin_recovery.active(c3_now());
     return f;
 }
 static esp_err_t c3_response(httpd_req_t *req,const char *status,const char *body,const char *type="text/plain"){
@@ -127,6 +129,7 @@ static void c3_render_network(){
     const bool ready=c3_sta_ready();
     const bool ap_active=c3_ap_on();
     const bool show_ap=ap_active&&c3_protected_ap();
+    const bool reset_admin=show_ap&&c3_admin_recovery.active(c3_now());
     const auto subnet=c3_sta_subnet();
     char ip[16]="OFFLINE";
     const char *network="OFF";
@@ -146,12 +149,12 @@ static void c3_render_network(){
     if(previous!=mode||strcmp(previous_ip,ip)||previous_ap!=show_ap){previous=mode;strcpy(previous_ip,ip);previous_ap=show_ap;display_power.activity(now);}
     field_lcd.rotate(device_settings.rotated);
     const char *sd=ownership.failed()?"SD ERR":ownership.owner()==Owner::USB_HOST?"SD HOST":ownership.owner()==Owner::FIRMWARE?"SD FAT":"SD ?";
-    if(!show_ap||!field_lcd.show_ap_credentials(mode,sd,c3_ap_name,c3_factory.ap_password,ready?ip:nullptr))
+    if(!show_ap||!field_lcd.show_ap_credentials(mode,sd,c3_ap_name,c3_factory.ap_password,ready?ip:nullptr,reset_admin))
         field_lcd.show(mode,ip,sd,network);
     if(field_lcd.pwm_ready())field_lcd.brightness((setup||show_ap)?device_settings.lcd_normal:display_power.brightness(device_settings,now));
     field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
 #else
-    if(!show_ap||!field_lcd.show_ap_credentials(mode,"SD ?",c3_ap_name,c3_factory.ap_password,ready?ip:nullptr))
+    if(!show_ap||!field_lcd.show_ap_credentials(mode,"SD ?",c3_ap_name,c3_factory.ap_password,ready?ip:nullptr,reset_admin))
         field_lcd.show(mode,ip,"SD ?",network);
 #endif
     const auto style=smartusb::panel_style(mode);
@@ -161,21 +164,21 @@ static esp_err_t c3_root(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);
     if(!smartusb::c3::allows(smartusb::c3::Access::LOCAL_PAGE,f))return c3_reject(req,"403 Forbidden","Local interface required");
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    if(f.configured&&strcmp(req->uri,"/setup")!=0)return c3_operator_page(req);
+    if(f.configured&&!f.admin_recovery&&strcmp(req->uri,"/setup")!=0)return c3_operator_page(req);
 #endif
     // Minimal initial commissioning UI only.
     static constexpr char page[]=R"HTML(<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Smart USB - Configurazione di prova</title><h1>Configurazione Smart USB</h1>
 <p>Configurazione iniziale. USB non disponibile durante HOLD.</p><p><a href="/report">Apri Smart USB Manager (profilo integrato)</a></p>
 <p id="state"></p><form id="form"><label>Password amministratore (8-63 byte) <input id="pw" type="password" autocomplete="off" required minlength="8" maxlength="63"></label>
-<button>Conferma</button></form><button id="logout" hidden>Esci</button>
+<button>Conferma</button></form><form id="resetForm" hidden autocomplete="off"><h2>RESET ADMIN</h2><p>Recupero autorizzato dal pulsante fisico per 5 minuti.</p><label>Nuova password <input id="resetPw" type="password" minlength="8" maxlength="63" required></label><label>Conferma nuova password <input id="resetAgain" type="password" minlength="8" maxlength="63" required></label><button>Imposta nuova password</button></form><button id="logout" hidden>Esci</button>
 <section id="network" hidden><h2>Rete Wi-Fi</h2><p id="networkState" role="status"></p>
 <form id="networkForm" hidden>
 <label>SSID <input id="ssid" required maxlength="32"></label>
 <label>Password Wi-Fi <input id="wifiPassword" type="password" autocomplete="off" required minlength="8" maxlength="63"></label>
 <label>Hostname <input id="hostname" required maxlength="31" pattern="[A-Za-z0-9-]+" placeholder="Nome univoco nella sede"></label>
 <button>Prova connessione (300 s)</button></form>
-<button id="cancelTrial" hidden>Annulla prova</button><button id="confirmSta" hidden>Conferma rete e chiudi AP</button>
+<button id="cancelTrial" hidden>Annulla prova</button><button id="confirmSta" hidden>Conferma rete e chiudi AP</button><button id="apOff" hidden>Disattiva Access Point</button>
 <p><a id="staLink" hidden rel="noreferrer">Apri indirizzo IP aziendale e accedi nuovamente</a></p>
 </section><p id="result" role="status"></p>
 <script>
@@ -186,7 +189,7 @@ async function challenge(){
  const r=await fetch('/api/c3/challenge',{headers:{'X-C3-Request':'yes'},cache:'no-store'});
  if(!r.ok)throw Error('Richiesta non disponibile');return r.json()
 }
-async function refresh(){try{const j=await challenge();pending=j;pendingAt=Date.now();configured=j.configured;if(!$('hostname').value)$('hostname').value=j.hostname;state.textContent=configured?'Accesso amministratore':'Imposta la password amministratore';return j}catch(e){result.textContent=e.message;throw e}}
+async function refresh(){try{const j=await challenge();pending=j;pendingAt=Date.now();configured=j.configured;if(!$('hostname').value)$('hostname').value=j.hostname;state.textContent=j.recovery?'Recupero password amministratore':configured?'Accesso amministratore':'Imposta la password amministratore';form.hidden=!!j.recovery;$('resetForm').hidden=!j.recovery;return j}catch(e){result.textContent=e.message;throw e}}
 function clearSession(){csrf='';logout.hidden=true;$('network').hidden=true}
 async function status(){
  if(!csrf||pollBusy||commandBusy)return;
@@ -198,7 +201,7 @@ async function status(){
   $('networkState').textContent=j.result+(j.sta_ip?' · IP '+j.sta_ip:'')+(j.trial?' · '+Math.ceil(j.remaining_ms/1000)+' s rimanenti':'');
   $('networkForm').hidden=j.via_sta||j.trial;
   $('cancelTrial').hidden=j.via_sta||!j.trial;
-  $('confirmSta').hidden=!j.via_sta||(!j.trial&&!j.ap_active);
+  $('confirmSta').hidden=!j.via_sta||!j.trial;$('apOff').hidden=!j.via_sta||j.trial||!j.ap_active;
   const link=$('staLink');link.hidden=j.via_sta||!j.sta_ip;
   if(!link.hidden&&/^(\d{1,3}\.){3}\d{1,3}$/.test(j.sta_ip))link.href='http://'+j.sta_ip+'/';
   else link.removeAttribute('href');
@@ -213,6 +216,20 @@ form.onsubmit=async e=>{
   const v=await r.json();csrf=v.csrf;logout.hidden=false;result.textContent='Accesso effettuato';
  }catch(e){result.textContent='Esito non verificato'}finally{password='';commandBusy=false;status()}
 };
+$('resetForm').onsubmit=async e=>{
+ e.preventDefault();if(commandBusy)return;
+ let password=$('resetPw').value,again=$('resetAgain').value;
+ $('resetPw').value='';$('resetAgain').value='';
+ if(password!==again){result.textContent='Password non coincidenti';return}
+ commandBusy=true;
+ try{
+  const j=await refresh();pending=null;
+  if(!j.recovery){result.textContent='Finestra scaduta. Ripetere il gesto fisico.';return}
+  const r=await fetch('/api/admin/password/recover',{method:'POST',headers:{'Content-Type':'text/plain','X-C3-Challenge':j.challenge},body:password+'\n'+again});
+  clearSession();result.textContent=r.ok?'Password modificata. Accedi nuovamente.':'Recupero non confermato ('+r.status+').';
+  await refresh();
+ }catch(e){result.textContent='Esito non verificato. Controllare prima di ripetere.'}finally{password='';again='';commandBusy=false}
+};
 async function networkCommand(path,body){
  if(commandBusy||!csrf)return;commandBusy=true;
  try{const headers={'X-CSRF-Token':csrf};if(body!==undefined)headers['Content-Type']='application/json';
@@ -225,6 +242,7 @@ $('networkForm').onsubmit=e=>{
 };
 $('cancelTrial').onclick=()=>networkCommand('cancel');
 $('confirmSta').onclick=()=>networkCommand('confirm');
+$('apOff').onclick=()=>networkCommand('ap-off');
 logout.onclick=async()=>{try{const r=await fetch('/api/admin/logout',{method:'POST',headers:{'X-CSRF-Token':csrf}});result.textContent=r.ok?'Sessione terminata':'Esito non verificato'}catch(e){result.textContent='Esito non verificato'}clearSession()};
 refresh().catch(()=>{});setInterval(status,2000);
 </script></html>)HTML";
@@ -237,11 +255,11 @@ static esp_err_t c3_challenge(httpd_req_t *req){
     if(!smartusb::c3::allows(smartusb::c3::Access::LOCAL_PAGE,f)||
        !c3_header(req,"X-C3-Request","yes")||req->content_len)
         return c3_reject(req,"403 Forbidden","Local request required");
-    char token[65]{},body[192]{};
+    char token[65]{},body[256]{};
     if(!c3_random_hex(token)||!c3_preauth.issue(token,src,dst,c3_now())){
         smartusb::wipe_secret(token,sizeof(token));return c3_reject(req,"429 Too Many Requests","Retry after challenge expiry");
     }
-    snprintf(body,sizeof(body),"{\"challenge\":\"%s\",\"configured\":%s,\"hostname\":\"smartusb-%s\"}",token,f.configured?"true":"false",c3_ap_name+9);
+    snprintf(body,sizeof(body),"{\"challenge\":\"%s\",\"configured\":%s,\"hostname\":\"smartusb-%s\",\"recovery\":%s}",token,f.configured?"true":"false",c3_ap_name+9,f.admin_recovery?"true":"false");
     smartusb::wipe_secret(token,sizeof(token));
     auto err=c3_response(req,"200 OK",body,"application/json");
     smartusb::wipe_secret(body,sizeof(body));return err;
@@ -312,6 +330,60 @@ static esp_err_t c3_login(httpd_req_t *req){
     if(err!=ESP_OK)c3_revoke();
     return err;
 }
+static esp_err_t c3_password_update(httpd_req_t *req){
+    using namespace smartusb::c3;
+    const bool recovery=strcmp(req->uri,"/api/admin/password/recover")==0;
+    uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);
+    if(recovery)c3_pre_facts(req,f,src,dst);else c3_session_facts(req,f,src,dst);
+    if(!allows(recovery?Access::ADMIN_RECOVERY:Access::ADMIN_AP_WRITE,f)||
+       !c3_header(req,"Content-Type","text/plain")||httpd_req_get_hdr_value_len(req,"Transfer-Encoding"))
+        return c3_reject(req,"403 Forbidden","Protected password change required");
+    if(ownership.busy()||ownership.failed()||c3_trial.active()||c3_persistence_uncertain)
+        return c3_reject(req,"409 Conflict","Operation unavailable");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!probe_ota_network_allowed())return c3_reject(req,"409 Conflict","Maintenance or storage operation active");
+#endif
+    auto &rate=recovery?c3_recovery_rate:c3_admin;
+    if(!rate.may_login(c3_now()))return c3_reject(req,"429 Too Many Requests","Retry later");
+    char body[192]{};char *fields[3]{};size_t lengths[3]{};
+    const size_t n=req->content_len;
+    size_t off=0;const auto deadline=c3_now()+5000;
+    if(n>0&&n<sizeof(body))while(off<n&&c3_now()<deadline){
+        const int got=httpd_req_recv(req,body+off,n-off);if(got<=0)break;
+        off+=static_cast<size_t>(got);
+    }
+    if(!n||n>=sizeof(body)||off!=n||!password_fields(body,n,recovery,fields,lengths)){
+        smartusb::wipe_secret(body,sizeof(body));rate.failed_login(c3_now());
+        return c3_reject(req,"400 Bad Request","Invalid password or confirmation");
+    }
+    if(!recovery&&!c3_verify_admin_login(fields[0],lengths[0])){
+        smartusb::wipe_secret(body,sizeof(body));rate.failed_login(c3_now());
+        return c3_reject(req,"403 Forbidden","Current password rejected");
+    }
+    auto next=c3_factory;uint8_t salt[admin_salt_bytes]{};
+    const unsigned i=recovery?0:1;
+    esp_fill_random(salt,sizeof(salt));
+    const bool derived=set_admin_digest(next,fields[i],lengths[i],salt);
+    smartusb::wipe_secret(salt,sizeof(salt));
+    if(!derived||!c3_rf_ready||!c3_ap_on()||!c3_protected_ap()||
+       (recovery&&!c3_admin_recovery.active(c3_now()))||
+       (!recovery&&!c3_session_facts(req,f,src,dst))){
+        smartusb::wipe_secret(body,sizeof(body));smartusb::wipe_secret(&next,sizeof(next));
+        return c3_reject(req,"409 Conflict","Password authorization expired or unavailable");
+    }
+    if(!c3_setup_store.change_admin(next,true)){
+        smartusb::wipe_secret(body,sizeof(body));smartusb::wipe_secret(&next,sizeof(next));
+        c3_admin_recovery.clear();c3_revoke();
+        c3_rf_ready=false;esp_wifi_stop();c3_clear_network_display();
+        return c3_reject(req,"503 Service Unavailable","Storage result uncertain; restart for recovery");
+    }
+    c3_factory=next;smartusb::wipe_secret(&next,sizeof(next));
+    c3_cache_admin_fast(c3_factory,fields[i],lengths[i]);
+    smartusb::wipe_secret(body,sizeof(body));c3_admin_recovery.clear();c3_revoke();
+    c3_render_network();
+    httpd_resp_set_hdr(req,"Set-Cookie","smartusb_c3=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
+    return c3_response(req,"200 OK","Password changed; login required");
+}
 static esp_err_t c3_logout(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);c3_session_facts(req,f,src,dst);
     if(req->content_len||!smartusb::c3::allows(smartusb::c3::Access::ADMIN_WRITE,f))
@@ -368,7 +440,7 @@ static esp_err_t c3_network_start(httpd_req_t *req){
     }
     c3_trial_assoc_epoch=c3_assoc_epoch.load();
     c3_candidate_network=candidate;smartusb::wipe_secret(&candidate,sizeof(candidate));
-    c3_ap_off_pending=false;c3_recovery_active=false;
+    c3_ap_off_pending=false;c3_recovery_active=false;c3_admin_recovery.clear();
     if(!c3_apply_sta(c3_candidate_network,true)){c3_restore_network();return c3_reject(req,"503 Service Unavailable","Trial failed; previous restored if available");}
     c3_net_result="CONNECTING";
     return c3_response(req,"202 Accepted","300 s trial; confirm from STA IP with new login");
@@ -404,6 +476,16 @@ static esp_err_t c3_network_confirm(httpd_req_t *req){
     if(err==ESP_OK){c3_proof_ip=proof_ip;c3_proof_epoch=proof_epoch;c3_ap_off_pending=true;}
     return err;
 }
+static esp_err_t c3_network_ap_off(httpd_req_t *req){
+    using namespace smartusb::c3;
+    uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);c3_session_facts(req,f,src,dst);
+    if(req->content_len||!allows(Access::ADMIN_STA_WRITE,f))
+        return c3_reject(req,"403 Forbidden","Authenticated STA required");
+    if(c3_trial.active()||!c3_has_active||!c3_ap_on()||!c3_sta_ready()||
+       c3_persistence_uncertain||!c3_button_available||!c3_protected_ap())
+        return c3_reject(req,"409 Conflict","AP shutdown unavailable");
+    return c3_network_confirm(req);
+}
 static esp_err_t c3_network_cancel(httpd_req_t *req){
     using namespace smartusb::c3;
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);c3_session_facts(req,f,src,dst);
@@ -429,7 +511,12 @@ static void c3_button_work(void *){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
         if(!probe_ota_network_allowed()){c3_button_queued.store(false);return;}
 #endif
+        const auto action=c3_button_action.load();
         if(c3_recover_ap()){
+            if(action==smartusb::ButtonAction::RESET_ADMIN&&c3_factory.admin_configured&&
+               !c3_trial.active()&&!c3_persistence_uncertain){
+                c3_preauth.clear();c3_admin_recovery.open(c3_now());
+            }
             display_power.activity(c3_now());
             c3_render_network();
         }
@@ -440,7 +527,7 @@ static void c3_button_sample(void *server){
     if(!c3_rf_ready)return;
     const auto now=c3_now();
     const auto action=c3_button_debounce.sample(gpio_get_level(GPIO_NUM_0)==0,now);
-    if((action!=smartusb::ButtonAction::SETUP&&action!=smartusb::ButtonAction::WAKE)||c3_button_queued.exchange(true))return;
+    if((action!=smartusb::ButtonAction::SETUP&&action!=smartusb::ButtonAction::RESET_ADMIN&&action!=smartusb::ButtonAction::WAKE)||c3_button_queued.exchange(true))return;
     c3_button_action.store(action);
     c3_button_release.store(static_cast<uint32_t>(now));
     if(httpd_queue_work(static_cast<httpd_handle_t>(server),c3_button_work,nullptr)!=ESP_OK)
@@ -459,6 +546,7 @@ static bool c3_start_button(httpd_handle_t server){
 static void c3_tick_work(void *){
     if(!c3_rf_ready){c3_tick_pending.store(false);return;}
     c3_network_tick();
+    if(!c3_admin_recovery.active(c3_now())||!c3_ap_on()||!c3_protected_ap())c3_admin_recovery.clear();
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     c3_clock_tick();
     probe_ota_tick();
@@ -508,6 +596,9 @@ static bool c3_start_setup(){
         {"/",HTTP_GET,c3_root},{"/api/c3/challenge",HTTP_GET,c3_challenge},
         {"/api/admin/setup",HTTP_POST,c3_setup},{"/api/admin/login",HTTP_POST,c3_login},
         {"/api/admin/status",HTTP_GET,c3_admin_status},{"/api/admin/logout",HTTP_POST,c3_logout},
+        {"/api/admin/password/change",HTTP_POST,c3_password_update},
+        {"/api/admin/password/recover",HTTP_POST,c3_password_update},
+        {"/api/admin/network/ap-off",HTTP_POST,c3_network_ap_off},
         {"/api/admin/network/trial",HTTP_POST,c3_network_start},
         {"/api/admin/network/confirm",HTTP_POST,c3_network_confirm},
         {"/api/admin/network/cancel",HTTP_POST,c3_network_cancel}

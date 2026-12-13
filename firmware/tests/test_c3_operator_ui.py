@@ -55,4 +55,10 @@ assert "if(state==LoadState::VALID)" in fast_login
 assert fast_login.index("return ok;") < fast_login.index("if(!verify_admin(c3_factory,p,n))") < fast_login.index("c3_cache_admin_fast(c3_factory,p,n)")
 assert "c3_admin.may_login(c3_now())" in setup and "c3_admin.failed_login(c3_now())" in setup
 assert "c3_read_password(req,password,n)&&c3_verify_admin_login(password,n)" in setup
+for path in ('/api/admin/password/change','/api/admin/network/ap-off'):
+    assert f'"{path}"' in setup and f'"{path}"' in src
+assert '"/api/admin/password/recover"' in setup
+assert "c3_admin_recovery.active(c3_now())" in setup
+assert "c3_setup_store.change_admin(next,true)" in setup
+assert "c3_admin_recovery.clear();c3_revoke();" in setup
 print("PASS C3 operator HTTP integration contract (static); physical validation outstanding")

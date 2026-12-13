@@ -52,6 +52,16 @@ int main(){
         if(r.method==Method::POST&&std::strncmp(r.path,"/api/admin/firmware/",20)==0)
             assert(!allows(r.access,f));
     assert(!allows(Access::SETUP,f));
+    assert(allows(classify(Method::POST,"/api/admin/password/change"),f));
+    assert(!allows(Access::ADMIN_RECOVERY,f));
+    f.admin_session=false;f.admin_recovery=true;
+    assert(allows(classify(Method::POST,"/api/admin/password/recover"),f));
+    assert(!allows(Access::ADMIN_READ,f)&&!allows(Access::ADMIN_WRITE,f));
+    f.interface=Interface::STA;
+    assert(!allows(Access::ADMIN_RECOVERY,f));
+    f.interface=Interface::AP;f.csrf_valid=false;
+    assert(!allows(Access::ADMIN_RECOVERY,f));
+    f.csrf_valid=true;f.admin_recovery=false;
     f.configured=false;f.factory_setup=true;f.admin_session=false;
     assert(allows(classify(Method::POST,"/api/admin/setup"),f));
     assert(!allows(Access::ADMIN_LOGIN,f));
