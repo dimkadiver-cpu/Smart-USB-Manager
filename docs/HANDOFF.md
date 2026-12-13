@@ -1,5 +1,12 @@
 # Handoff — Smart USB Manager
 
+## SPEC 06 — Readback fisico e release di prova (13/12/2026)
+
+- CI del commit `da217f0749ddb27a8a8694b0c36178d8d79935c0`: firmware 49160575975 e browser 49160575961, 8/8 job PASS. Build locale PC_TEST_ONLY, app 1511424 byte, SHA256 dc7f9f44797c52f57c2f3b886e5504f45d1263aab8d8f237915ab8414bd6af87; espsecure blocco RSA 0 valido con chiave pubblica fornita. Utente riferisce recupero consultazione prima del flash.
+- Readback post installazione: `ota-l1-c3-da217f0749dd`, running=selected=0, READY/IDLE, owner USB_HOST, busy/error false, HOLD false, consultation_interrupted/storage_recovery_required false, STA 192.168.1.214 connessa, AP off, heap_free 239484. Qualificazione PC non ancora attiva (operator_pc_ready=false); nessuna nuova chiusura o OTA fisica dimostrata.
+- **Blocco pull HTTPS attuale:** clock_ready=false, local_date vuota. Nessuna prova di raggiungibilità GitHub. Serve ora DHCP NTP valida per il client TLS esistente; non disabilitare verifica dei certificati. Verificare rete e NTP prima del download, senza confondere il fallback manuale con il test pull.
+- Candidato release di prova: sola modifica visibile del titolo UI da "Aggiornamento da GitHub" a "Aggiornamento firmware online", allineata al mockup, test browser aggiornato. Nessun cambiamento del protocollo OTA. Dopo CI, build e firma locali del nuovo commit, prepare_c3_release.py, pubblicazione esplicita dei soli due asset, prova pull A→B su PC e SD di prova con safe eject e nuova qualificazione. Non usare il TL2310 prima del gate dedicato. Nessuna release pubblicata né merge.
+
 SPEC 06 follow-up: abilitati workflow push sul branch dedicato; test browser pull con NTP assente, manifest confermato, download senza BIN locale, annullamento senza reboot; controlli statici e access policy. Response possiede buffer TLS/redirect fino a cleanup. Il candidato SPEC 05 cc26b9a risulta CI firmware e Report Manager completed/success; non modificato da questa estensione. CI SPEC 06 da verificare.
 
 ## SPEC 06 — OTA pull GitHub (branch separato)

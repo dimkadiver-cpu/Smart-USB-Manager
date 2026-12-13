@@ -358,6 +358,7 @@ const test=async function(csv,fieldMode){
       $("#secure-ota-confirm").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
       await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_release);
       assert(otaCalls.join(",")==="maintenance,upload,reboot,confirm,acknowledge","guided OTA never releases USB automatically");
+      assert(releaseOtaPanel.querySelector("h3").textContent==="Aggiornamento firmware online","visible OTA release label");
       // GitHub pull: no local file required; unavailable clock does not enter HOLD.
       otaCalls.length=0;
       $("#release-ota-check").click();await until(()=>!secureBusy&&!secureRefreshing&&$("#release-ota-info").textContent.includes("NTP"));
