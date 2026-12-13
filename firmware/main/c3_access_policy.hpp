@@ -54,6 +54,8 @@ inline constexpr Route routes[] = {
     {Method::GET,"/api/admin/firmware",Access::ADMIN_READ},
     {Method::POST,"/api/admin/firmware/maintenance",Access::ADMIN_STA_WRITE},
     {Method::POST,"/api/admin/firmware/upload",Access::ADMIN_STA_WRITE},
+    {Method::POST,"/api/admin/firmware/release-check",Access::ADMIN_STA_WRITE},
+    {Method::POST,"/api/admin/firmware/release-download",Access::ADMIN_STA_WRITE},
     {Method::POST,"/api/admin/firmware/cancel",Access::ADMIN_STA_WRITE},
     {Method::POST,"/api/admin/firmware/reboot",Access::ADMIN_STA_WRITE},
     {Method::POST,"/api/admin/firmware/confirm",Access::ADMIN_STA_WRITE},

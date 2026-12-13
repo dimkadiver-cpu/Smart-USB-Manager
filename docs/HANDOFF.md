@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## SPEC 06 — OTA pull GitHub (branch separato)
+
+Implementato candidato download diretto da release pubblica, check e download espliciti admin STA, TLS CA/clock, manifest tag e digest, riuso OtaStage/HOLD/lease/rollback. Nessuna pubblicazione o flash. Conservato feature/firmware-foundation per collaudo SPEC 05. CI e prova PC/HTTPS ancora aperte. Se NTP DHCP o Internet non disponibili, mantenere OTA manuale. [SPEC 06](specs/06-github-release-ota.md).
+
 ## Stato consolidato del candidato (13/12/2026)
 
 **Commit codice da collaudare:** `cc26b9a880e888e32fecd8fbb6c881e42869264b`. Un eventuale commit solo documentale successivo non modifica il candidato. Build locale con chiavi esistenti, nessun flash/merge eseguito da remoto.

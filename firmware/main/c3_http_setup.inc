@@ -122,6 +122,7 @@ static bool c3_pre_facts(httpd_req_t *req,smartusb::c3::Facts &f,uint32_t src,ui
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 #include "c3_ota_transport.inc"
 #include "c3_backup.inc"
+#include "c3_release_ota.inc"
 #include "c3_field_routes.inc"
 #endif
 static bool c3_read_password(httpd_req_t *req,char (&password)[64],size_t &n){
@@ -646,6 +647,8 @@ static bool c3_start_setup(){
         {"/api/admin/firmware",HTTP_GET,probe_ota_status},
         {"/api/admin/firmware/maintenance",HTTP_POST,probe_ota_enter},
         {"/api/admin/firmware/upload",HTTP_POST,probe_ota_upload},
+        {"/api/admin/firmware/release-check",HTTP_POST,c3_release_ota_check},
+        {"/api/admin/firmware/release-download",HTTP_POST,c3_release_ota_download},
         {"/api/admin/firmware/cancel",HTTP_POST,probe_ota_cancel},
         {"/api/admin/firmware/reboot",HTTP_POST,probe_ota_reboot},
         {"/api/admin/firmware/confirm",HTTP_POST,probe_ota_confirm},

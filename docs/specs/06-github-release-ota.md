@@ -1,0 +1,14 @@
+# SPEC 06 — OTA da GitHub Releases (13/12/2026)
+
+Approvata direzione: scaricare il firmware direttamente dalla chiavetta, senza trasferire a mano il BIN al PC della sede. Branch separato dal candidato SPEC 05 per non alterare il collaudo del 14/12. Candidato esclusivamente PC_TEST_ONLY, nessun rilascio Hach.
+
+## Contratto
+- Repo pubblico dimkadiver-cpu/Smart-USB-Manager; feed fisso GitHub Releases latest/download/smartusb-ota.txt. Release pubblicata esplicitamente dall'amministratore del progetto, non a ogni commit. Tag c3-<12 caratteri SHA>, asset firmato smart_usb_manager.bin e manifest ASCII canonico. Nessuna chiave privata, token GitHub, configurazione o dati laboratorio in release.
+- Check su richiesta admin STA: confronto identità (versione diversa, non ordinamento cronologico dei commit). Nessuna scrittura flash/SD, nessuna manutenzione automatica. Mostrare versione, dimensione e stato. Il feed latest deve essere gestito dal pubblicatore; un tag più vecchio pubblicato come latest può essere proposto, non anti-rollback.
+- Scarica e verifica: conferma esplicita, guardie PC/espulsione/HOLD/lease esistenti, nuova verifica manifest del tag esatto, streaming HTTPS in blocchi 4 KiB nello slot inattivo con OtaStage esistente. Rifiutare redirect non HTTPS o host non approvati, lunghezze fuori limite, digest o versione differenti, firma non valida. Nessun URL scelto dal browser. Nessun riavvio implicito.
+- TLS client con CA bundle ESP-IDF e ora DHCP NTP confermata. HTTP locale amministrativo invariato. Internet/DNS/HTTPS e NTP devono essere disponibili secondo IT. Non disabilitare verifica CA, hostname o data; non modificare l'orologio o usare NTP pubblico per aggirare policy. Se impossibile, OTA manuale via browser resta il fallback.
+- Conferma riavvio, login e conferma firmware/ack, ritorno acquisizione espliciti come SPEC 05. Timeout/errore durante staging conserva HOLD e immagine precedente. Nessuna OTA mentre USB è assegnata all'host, nessuna modifica al rollback o alla storia SMB.
+- Nessuna pubblicazione reale o firma in CI. Chiave esistente sul PC. Helper genera soltanto i due asset di release da pacchetto verificato. Dopo gate PC/OTA e autorizzazione, pubblicazione release manuale. Unità nuove richiedono almeno una versione con questo client; installarla una volta via OTA manuale/seriale autorizzato.
+
+## Gate
+Test policy host, CI build C3 e browser, poi su PC/SD sacrificabile: check mentre acquisizione senza distacco; NTP assente, rete senza Internet, manifest invalido, versione corrente, download interrotto, hash/firma non validi, immagine diversa da manifest, successo e rollback. Misurare risorse TLS/flash e timeout. Non usare sul TL2310 prima del gate dedicato. Riferimenti: https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases ; https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32/api-reference/protocols/esp_http_client.html .
