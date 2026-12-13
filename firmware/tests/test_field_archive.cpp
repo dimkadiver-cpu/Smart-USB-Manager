@@ -57,6 +57,10 @@ int main(){
     assert(regular(root+"/logger/POC.CSV"));
     assert(!safe_to_return(root+"/work"));
     assert(cumulative_payload_ok(payload)&&cumulative_payload_ok(HEADER));
+    const string field_payload=string(HEADER)+"11/12/2026;08:49:30;vasiok;<0.1;TEST;13/12/2026;;\r\n"
+        "11/12/2026;09:25:32;1146430;<0.1;TEST;13/12/2026;;\r\n"
+        "11/12/2026;09:26:30;1145843;<0.1;TEST;13/12/2026;;\r\n";
+    assert(cumulative_payload_ok(field_payload));
     assert(!cumulative_payload_ok(string(HEADER)+"a;b\r\n"));
     assert(!cumulative_payload_ok(string(HEADER)+HEADER));
     // Real-layout PC-only candidate, marker required, exact corrected bytes,
@@ -83,6 +87,14 @@ int main(){
     const Corrections edits={{"Test.csv",{{1,"old","001"}}}};
     assert(!strcmp(run(pc,"12345678","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits),"TEST_MARKER_REQUIRED"));
     assert(save(pc+"/C3-PC-TEST.txt","SMARTUSB-C3-PC-TEST\n"));
+    const string lock=pc+"/logger/.~lock.Test.csv#";
+    assert(save(lock,"lock fixture"));
+    vector<string> selected;
+    assert(!names(pc+"/logger",selected)); // isolated workflow still fails closed
+    assert(names(pc+"/logger",selected,MAX_FILES,true)&&selected.size()==2);
+    assert(save(pc+"/logger/.unsupported.csv","invalid CSV"));
+    assert(!names(pc+"/logger",selected,MAX_FILES,true));
+    assert(unlink((pc+"/logger/.unsupported.csv").c_str())==0);
     cut=3;
     assert(!strcmp(run(pc,"12345678","2026-12",payload,interrupt,Mode::PC_WORKFLOW,edits),"INJECTED_STOP"));
     assert(!safe_to_return(work_root(pc,Mode::PC_WORKFLOW)));
@@ -91,6 +103,7 @@ int main(){
     assert(!strcmp(run(pc,"12345678","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits),"DONE"));
     assert(safe_to_return(work_root(pc,Mode::PC_WORKFLOW)));
     assert(absent(pc+"/logger/Test.csv")&&absent(pc+"/logger/Other.csv"));
+    assert(regular(lock)&&small(lock,actual,100)&&actual=="lock fixture");
     assert(small(pc+"/Backup/2026/12/Originali/Test.csv",actual,10000)&&actual==h+reading("001"));
     assert(small(pc+"/Backup/2026/12/Originali/Other.csv",actual,10000)&&actual==h+reading("002"));
     assert(small(pc+"/Backup/2026/12/2026-12.csv",actual,10000)&&actual==payload);

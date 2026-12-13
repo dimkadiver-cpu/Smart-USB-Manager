@@ -70,6 +70,14 @@ static esp_err_t c3_operator_page(httpd_req_t *req){
     httpd_resp_set_hdr(req,"Referrer-Policy","no-referrer");
     return field_page_handler(req);
 }
+// Last close checkpoint/result only: no payload, filenames or credentials.
+static const char *c3_close_stage="IDLE",*c3_close_result="NONE";
+static unsigned c3_close_attempts=0;
+static void c3_close_trace(const char *stage){
+    c3_close_stage=stage;
+    ESP_LOGI(TAG,"PC close: %s stack=%u heap=%u",stage,
+        unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(esp_get_free_heap_size()));
+}
 static esp_err_t c3_operator_status(httpd_req_t *req){
     using namespace smartusb::c3;
     if(!c3_field_allowed(req))return c3_reject(req,"403 Forbidden","Local operator required");
@@ -99,8 +107,8 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         last_verified[4]='-';last_verified[5]=char('0'+month/10);
         last_verified[6]=char('0'+month%10);
     }
-    char body[1200]{};
-    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s}",
+    char body[1500]{};
+    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u}",
         owner_name(),ownership.busy()?"true":"false",ownership.failed()?"true":"false",
         ip,sta?"true":"false",ap?"true":"false",c3_trial.active()?"true":"false",
         c3_net_result,runtime_storage_allowed?"true":"false",
@@ -114,7 +122,9 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         static_cast<unsigned long>(field_revision),
         !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false",pc_workflow?"true":"false",
         c3_pc_operator_ready()?"true":"false",clock?"true":"false",current,c3_backup_result,c3_backup_month,last_verified,
-        static_cast<unsigned long>(receipt.epoch),receipt_state==ReceiptState::INVALID?"true":"false");
+        static_cast<unsigned long>(receipt.epoch),receipt_state==ReceiptState::INVALID?"true":"false",
+        c3_close_stage,c3_close_result,c3_close_attempts,int(esp_reset_reason()),
+        unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(esp_get_free_heap_size()));
     return c3_response(req,"200 OK",body,"application/json");
 }
 static esp_err_t c3_diagnostics(httpd_req_t *req){
@@ -188,7 +198,7 @@ static bool c3_pc_sources(const cJSON *sources,const std::string &job,const std:
         if(!load_plan(work,month,plan,had_old))return false;
         for(const auto &item:plan)expected.push_back(item.source);
         std::sort(expected.begin(),expected.end());
-    }else if(!names("/sd/logger",expected))return false;
+    }else if(!names("/sd/logger",expected,MAX_FILES,true))return false;
     if(expected.size()!=static_cast<size_t>(cJSON_GetArraySize(sources)))return false;
     for(size_t i=0;i<expected.size();++i){
         const auto *item=cJSON_GetArrayItem(sources,static_cast<int>(i));
@@ -229,13 +239,15 @@ static bool c3_pc_edits(const cJSON *array,smartusb::archive_test::Corrections &
 }
 static esp_err_t c3_pc_close(httpd_req_t *req){
     using namespace smartusb::archive_test;
+    ++c3_close_attempts;c3_close_result="NONE";c3_close_trace("REQUEST_RECEIVED");
     if(!c3_storage_command_allowed(req)||!field_request(req)||!field_revision_matches(req)||
        !c3_header(req,"X-Field-Write","close-test")||!c3_header(req,"Content-Type","application/json"))
-        return c3_reject(req,"403 Forbidden","Authorized current PC-test consultation required");
-    if(!ownership.begin_io())return c3_reject(req,"409 Conflict","FAT unavailable");
+        {c3_close_result="ACCESS_OR_REVISION_REJECTED";return c3_reject(req,"403 Forbidden","Authorized current PC-test consultation required");}
+    if(!ownership.begin_io()){c3_close_result="FAT_UNAVAILABLE";return c3_reject(req,"409 Conflict","FAT unavailable");}
     if(!test_marker("/sd",Mode::PC_WORKFLOW)||!safe_to_return("/sd/FieldTest/work")){
-        ownership.end_io();return c3_reject(req,"409 Conflict","PC workflow marker or isolated work reconciliation required");
+        c3_close_result="MARKER_OR_PENDING_WORK";ownership.end_io();return c3_reject(req,"409 Conflict","PC workflow marker or isolated work reconciliation required");
     }
+    c3_close_trace("READING_JSON");
     cJSON *root=field_read_json(req,49152);
     const auto *job=cJSON_GetObjectItemCaseSensitive(root,"job");
     const auto *month=cJSON_GetObjectItemCaseSensitive(root,"month");
@@ -248,14 +260,17 @@ static esp_err_t c3_pc_close(httpd_req_t *req){
         !absent(work_root("/sd",Mode::PC_WORKFLOW)+"/"+job->valuestring);
     const bool month_ok=cJSON_IsString(month)&&smartusb::c3::closure_month_allowed(
         month->valuestring,synced_month,existing_job,!c3_operator_command(req));
-    if(!month_ok)result="CLOCK_OR_MONTH_REQUIRED";
-    if(month_ok&&cJSON_IsObject(root)&&cJSON_GetArraySize(root)==5&&cJSON_IsString(job)&&cJSON_IsString(month)&&
-       cJSON_IsString(payload)&&cumulative_payload_ok(payload->valuestring)&&
-       c3_pc_sources(cJSON_GetObjectItemCaseSensitive(root,"sources"),job->valuestring,month->valuestring)&&
-       c3_pc_edits(cJSON_GetObjectItemCaseSensitive(root,"corrections"),corrections)){
+    c3_close_trace("VALIDATING_JSON");
+    if(!cJSON_IsObject(root)||cJSON_GetArraySize(root)!=5)result="INVALID_JSON_BODY";
+    else if(!cJSON_IsString(job)||!valid_job(job->valuestring))result="INVALID_JOB";
+    else if(!month_ok)result="CLOCK_OR_MONTH_REQUIRED";
+    else if(!cJSON_IsString(payload)||!cumulative_payload_ok(payload->valuestring))result="INVALID_CUMULATIVE_PAYLOAD";
+    else if(!c3_pc_sources(cJSON_GetObjectItemCaseSensitive(root,"sources"),job->valuestring,month->valuestring))result="INVALID_SOURCE_LIST";
+    else if(!c3_pc_edits(cJSON_GetObjectItemCaseSensitive(root,"corrections"),corrections))result="INVALID_ID_CORRECTIONS";
+    else{
         panel_work=smartusb::PanelWork::ARCHIVE;
         refresh_field_led();
-        result=run("/sd",job->valuestring,month->valuestring,payload->valuestring,nullptr,Mode::PC_WORKFLOW,corrections);
+        result=run("/sd",job->valuestring,month->valuestring,payload->valuestring,nullptr,Mode::PC_WORKFLOW,corrections,c3_close_trace);
         panel_work=smartusb::PanelWork::NONE;
     }
     const bool archived=!strcmp(result,"DONE")||!strcmp(result,"ALREADY_DONE");
@@ -263,17 +278,22 @@ static esp_err_t c3_pc_close(httpd_req_t *req){
     if(archived){
         // No stale retry may create a new job after the completed temporary
         // directory has been deleted. Keep HOLD on interrupted cleanup.
+        c3_close_trace("CLEANING_TRANSACTION");
         field_revision=esp_random();
         cleaned=cleanup_completed_pc("/sd",job->valuestring,month->valuestring,payload->valuestring,corrections);
     }
     if(root)cJSON_Delete(root);
     ownership.end_io();refresh_field_led();
+    c3_close_result=result;
     if(!archived)return c3_reject(req,"409 Conflict",result);
-    if(!cleaned)return c3_reject(req,"409 Conflict","ARCHIVE_DONE_CLEANUP_PENDING");
+    if(!cleaned){c3_close_result="ARCHIVE_DONE_CLEANUP_PENDING";return c3_reject(req,"409 Conflict",c3_close_result);}
+    c3_close_trace("RESTORING_USB");
     const auto returned=field_return_command();
-    if(returned!=FieldReturn::OK)
-        return c3_reject(req,"409 Conflict","ARCHIVE_DONE_USB_NOT_RESTORED");
-    return c3_response(req,"200 OK","ARCHIVE_DONE_USB_RESTORED");
+    if(returned!=FieldReturn::OK){
+        c3_close_result="ARCHIVE_DONE_USB_NOT_RESTORED";return c3_reject(req,"409 Conflict",c3_close_result);
+    }
+    c3_close_trace("COMPLETED");c3_close_result="ARCHIVE_DONE_USB_RESTORED";
+    return c3_response(req,"200 OK",c3_close_result);
 }
 
 // Separate operator routes exercise the production role boundary on a qualified

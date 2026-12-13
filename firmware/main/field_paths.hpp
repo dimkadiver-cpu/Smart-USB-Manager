@@ -3,6 +3,12 @@
 #include <cstddef>
 namespace smartusb {
 constexpr size_t FIELD_PATH_MAX=192;
+inline bool csv_suffix(const char *s) {
+    const size_t n=std::strlen(s);
+    if(n<4)return false;
+    const char *e=s+n-4;
+    return e[0]=='.'&&(e[1]=='c'||e[1]=='C')&&(e[2]=='s'||e[2]=='S')&&(e[3]=='v'||e[3]=='V');
+}
 inline bool csv_name(const char *s) {
     const size_t n=std::strlen(s);
     if(n<5 || n>100 || s[0]=='.' || s[0]==' ' || s[n-5]==' ' || s[n-5]=='.') return false;
@@ -10,8 +16,7 @@ inline bool csv_name(const char *s) {
         const unsigned char c=s[i];
         if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c=='.'||c==' '||c=='('||c==')')) return false;
     }
-    const char *e=s+n-4;
-    return e[0]=='.'&&(e[1]=='c'||e[1]=='C')&&(e[2]=='s'||e[2]=='S')&&(e[3]=='v'||e[3]=='V');
+    return csv_suffix(s);
 }
 inline bool year_name(const char *s) {
     if(std::strlen(s)!=4 || std::strcmp(s,"0000")==0) return false;

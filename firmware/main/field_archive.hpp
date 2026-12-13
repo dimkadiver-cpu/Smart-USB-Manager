@@ -117,13 +117,14 @@ inline bool valid_job(const string &j){
     for(char c:j)if(hex_digit(c)<0)return false;
     return true;
 }
-inline bool names(const string &dir,vector<string> &out,size_t limit=MAX_FILES){
+inline bool names(const string &dir,vector<string> &out,size_t limit=MAX_FILES,bool ignore_non_csv=false){
     DIR *d=opendir(dir.c_str());if(!d)return false;
     bool good=true;out.clear();
     for(;;){errno=0;dirent *e=readdir(d);if(!e){good=errno==0;break;}
         string n=e->d_name;
         if(n=="."||n=="..")continue;
-        // Test folder intentionally contains only CSVs. Do not ignore unexpected data.
+        // PC logger shares the same CSV filter as consultation; isolated test folders remain strict.
+        if(ignore_non_csv&&!smartusb::csv_suffix(n.c_str()))continue;
         if(!csv_name(n.c_str())||!regular(dir+"/"+n)||out.size()>=limit){good=false;break;}
         for(const auto &prior:out)if(strcasecmp(prior.c_str(),n.c_str())==0)good=false;
         if(!good)break;
@@ -286,7 +287,8 @@ inline bool load_plan(const string &work,const string &month,vector<Item> &plan,
 // Returns a stable status string, never reports success after partial work.
 inline const char *run(const string &root,const string &job,const string &month,const string &payload,
                        bool (*stop)(int)=nullptr,Mode mode=Mode::FIELD_TEST,
-                       const Corrections &corrections={}){
+                       const Corrections &corrections={},void (*trace)(const char *)=nullptr){
+    if(trace)trace("VALIDATING_TRANSACTION");
     if(!test_marker(root,mode))return "TEST_MARKER_REQUIRED";
     if(mode==Mode::PC_WORKFLOW&&!absent(cleanup_marker(root)))return "CLEANUP_PENDING";
     string edits_manifest;
@@ -297,17 +299,19 @@ inline const char *run(const string &root,const string &job,const string &month,
     const string src=root+"/logger",backup=root+"/Backup",year=backup+"/"+month.substr(0,4),
       dest=year+"/"+month.substr(5),raw=dest+"/Originali",cumulative=dest+"/"+month+".csv",
       jobs=work_root(root,mode),work=jobs+"/"+job;
+    if(trace)trace("CREATING_DIRECTORIES");
     if(!directory(src)||!mkdir_ok(backup)||!mkdir_ok(year)||!mkdir_ok(dest)||!mkdir_ok(raw)||!mkdir_ok(jobs))return "DIRECTORY_ERROR";
     vector<Item> plan;bool had_old=false;
     if(absent(work)){
         // Stop even for an incomplete staging job. No new closure until
         // all earlier work is reconciled.
         if(!safe_to_return(jobs))return "OTHER_JOB_PENDING";
-        vector<string> list;if(!names(src,list)||list.empty())return "NO_OR_INVALID_CSV";
+        vector<string> list;if(!names(src,list,MAX_FILES,mode==Mode::PC_WORKFLOW)||list.empty())return "NO_OR_INVALID_CSV";
         for(const auto &file:corrections)
             if(std::find(list.begin(),list.end(),file.name)==list.end())return "EDIT_SOURCE_MISSING";
         had_old=!absent(cumulative);
         if(had_old&&(!regular(cumulative)||!header_ok(cumulative)))return "INVALID_CUMULATIVE";
+        if(trace)trace("STAGING_FILES");
         if(!mkdir_ok(work)||!mkdir_ok(work+"/raw")||
            (!corrections.empty()&&!mkdir_ok(work+"/corrected")))return "WORK_ERROR";
         string manifest="V1\t"+month+"\t"+(had_old?"1\n":"0\n");
@@ -325,6 +329,7 @@ inline const char *run(const string &root,const string &job,const string &month,
         bool good=(!had_old||append_file(f,work+"/old"))&&append_file(f,work+"/payload",had_old?sizeof(HEADER)-1:0);
         if(!close_write(f,good)||!header_ok(work+"/new")||!save(work+"/ready","READY\n"))return "STAGE_NEW_ERROR";
     }
+    if(trace)trace("VERIFYING_STAGING");
     string saved,ready;
     if(!small(work+"/ready",ready,16)||ready!="READY\n"||
        !small(work+"/payload",saved,MAX_PAYLOAD)||saved!=payload||!load_plan(work,month,plan,had_old))return "INCOMPLETE_OR_CONFLICTING_JOB";
@@ -345,7 +350,7 @@ inline const char *run(const string &root,const string &job,const string &month,
         return "ALREADY_DONE";
     }
     vector<string> current_names;
-    if(!names(src,current_names))return "SOURCE_LIST_ERROR";
+    if(!names(src,current_names,MAX_FILES,mode==Mode::PC_WORKFLOW))return "SOURCE_LIST_ERROR";
     for(const auto &n:current_names){
         bool planned=false;for(const auto &p:plan)if(p.source==n)planned=true;
         if(!planned)return "UNEXPECTED_SOURCE";
@@ -360,6 +365,7 @@ inline const char *run(const string &root,const string &job,const string &month,
             if(!equal(raw+"/"+p.destination,publish_source(work,p.source,corrections)))
                 return "MISSING_SOURCE_UNVERIFIED";
     }
+    if(trace)trace("PUBLISHING_ORIGINALS");
     if(stop&&stop(1))return "INJECTED_STOP";
     for(const auto &p:plan){
         const string stage=work+"/raw/"+p.source,target=raw+"/"+p.destination,source=src+"/"+p.source;
@@ -368,6 +374,7 @@ inline const char *run(const string &root,const string &job,const string &month,
         if(absent(target)){if(!copy_new(published,target))return "PUBLISH_RAW_ERROR";}
         else if(!equal(published,target))return "ORIGINAL_CONFLICT";
     }
+    if(trace)trace("PUBLISHING_CUMULATIVE");
     if(stop&&stop(2))return "INJECTED_STOP";
     if(!equal(cumulative,work+"/new")){
         if(!absent(cumulative)){
@@ -376,9 +383,11 @@ inline const char *run(const string &root,const string &job,const string &month,
         }else if(had_old&&!equal(work+"/previous",work+"/old"))return "PREVIOUS_NOT_VERIFIED";
         if(!copy_new(work+"/new",cumulative))return "PUBLISH_CUMULATIVE_ERROR";
     }
+    if(trace)trace("VERIFYING_ARCHIVE");
     if(stop&&stop(3))return "INJECTED_STOP";
     if(!equal(cumulative,work+"/new"))return "CUMULATIVE_VERIFY_ERROR";
     for(const auto &p:plan)if(!equal(raw+"/"+p.destination,publish_source(work,p.source,corrections)))return "ORIGINAL_VERIFY_ERROR";
+    if(trace)trace("REMOVING_VERIFIED_SOURCES");
     for(const auto &p:plan){
         const string source=src+"/"+p.source;
         if(!absent(source)&&(!equal(source,work+"/raw/"+p.source)||unlink(source.c_str())!=0))return "SOURCE_REMOVE_ERROR";

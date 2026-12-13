@@ -43,12 +43,6 @@ static bool field_add(FieldScan &s,const char *path) {
     ++s.count;
     return true;
 }
-static bool field_csv_suffix(const char *s) {
-    const size_t n=strlen(s);
-    if(n<4)return false;
-    const char *e=s+n-4;
-    return e[0]=='.'&&(e[1]=='c'||e[1]=='C')&&(e[2]=='s'||e[2]=='S')&&(e[3]=='v'||e[3]=='V');
-}
 static bool field_scan_csv(FieldScan &s,const char *folder,bool optional) {
     char absolute[smartusb::FIELD_PATH_MAX+5];
     if(!field_absolute(folder,absolute))return false;
@@ -60,7 +54,7 @@ static bool field_scan_csv(FieldScan &s,const char *folder,bool optional) {
         dirent *e=readdir(dir);
         if(!e){good=errno==0;break;}
         if(!s.tick()){good=false;break;}
-        if(!field_csv_suffix(e->d_name))continue;
+        if(!smartusb::csv_suffix(e->d_name))continue;
         char path[smartusb::FIELD_PATH_MAX];
         int n=snprintf(path,sizeof(path),"%s/%s",folder,e->d_name);
         if(n<0||static_cast<size_t>(n)>=sizeof(path)||!field_add(s,path))good=false;

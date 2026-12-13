@@ -14,5 +14,5 @@ document.getElementById("preview-demo-config").addEventListener("click",()=>{
 });
 document.getElementById("preview-reset").addEventListener("click",()=>location.reload());
 for(const a of document.querySelectorAll('a[href="/diagnostics"]')){
-  a.addEventListener("click",e=>{e.preventDefault();alert("Diagnostica simulata: nessun dispositivo collegato.");});
+  a.addEventListener("click",e=>{e.preventDefault();void operationAsk("Diagnostica simulata: nessun dispositivo collegato.",{title:"Diagnostica",accept:"Chiudi",notice:true});});
 }

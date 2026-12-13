@@ -130,10 +130,9 @@ const test=async function(csv,fieldMode){
     const archivePath="Backup/2026/01/2026-01.csv",loggerPath="logger/test.csv";
     const entries={logger:[{path:loggerPath,size:new TextEncoder().encode(csv).length}],archive:[{path:archivePath,size:new TextEncoder().encode(archiveCsv).length}]};
     const json=(v,headers={})=>new Response(JSON.stringify(v),{headers:{"Content-Type":"application/json",...headers}});
-    const originalFetch=globalThis.fetch,originalConfirm=globalThis.confirm,originalTimeout=AbortSignal.timeout;
+    const originalFetch=globalThis.fetch,originalTimeout=AbortSignal.timeout;
     let lastTimeout=0;
     AbortSignal.timeout=function(ms){lastTimeout=ms;return originalTimeout.call(AbortSignal,ms);};
-    globalThis.confirm=()=>true;
     globalThis.fetch=async (url,options={})=>{
       const headers=new Headers(options.headers);
       if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true,secure_admin:remoteSecure,c3_http:remoteC3,maintenance_hold:remoteSecure&&remoteOwner==="NONE"});
@@ -184,6 +183,11 @@ const test=async function(csv,fieldMode){
       throw Error("Unexpected request "+url);
     };
     try{
+      const answer=appConfirm("Test annullamento");
+      assert(operationDialog.open&&document.activeElement===$("#field-operation-cancel"),"app modal and safe focus");
+      $("#field-operation-cancel").click();assert(await answer===false&&!operationDialog.open,"cancel modal");
+      const monthAnswer=appMonth("Test mese","2026-12");
+      $("#field-operation-accept").click();assert(await monthAnswer==="2026-12","month modal");
       gear.click();assert(settingsDialog.open,"single settings dialog opens");
       const expectedCategories=["Rete e connessione","Strumento","Comportamento","Display e LED","Personalizzazione","Backup SMB","Report Manager","Sistema e diagnostica"];
       assert(categoryButtons.map(b=>b.textContent).join("|")===expectedCategories.join("|"),"approved settings category order");
@@ -233,10 +237,10 @@ const test=async function(csv,fieldMode){
       const before=reads;$("#tab-archive").click();await until(()=>!field.loading&&!$("#field-archive").disabled);assert(reads===before&&archiveState.entries.length===1,"lazy archive listing");assert($("#field-months details.month-card")&&$("#field-months [data-archive-open]"),"grouped monthly archive");
       $("#archive-id").value="0001";await runArchiveSearch();assert($("#archive-results").rows.length===2&&reads===before+1,"lazy archive search");
       remoteRev="changed";await openArchivePreview(archivePath);assert($("#archive-preview-meta").textContent.includes("409"),"stale revision shown");
-      $("#tab-measurements").click();assert(!field.loading&&state.files[0].fileKey==="test.csv","tab switch does not reread measurements");$("#draft-load").click();await until(()=>!draftBusy);assert(!$("#draft-save").disabled,"draft loaded");
+      $("#tab-measurements").click();assert(!field.loading&&state.files[0].fileKey==="test.csv","tab switch does not reread measurements");$("#draft-load").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();await until(()=>!operationDialog.open&&!draftBusy);assert(!$("#draft-save").disabled,"draft loaded");
       $("#test-settings").click();$("#print-company").value="TEST DEVICE";$("#field-admin-key").value="test-password";
       $("#draft-save").click();await until(()=>!draftBusy);assert(settingsValue?.["print-company"]==="TEST DEVICE","draft persisted through API");
-      $("#print-company").value="CHANGED";$("#draft-load").click();await until(()=>!draftBusy);assert($("#print-company").value==="TEST DEVICE","draft reload");
+      $("#print-company").value="CHANGED";$("#draft-load").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();await until(()=>!operationDialog.open&&!draftBusy);assert($("#print-company").value==="TEST DEVICE","draft reload");
       settingsRev="other";$("#draft-save").click();await until(()=>!draftBusy);assert($("#draft-save").disabled&&$("#draft-status").textContent.includes("409"),"stale config rejected");
       remoteSecure=true;remoteOwner="NONE";await fieldRefresh();
       gear.click();assert(!secureAuthPanel.hidden&&keyLabel.hidden&&settingsDialog.querySelector(".settings-grid").hidden,"secure settings login gate");
@@ -282,7 +286,7 @@ const test=async function(csv,fieldMode){
       $("#field-settings-close").click();
       remoteC3=false;remoteSecure=false;remoteOwner="USB_HOST";await fieldRefresh();
       assert(!settingsDialog.querySelector(".settings-grid").hidden,"restore legacy fixture for responsive checks");
-    }finally{globalThis.fetch=originalFetch;globalThis.confirm=originalConfirm;AbortSignal.timeout=originalTimeout;}
+    }finally{globalThis.fetch=originalFetch;AbortSignal.timeout=originalTimeout;}
   }
   done.textContent="BROWSER_TEST_PASS";
  }catch(e){done.textContent="BROWSER_TEST_FAIL "+e.message;}
