@@ -1,5 +1,16 @@
 # Handoff — Smart USB Manager
 
+## Monitor OTA — implementazione C3 candidata completata, gate fisico aperto (13/12/2026)
+
+**Codice candidato:** `5ff691db35d33a94223716b2358710b1fd31dd74`. Leggere [SPEC 06](specs/06-github-release-ota.md), [piano sezione 7](plans/2026-12-13-spec06-ota-monitor-design-implementation.md), [checklist collaudo PC monitor](plans/2026-12-13-spec06-ota-monitor-pc-validation.md).
+
+- P0: run 49169748189 tutti 8 job PASS, incluso compile-only prototipo isolato. P0 fisico non eseguito; non installare prototipo sul dispositivo configurato.
+- P1–P4 integrati: worker C3 unico, upload async e pull 202, snapshot GET firmware, guard RPC serializzata sul controller HTTP, stage esclusivo, cancel op_id, dispatch default deny, tick LCD e monitor Web. Status legacy invariato nei campi di autorità. Monitor non seleziona slot, non conferma/reboota/rilascia. Nuovo login bloccato durante job; stessa sessione/cookie consente lettura anche senza CSRF, logout revoca; nessuna multi-sessione. Totale 180 s dall'ammissione, guard 1 s, poll 1 s; misurare latenza, memoria e socket sul dispositivo. Nessun progresso NVS.
+- CI: precedente C3 compile falliva per format-truncation, corretto in ef3b38b con C3 job 151263319469 PASS. Browser startup detached DOM corretto in 5ff691d. Browser run 49171805240 completed/success, native job 151264094713 PASS nella run 49171805298; verificare tutti i job finali firmware prima del flash. 
+- Prossimo passo fisico (solo PC/SD sacrificabile): readback stato/slot/NTP corrente, build locale del commit verificato con chiave esistente, OTA manuale del monitor una volta (vecchio firmware non mostra nuovo monitor durante questa installazione). Poi staging manuale osservabile e annullamento, rete/lease, risorse e LCD secondo checklist. Solo dopo PASS monitor fisico e autorizzazione esplicita, preparare una versione distinta e pubblicare i soli asset GitHub PC_TEST_ONLY. Prima pull HTTPS reale ancora NOT-RUN.
+- Nessuna firma reale, flash, release o merge eseguiti dall'agente. Nessuna prova fisica monitor, TLS o gate TL2310 superata. Non assumere lo slot attuale o clock_ready dalla precedente conferma verbale. Branch feature/firmware-foundation e main non modificati.
+
+
 ## Monitor OTA — revisione P0 e modello P1 (13/12/2026)
 
 Commit `02312bf` e `2017d15` aggiungono soltanto modello puro/host test e progetto ESP-IDF P0 separato. Leggere la sezione 6 del [piano aggiornato](plans/2026-12-13-spec06-ota-monitor-design-implementation.md). CI run 49169748189: native-tests 151257537588 completed/success (log PASS OTA monitor policy); compile-only P0 151257537718 ancora in corso all'ultima lettura, resto CI da verificare. [Probe P0](../firmware/tests/ota_monitor_probe/README.md) sintetico, nessuna OTA/SD/USB reale, non firmato, non pubblicato. NON flasharlo sulla chiavetta configurata; solo eventuale scheda separata autorizzata. Se non disponibile, accorpare P0 fisico al collaudo del candidato integrato firmato PC_TEST_ONLY, senza dichiarare P0b PASS. È possibile preparare P2–P4 sul branch dopo compile P0 e revisione dei rischi; release sempre bloccata fino a gate fisico.
