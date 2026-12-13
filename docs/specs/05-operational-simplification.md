@@ -1,6 +1,6 @@
 # SPEC 05 — Semplificazione operativa e recupero autonomo c3
 
-Versione 0.1 — revisione architetturale, 13/12/2026. Baseline codice `a3c5acbc8776e77c651438e57b1886b1a063c580` (Fix10b). Direzione approvata dall'utente; dettagli qui proposti da revisionare prima di implementare. Nessuna autorizzazione al rilascio TL2310. Questa revisione, una volta approvata, prevale sui soli contratti operativi incompatibili di SPEC 01 §§3–5, SPEC 03 §§6–8 e SPEC 04; SPEC 02 analitica e schema cumulativo invariati. SPEC e piani precedenti rimangono riferimenti storici per il collaudo.
+Versione 0.2 — revisione architetturale e decisioni implementative, 13/12/2026. Baseline codice `a3c5acbc8776e77c651438e57b1886b1a063c580` (Fix10b). Direzione operativa approvata dall'utente il 13/12/2026. Matrice e piano sottostanti precisano l'implementazione; P0 fisico resta condizione per attivare il nuovo percorso. Nessuna autorizzazione al rilascio TL2310. Questa revisione prevale sui soli contratti operativi incompatibili di SPEC 01 §§3–5, SPEC 03 §§6–8 e SPEC 04; SPEC 02 analitica e schema cumulativo invariati. SPEC e piani precedenti rimangono riferimenti storici per il collaudo.
 
 ## 1. Problema e cause osservate
 
@@ -24,7 +24,7 @@ Impostazioni persistenti, credenziali, rete, configurazione backup, diagnostica 
 | Rete | SETUP, CONNECTING, ONLINE, OFFLINE, AP recovery | Nessun reset di USB o archivio per perdita rete |
 | Manutenzione | IDLE, HOLD_OTA, VERIFYING, ROLLBACK/ERROR | Solo manutenzione vera o incertezza OTA blocca rilascio indipendentemente da SD |
 
-Riusare il coordinatore e i record NVS versionati; non creare tre servizi o un database. Distinguere la motivazione durevole di HOLD (bootstrap/OTA/guardia storage/ignota) in modo non ambiguo. Se la vecchia combinazione HOLD+CONSULTING non consente di provare l'origine, trattarla come ambigua, recupero guidato una tantum; mai trasformare ogni HOLD in RELEASED. Aggiornamento record atomico per quanto consentito da NVS, verifica readback, rollback legacy fail-closed. Definire matrice di transizioni e cut point prima del codice. Nessun reset NVS, modifica eFuse o formattazione.
+Riusare il coordinatore e i record NVS versionati; non creare tre servizi o un database. Distinguere la motivazione durevole di HOLD (bootstrap/OTA/guardia storage/ignota) in modo non ambiguo. Se la vecchia combinazione HOLD+CONSULTING non consente di provare l'origine, trattarla come ambigua, recupero guidato una tantum; mai trasformare ogni HOLD in RELEASED. Aggiornamento di ogni record con commit e readback; nessuna assunzione di atomicità tra chiavi NVS o tra NVS e FAT. Rollback legacy fail-closed. Definire matrice di transizioni e cut point prima del codice. Nessun reset NVS, modifica eFuse o formattazione.
 
 ### Avvio e ripristino
 
@@ -37,13 +37,13 @@ Riusare il coordinatore e i record NVS versionati; non creare tre servizi o un d
 
 ### Qualificazione PC vs uso strumento
 
-C3-PC-TEST e FieldTest restano esclusivamente prove sacrificabili. Proposta PC: prima autorizzazione admin della scheda di prova persistita e vincolata al CID e al profilo, non alla sessione browser; verifica marker quando FAT è legittimamente disponibile. Cambio SD revoca autorizzazione; mismatch al mount blocca la chiusura, niente lettura FAT con host proprietario. Ogni consultazione PC richiede conferma espulsione sicura Windows. Nessun token o flag client autorizza un host produttivo. Profilo Hach e sua procedura specifica di fine scritture, detach e ripresa richiedono gate fisico separato; non dedurre svuotamento cache da inattività o precedenti test di sola scrittura. Non autorizzare il TL2310 con marker PC.
+C3-PC-TEST e FieldTest restano esclusivamente prove sacrificabili. PC: prima autorizzazione admin della scheda di prova persistita e vincolata al CID e al profilo, non alla sessione browser; verifica marker quando FAT è legittimamente disponibile. Cambio SD revoca autorizzazione; mismatch al mount blocca la chiusura, niente lettura FAT con host proprietario. Ogni consultazione PC richiede conferma espulsione sicura Windows. Nessun token o flag client autorizza un host produttivo. Profilo Hach e sua procedura specifica di fine scritture, detach e ripresa richiedono gate fisico separato; non dedurre svuotamento cache da inattività o precedenti test di sola scrittura. Non autorizzare il TL2310 con marker PC.
 
 ## 4. Data di chiusura e backup
 
 - Con NTP locale attendibile usare data locale Europe/Rome di accettazione chiusura (mese originario SPEC 01). Data report e data misura restano campi distinti.
 - Senza NTP: proporre data odierna del browser, esplicitamente marcata non verificata dal dispositivo, editabile e confermata dall'operatore nel riepilogo di chiusura; può proporre la data del report come default quando coerente, non derivare implicitamente il mese dalle misure o da un report retrodatato. Validare data calendario, mese e conferma server. Nessun admin aggiuntivo; destinazione fissata nel lavoro persistente e immutabile in retry/recupero. Data non confermata o incoerente → conservare dati, consentire ritorno senza archiviare. Non impostare l'orologio globale con data browser.
-- Se mese dichiarato è già trasferito/pulito o confligge con ricevute note, bloccare mutazione silenziosa e indicare conflitto. Non aggiungere ricalcoli o dividere CSV per giorno. La gestione di una chiusura manuale retrodatata in archivio già copiato richiede verifica esplicita, non sovrascrittura SMB.
+- Se mese dichiarato è già trasferito/pulito, in corso di pubblicazione SMB o confligge con ricevute note, bloccare la mutazione e indicare conflitto. La ricevuta del solo ultimo backup non basta a dimostrare la storia dei mesi; si applica il limite conservativo di §8.4. Non aggiungere ricalcoli o dividere CSV per giorno. La gestione di una chiusura manuale retrodatata in archivio già copiato richiede verifica esplicita, non sovrascrittura SMB.
 - NTP continua a governare eleggibilità automatica dei mesi chiusi e pianificazione SMB: senza tempo attendibile, sospendere solo automatismo, non acquisizione/archiviazione. Copia manuale verificata di mese esplicito da admin come da SPEC 04; niente cancellazione da backup prima del gate dedicato. Rete/SMB indipendenti dalla chiusura locale.
 
 ## 5. Rete, manutenzione, semplicità UI
@@ -82,4 +82,56 @@ P4 — Collaudo: PC con SD di prova (compresi cicli accensione, interruzione con
 | Risposta HTTP persa o due browser | stato/esito rileggibili; un solo lavoro, nessun doppio append |
 | Credenziali/OTA | operatore non può modificare configurazioni o avviare manutenzione; firma e rollback restano efficaci |
 
-Numero 5 per smoke test è scelta proposta, non garanzia statistica. Restano aperti: comportamento FAT dopo power loss reale, identità SD durevole e migrazione rollback, data manuale retrodatata su mese già copiato, gate Hach e secondo errore di chiusura. Non dichiarare questi problemi risolti sulla base dei test host.
+Numero 5 per smoke test è scelta proposta, non garanzia statistica. Restano aperti: comportamento FAT dopo power loss reale, implementazione identità SD durevole e migrazione rollback, riconciliazione della storia backup legacy, gate Hach e secondo errore di chiusura. Non dichiarare questi problemi risolti sulla base dei test host.
+
+
+## 8. Revisione tecnica: sostituire, non stratificare
+
+Riferimento verificato: branch a `620a71c099cba1111ecd1e4d52edf0f182db1476` (documentazione; baseline codice Fix10b). Le CI push del commit Fix10b a3c5acbc sono state rilette: 49141362411 Firmware foundation e 49141362464 Report Manager core entrambe completed/success. Non sono prova di installazione o di collaudo fisico.
+
+### 8.1 Inventario vincolante delle sostituzioni
+
+| Punto attuale verificato | Intervento |
+|---|---|
+| `main.cpp`, boot c3: RELEASED + consult_v1 CONSULTING viene convertito in HOLD; `runtime_start_released_storage` azzera qualificazione | Eliminare conversione storage→HOLD nel normale boot nuovo. CONSULTING è guardia storage autonoma; HOLD rimane barriera manutenzione. Avviare recupero storage prima di MSC quando OTA READY e RELEASED. Sostituire azzeramento indiscriminato qualificazione con verifica CID/profilo. |
+| `interlock_record.hpp`, `interlock_nvs.hpp`, `c3_storage_guard_nvs.hpp`: hold_v1 e consult_v1 | Conservare chiavi e semantica osservabile dal firmware precedente. Non creare un secondo interlock concorrente. HOLD legacy senza prova della causa = ignoto. Per il nuovo percorso la causa storage deriva dalla guardia; eventuale motivo bootstrap/OTA è metadato, mai autorizzazione a superare HOLD. |
+| `c3_storage_recover_test` in `c3_field_routes.inc`: recupero soltanto admin AP, poi rilascio STA via `probe_ota_release` | Estrarre un unico recupero coordinato riutilizzabile al boot e dalla procedura guidata eccezionale. Non chiamare handler HTTP al boot. Sostituire i due passaggi AP/STA per soli problemi storage con un percorso guidato sulla rete disponibile, autenticato per eccezioni, senza falsificare stato OTA. Rimuovere il vecchio percorso UI quando sostituito; eventuale endpoint legacy rimane solo test/admin e non concede bypass. |
+| `c3_pc_qualified`, `c3_pc_cid`, `c3_unqualify_pc` e `c3_pc_operator_ready` | Sostituire qualificazione solo RAM con record persistente PC/CID, revoca verificata al cambio e controllo marker a ogni mount. Nessuna autorizzazione Hach derivata. Mantenere safe eject, token, revisione e singola proprietà. |
+| `c3_backup_policy.hpp::closure_month_allowed`, `c3_pc_close`, `report-manager/field/device.js::closeTest` | Sostituire prerequisito NTP/admin con data confermata e validata lato server; un solo contratto di accettazione per nuovo lavoro e replay distinto del lavoro persistito. Eliminare l'obbligo di login dovuto solo a NTP. |
+| `c3_operator_status`, `device.js` e mockup generato | Sostituire rappresentazione generica di HOLD con stato storage, manutenzione, rete e prossimo passo derivati dai fatti. Rimuovere il vecchio percorso ordinario di recupero dalla UI. Campi API legacy eventualmente derivati per compatibilità, non nuove fonti di verità. |
+| `probe_ota.inc`, `maintenance.hpp`, `c3_ota_transport.inc`, route inventory C3 | Mantenere un coordinatore OTA, firma/rollback, conferma admin, esclusione storage; unificare presentazione guidata, non aggiungere endpoint di rilascio alternativo. |
+| `field_archive.hpp`, `field_smb.inc`, SPEC 02 | Riutilizzare transazione e verifica esistenti, preservare originali/cumulativo e copia SMB senza overwrite. Non riscrivere il motore analitico. Non introdurre database, servizi, code distribuite o altri account. |
+
+A ogni incremento aggiornare test, route inventory e mockup generato; un controllo già sostituito non deve continuare a determinare il flusso ordinario. La procedura fisica PC e la procedura futura Hach rimangono distinte.
+
+### 8.2 Matrice minima boot e interruzioni
+
+Precondizione comune: identità/boot OTA verificati, nessun accesso simultaneo alla microSD, nessuna formattazione implicita. La rete non è un input alla decisione storage.
+
+| Interlock legacy | Guardia | Evidenza | Decisione |
+|---|---|---|---|
+| RELEASED | CLEAN | READY, unità commissionata e SD ammessa | acquisizione senza rete |
+| RELEASED | CONSULTING | READY, CID atteso, marker e controlli locali positivi, nessun lavoro | recupero esclusivo, unmount, CLEAN con readback, acquisizione |
+| RELEASED | CONSULTING | READY, CID/marker validi, singolo READY/DONE/cleanup dimostrabile | replay/riconciliazione identica, verifica e unmount, CLEAN, acquisizione |
+| RELEASED | CONSULTING | staging incompleto, identità ignota, errore I/O o verifica insufficiente | BLOCKED, nessun MSC, niente cancellazioni non provate |
+| HOLD | qualunque | OTA reale, bootstrap o origine legacy ambigua | blocco OTA/commissioning; non autorizzare USB automaticamente |
+| qualsiasi | assente/invalid (fuori bootstrap documentato) | — | BLOCKED; non inizializzare per comodità |
+| qualsiasi | qualsiasi | native OTA non READY o record atteso incongruente | blocco/rollback OTA secondo SPEC 03 |
+
+Prima del detach persistire e rileggere l'identità della SD ammessa e CONSULTING; nessuna lettura FAT in USB_HOST. Dopo il reboot avviare accesso recovery esclusivo senza MSC attiva; verificare CID prima di scrivere, marker, struttura, manifest e I/O. Un mount riuscito e `all_work_safe` da soli **non** certificano un FAT integro dopo perdita alimentazione: definire verifiche positive e provarle su SD reale; se non dimostrabili per uno scenario, mantenerlo bloccato. Non far dipendere la sicurezza da un token client. CLEAN soltanto dopo esito durevole, handle chiusi, flush e unmount verificati. Se il vecchio firmware avvia con CONSULTING, può entrare in HOLD secondo la vecchia logica: deve restare fail-closed. Al nuovo avvio successivo, HOLD+CONSULTING legacy non va interpretato come prova di assenza OTA. Vecchi record mancanti o non interpretabili non diventano autorizzazioni.
+
+### 8.3 Commissioning e replica
+
+Prima installazione: stesso pacchetto firmware firmato, configurazione AP e password admin specifiche, rete/strumento/backup configurabili e autorizzazione iniziale esplicita sul profilo ammesso. Per il PC la qualificazione persistente è un solo passaggio admin sulla SD sacrificabile identificata, con safe eject e marker già previsti. Un reboot/secondo browser non ripete l'autorizzazione. Una SD diversa o record invalido non eredita il permesso di consultazione, chiusura o recupero; riqualificare solo in condizioni sicure. Nessuna copia di NVS/credenziali fra unità, nessuna chiave privata nella distribuzione. L'abilitazione del profilo Hach e la procedura di fine scritture si definiscono solo dopo il gate fisico dedicato; non introdurre ora un provisioning Hach fittizio né promuovere il marker PC.
+
+### 8.4 Mese di chiusura senza NTP e confine backup
+
+Il nuovo lavoro contiene data civile ISO YYYY-MM-DD, origine (orologio dispositivo attendibile o conferma manuale), mese derivato lato server e identificativo/revisione. Con NTP il server assegna la propria data locale al momento di accettazione; senza NTP l'operatore conferma la data proposta nel riepilogo, non una seconda password. Validare calendario gregoriano (inclusi bisestili); il mese persistito e le informazioni di accettazione non cambiano su retry/recupero, anche se NTP torna o scatta la mezzanotte. Non imporre NTP per proseguire un lavoro READY già ammesso. Versionare il manifest se necessario senza reinterpretare i lavori legacy. Il firmware non assume che una data browser sia certificata.
+
+Il backup corrente conserva una sola ricevuta descrittiva, non un registro storico. Scelta implementativa conservativa: un unico limite durevole per il massimo mese per cui è iniziata una pubblicazione SMB (anche parziale), aggiornato e riletto prima della prima mutazione remota; non abbassarlo cambiando destinazione o in seguito a errori. Rifiutare nuove chiusure che riaprirebbero mesi pari o precedenti a tale limite; i retry già ammessi non sono nuove chiusure. Non introdurre un database né tentare di riscrivere il remoto. Riconciliare la storia precedente prima di inizializzare il limite su un'unità già usata con SMB; la sola ultima ricevuta non prova l'assenza di altri mesi. Per una unità vergine o una SD di prova con assenza di pubblicazioni accertata il limite parte vuoto. Un conflitto storico non deve impedire il ritorno senza archiviare né la normale acquisizione; eventuale riapertura richiede decisione amministrativa separata, non fa parte di SPEC 05. Nessun delete locale da backup finché non superato il gate dedicato. Il limite è volutamente conservativo anche se un mese intermedio non era stato copiato: scelta tecnica da non confondere con una nuova funzione di archiviazione retroattiva.
+
+### 8.5 Esito e piano
+
+Lo stato operativo deve distinguere: richiesta non accettata, lavoro durabilmente accettato/in corso, archivio verificato ma USB non ancora ripristinata, acquisizione ripristinata, errore con motivo. Un browser riconnesso deve poter rileggere l'esito senza ripetere una mutazione; eventuale piccolo record di esito necessario va vincolato a job/CID e non contenere payload o segreti. Nessuna promessa di successo prima del readback. Non introdurre un worker prima di evidenza di blocco/latenza; se serve, un solo lavoro limitato nel coordinatore già esistente.
+
+Piano esecutivo: [P0–P4](../plans/2026-12-13-operational-simplification-implementation.md). P0 distingue controllo remoto già completato (sorgenti/CI) e prova fisica ancora necessaria; non avanzare a flash sperimentali, gate Hach o merge produttivo con la situazione corrente non riconciliata.
