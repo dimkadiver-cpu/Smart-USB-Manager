@@ -74,6 +74,26 @@ inline bool decode_receipt(uint64_t n,BackupReceipt &out){
     if(!encode_receipt(r)||encode_receipt(r)!=n)return false;
     out=r;return true;
 }
+// A known empty history is distinct from absent or corrupt persistence.
+// A watermark is a conservative upper bound, not a backup receipt.
+struct BackupBoundary {int through=-1;};
+inline bool valid_boundary(BackupBoundary b){
+    return b.through==-1||(b.through>=12&&b.through<=9999*12+11);
+}
+inline uint64_t encode_boundary(BackupBoundary b){
+    return valid_boundary(b)?(uint64_t{0xc34201}<<32)|uint64_t(b.through+1):0;
+}
+inline bool decode_boundary(uint64_t word,BackupBoundary &out){
+    out={};
+    if((word>>32)!=0xc34201u||(word&0xffffffffu)>120000u)return false;
+    BackupBoundary b{int(word&0xffffffffu)-1};
+    if(!valid_boundary(b)||encode_boundary(b)!=word)return false;
+    out=b;return true;
+}
+inline bool new_closure_after_boundary(const char *month,BackupBoundary b){
+    const int m=month_index(month);
+    return valid_boundary(b)&&m>=12&&m>b.through;
+}
 inline bool backup_due(const char *candidate,const char *current,unsigned day,const BackupSchedule &schedule){
     const int a=month_index(candidate),b=month_index(current);
     return schedule.enabled&&valid_schedule(schedule)&&day>=1&&day<=31&&a>=0&&b>=0&&

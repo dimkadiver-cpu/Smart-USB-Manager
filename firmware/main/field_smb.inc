@@ -1,6 +1,7 @@
 // Optional linked libsmb2 adapter. Explicit isolated test only; never cleans local or remote data.
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 #include "c3_backup_receipt_nvs.hpp"
+#include "c3_backup_boundary_nvs.hpp"
 static void c3_backup_destination_changed();
 #endif
 #ifdef SMARTUSB_SMB_TEST
@@ -150,6 +151,10 @@ static const char *run(const string &month,smartusb::archive_test::Mode mode=sma
     if(strlen(credentials.domain))smb2_set_domain(conn.ctx,credentials.domain);
     if(smb2_connect_share(conn.ctx,credentials.server,credentials.share,credentials.user)!=0)return "CONNECT_ERROR";
     conn.connected=true;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(mode==Mode::PC_WORKFLOW&&!smartusb::c3::BoundaryNvs::begin_publication(month.c_str()))
+        return "BACKUP_HISTORY_OR_BOUNDARY_REQUIRED";
+#endif
     if(!dir(conn.ctx,base)||!dir(conn.ctx,base+"/"+year)||!dir(conn.ctx,remote)||!dir(conn.ctx,remote+"/Originali"))return "REMOTE_DIRECTORY_ERROR";
     for(const auto &name:originals)if(!publish(conn.ctx,local+"/Originali/"+name,remote+"/Originali/"+name,deadline))return "COPY_OR_CONFLICT";
     if(!publish(conn.ctx,local+"/"+month+".csv",remote+"/"+month+".csv",deadline))return "COPY_OR_CONFLICT";

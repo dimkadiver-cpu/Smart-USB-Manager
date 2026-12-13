@@ -33,6 +33,9 @@
 
 ## P2 — Operatore, data e interfaccia
 
+**Incremento:** P2: CI dfc85cd run 49153877963 completed/success. Introdotto watermark NVS backup_max_v1, monotono per mese massimo di pubblicazione SMB PC tentata, distinto da ricevuta. Precondizione di commit/readback inserita nel punto unico prima di qualsiasi mkdir/pubblicazione remota (manuale e scheduler); storia assente/corrotta o ricevuta oltre limite blocca nuove pubblicazioni, senza cancellazioni o abbassamento al cambio destinazione. Test mock ordine mesi, commit fallito, ricevuta, cambio destinazione, corruzione. ATTENZIONE: incremento intermedio, la procedura di riconciliazione admin non è ancora esposta e la chiusura locale non usa ancora il nuovo limite. Non installare questo commit: SMB PC resta bloccato finché non sarà integrata la migrazione. Da trattare anche rollback su firmware legacy che non registra tentativi parziali. Nessun flash, nessun rilascio Hach.
+
+
 **Incremento:** P1/P2: corretto recupero PC di DONE prima del marker cleanup: ora riconcilia e verifica il lavoro invece di classificarlo come nessun lavoro. FieldTest storico resta invariato; conflitti/multipli restano bloccati. P2 introdotto contratto data civile gregoriana e fonte DEVICE/MANUAL, piano transazionale V2 con data e mese immutabili, replay/cleanup senza NTP e compatibilità lettura V1. Test host aggiunti (DONE, data, bisestili, retry e recupero); route attuali ancora V1, niente abilitazione data manuale operatore finché non è integrato il limite SMB e il contratto HTTP/UI. Nessun recupero automatico FAT ancora attivo. CI da verificare; nessun flash.
 
 
