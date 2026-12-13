@@ -106,3 +106,11 @@ assert 'c3_local_date(date)' in pull and 'probe_ota_auth(req,true)' in pull
 assert 'same(expected,actual)' in pull and 'digest_matches(expected,verified->sha256)' in pull
 assert 'probe_ota_stage.begin' in pull and 'probe_ota_stage.finish' in pull
 assert 'esp_restart(' not in pull and 'ota_select_update(' not in pull
+
+# NTP configuration is admin-only, stored independently, no public default.
+ntp=Path("main/c3_backup.inc").read_text()
+assert 'NtpNvs::read(c3_ntp_host)' in ntp and 'NtpNvs::save(next)' in ntp
+assert 'esp_sntp_servermode_dhcp(!c3_ntp_host[0])' in ntp
+assert 'c3_clock_deinit();' in ntp and 'c3_ntp_wait_dhcp' in ntp
+for path in ('/api/admin/ntp/settings','/api/admin/ntp/sync'):
+    assert f'"{path}"' in setup and f'"{path}"' in src

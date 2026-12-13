@@ -23,7 +23,12 @@ int main(){
     assert(!allows(classify(Method::POST,"/api/admin/storage/recover-test"),f));
     assert(!allows(classify(Method::POST,"/api/admin/firmware/release-check"),f));
     assert(!allows(classify(Method::POST,"/api/admin/firmware/release-download"),f));
+    assert(!allows(classify(Method::GET,"/api/admin/ntp/settings"),f));
+    assert(!allows(classify(Method::POST,"/api/admin/ntp/settings"),f));
     f.admin_session=true;
+    assert(allows(classify(Method::GET,"/api/admin/ntp/settings"),f));
+    assert(allows(classify(Method::POST,"/api/admin/ntp/settings"),f));
+    assert(allows(classify(Method::POST,"/api/admin/ntp/sync"),f));
     assert(allows(classify(Method::POST,"/api/admin/firmware/release-check"),f));
     assert(allows(classify(Method::POST,"/api/admin/firmware/release-download"),f));
     assert(allows(classify(Method::POST,"/api/admin/firmware/release"),f));

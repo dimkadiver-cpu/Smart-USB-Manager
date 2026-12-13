@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## NTP configurabile — estensione SPEC 06
+
+Readback utente: «Ora NTP non confermata: download HTTPS non disponibile. Usare il BIN manuale.» Conferma guardia clock del check fisico, non prova accesso GitHub. Approvati DHCP default, server manuale persistente, sincronizzazione esplicita, stato. Implementazione ntp_host_v1 separata, nessun fallback pubblico implicito; manuale applicato in runtime, ritorno DHCP richiede nuovo lease se già connesso. CI/validazione fisica da verificare. Serve un ultimo aggiornamento manuale prima di test pull; successivo candidato deve avere una versione distinta per il test OTA. Nessuna release pubblicata.
+
 ## SPEC 06 — Readback fisico e release di prova (13/12/2026)
 
 - CI del commit `da217f0749ddb27a8a8694b0c36178d8d79935c0`: firmware 49160575975 e browser 49160575961, 8/8 job PASS. Build locale PC_TEST_ONLY, app 1511424 byte, SHA256 dc7f9f44797c52f57c2f3b886e5504f45d1263aab8d8f237915ab8414bd6af87; espsecure blocco RSA 0 valido con chiave pubblica fornita. Utente riferisce recupero consultazione prima del flash.

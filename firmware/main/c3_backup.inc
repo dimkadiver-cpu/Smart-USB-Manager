@@ -1,12 +1,18 @@
 // Monthly backup candidate: only marked PC volumes, never interrupts MSC.
-// DHCP supplies the local NTP server; no public NTP fallback.
+// DHCP by default; optional admin-configured NTP, no implicit public fallback.
 #include "esp_netif_sntp.h"
+#include "esp_sntp.h"
+#include "c3_ntp_nvs.hpp"
 #include "c3_backup_policy.hpp"
 #include "c3_backup_receipt_nvs.hpp"
 #include <ctime>
 static smartusb::c3::BackupSchedule c3_backup_schedule;
 static bool c3_backup_config_valid=true,c3_sntp_initialized=false,c3_clock_active=false;
 static uint32_t c3_clock_epoch=0;
+static char c3_ntp_host[smartusb::c3::ntp_host_capacity]{};
+static bool c3_ntp_config_valid=true,c3_ntp_wait_dhcp=false;
+static uint32_t c3_ntp_dhcp_epoch=0;
+static uint64_t c3_ntp_last_start=0;
 static std::atomic<bool> c3_clock_accept{false};
 static std::atomic<uint32_t> c3_sync_second{0};
 static const char *c3_backup_result="DISABLED";
@@ -16,6 +22,29 @@ static std::vector<std::string> c3_backup_attempted;
 static bool c3_backup_window=false;
 static void c3_time_synced(struct timeval *tv){
     if(tv&&c3_clock_accept.load())c3_sync_second.store(static_cast<uint32_t>(esp_timer_get_time()/1000000)+1);
+}
+static void c3_clock_stop(){
+    c3_clock_accept=false;c3_sync_second=0;c3_clock_active=false;
+    if(c3_sntp_initialized)esp_sntp_stop();
+}
+static void c3_clock_deinit(){
+    c3_clock_stop();
+    if(c3_sntp_initialized)esp_netif_sntp_deinit();
+    c3_sntp_initialized=false;
+}
+static bool c3_clock_init(){
+    // ESP-IDF 5.5.4 only enables DHCP server mode during init, it does
+    // not disable it on deinit. Explicitly clear former source on change.
+    esp_sntp_servermode_dhcp(!c3_ntp_host[0]);
+    ip_addr_t empty{};
+    for(unsigned i=0;i<CONFIG_LWIP_SNTP_MAX_SERVERS;++i)esp_sntp_setserver(i,&empty);
+    if(!c3_ntp_config_valid)return false;
+    esp_sntp_config_t cfg=ESP_NETIF_SNTP_DEFAULT_CONFIG_MULTIPLE(0,{});
+    cfg.start=false;cfg.server_from_dhcp=!c3_ntp_host[0];
+    cfg.wait_for_sync=false;cfg.sync_cb=c3_time_synced;
+    if(c3_ntp_host[0]){cfg.num_of_servers=1;cfg.servers[0]=c3_ntp_host;}
+    c3_sntp_initialized=esp_netif_sntp_init(&cfg)==ESP_OK;
+    return c3_sntp_initialized;
 }
 static void c3_backup_init(){
     uint32_t word=0;nvs_handle_t h;
@@ -35,18 +64,22 @@ static void c3_backup_init(){
         BoundaryNvs::reconcile({-1});
     smartusb::wipe_secret(&previous,sizeof(previous));
     setenv("TZ","CET-1CEST,M3.5.0,M10.5.0/3",1);tzset();
-    esp_sntp_config_t cfg=ESP_NETIF_SNTP_DEFAULT_CONFIG_MULTIPLE(0,{});
-    cfg.start=false;cfg.server_from_dhcp=true;cfg.wait_for_sync=false;cfg.sync_cb=c3_time_synced;
-    c3_sntp_initialized=esp_netif_sntp_init(&cfg)==ESP_OK;
+    c3_ntp_config_valid=NtpNvs::read(c3_ntp_host);
+    c3_clock_init();
 }
 static void c3_clock_tick(){
     const bool ready=c3_sntp_initialized&&c3_has_active&&!c3_trial.active()&&
         !c3_persistence_uncertain&&c3_sta_ready();
-    if(!ready){c3_clock_accept=false;c3_sync_second=0;c3_clock_active=false;return;}
+    if(!ready){if(c3_clock_active)c3_clock_stop();return;}
     const auto epoch=c3_assoc_epoch.load();
+    if(c3_ntp_wait_dhcp){
+        if(epoch==c3_ntp_dhcp_epoch)return;
+        c3_ntp_wait_dhcp=false;
+    }
     if(!c3_clock_active||epoch!=c3_clock_epoch){
-        c3_clock_accept=false;c3_sync_second=0;c3_clock_epoch=epoch;
+        c3_clock_stop();c3_clock_epoch=epoch;
         c3_clock_accept=true;
+        c3_ntp_last_start=c3_now();
         c3_clock_active=esp_netif_sntp_start()==ESP_OK;
         if(!c3_clock_active)c3_clock_accept=false;
     }
@@ -61,6 +94,63 @@ static bool c3_local_date(char (&out)[11]){
     if(!localtime_r(&stamp,&t)||t.tm_year<120||t.tm_year>199||
        t.tm_mon<0||t.tm_mon>11||t.tm_mday<1||t.tm_mday>31)return false;
     return strftime(out,sizeof(out),"%Y-%m-%d",&t)==10&&smartusb::c3::valid_civil_date(out);
+}
+static esp_err_t c3_ntp_status(httpd_req_t *req){
+    if(!c3_field_admin(req))return c3_reject(req,"403 Forbidden","Admin required");
+    char date[11]{},now[20]{};
+    bool synced=c3_local_date(date);
+    if(synced){
+        const time_t stamp=time(nullptr);struct tm t{};
+        synced=localtime_r(&stamp,&t)&&strftime(now,sizeof(now),"%Y-%m-%d %H:%M:%S",&t)==19;
+    }
+    const char *state=!c3_ntp_config_valid?"CONFIG_INVALID":!c3_sntp_initialized?"INIT_FAILED":
+        c3_ntp_wait_dhcp?"WAIT_DHCP_LEASE":!c3_sta_ready()?"OFFLINE":synced?"SYNCED":"WAITING";
+    char body[512]{};
+    snprintf(body,sizeof(body),"{\"mode\":\"%s\",\"server\":\"%s\",\"state\":\"%s\",\"now\":\"%s\"}",
+        c3_ntp_host[0]?"manual":"dhcp",c3_ntp_host,state,synced?now:"");
+    return c3_response(req,"200 OK",body,"application/json");
+}
+static esp_err_t c3_ntp_save(httpd_req_t *req){
+    using namespace smartusb::c3;
+    if(!c3_field_admin(req)||!c3_header(req,"Content-Type","application/json"))
+        return c3_reject(req,"403 Forbidden","Admin required");
+    cJSON *root=field_read_json(req,512);
+    const auto *mode=cJSON_GetObjectItemCaseSensitive(root,"mode");
+    const auto *server=cJSON_GetObjectItemCaseSensitive(root,"server");
+    char next[ntp_host_capacity]{};
+    bool valid=cJSON_IsObject(root)&&cJSON_GetArraySize(root)==2&&cJSON_IsString(mode)&&
+        cJSON_IsString(server)&&valid_ntp_host(server->valuestring);
+    if(valid){
+        if(!strcmp(mode->valuestring,"manual")&&*server->valuestring)
+            strcpy(next,server->valuestring);
+        else if(strcmp(mode->valuestring,"dhcp")||*server->valuestring)valid=false;
+    }
+    if(root)cJSON_Delete(root);
+    if(!valid)return c3_reject(req,"400 Bad Request","Invalid NTP server");
+    if(c3_ntp_config_valid&&c3_sntp_initialized&&!strcmp(next,c3_ntp_host))
+        return c3_ntp_status(req);
+    // Stop old source before modifying the stable hostname buffer. Failed
+    // persistence or init leaves clock invalid, never silently falls back.
+    c3_clock_deinit();
+    if(!NtpNvs::save(next)){
+        c3_ntp_config_valid=false;
+        return c3_reject(req,"503 Service Unavailable","NTP persistence uncertain");
+    }
+    strcpy(c3_ntp_host,next);c3_ntp_config_valid=true;
+    c3_ntp_wait_dhcp=!next[0]&&c3_sta_ready();
+    c3_ntp_dhcp_epoch=c3_assoc_epoch.load();
+    if(!c3_clock_init())return c3_reject(req,"503 Service Unavailable","NTP initialization failed");
+    c3_clock_tick();
+    return c3_ntp_status(req);
+}
+static esp_err_t c3_ntp_sync(httpd_req_t *req){
+    if(req->content_len||!c3_field_admin(req))return c3_reject(req,"403 Forbidden","Admin required");
+    if(!c3_ntp_config_valid||!c3_sntp_initialized||!c3_sta_ready()||c3_trial.active()||c3_ntp_wait_dhcp)
+        return c3_reject(req,"409 Conflict","NTP configuration, network or new DHCP lease required");
+    if(c3_ntp_last_start&&c3_now()-c3_ntp_last_start<15000)
+        return c3_reject(req,"429 Too Many Requests","NTP retry after 15 seconds");
+    c3_clock_stop();c3_clock_tick();
+    return c3_ntp_status(req);
 }
 static bool c3_local_month(char (&out)[8],unsigned &day){
     out[0]=0;day=0;char date[11]{};

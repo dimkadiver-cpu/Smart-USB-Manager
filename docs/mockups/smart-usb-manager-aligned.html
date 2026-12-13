@@ -1512,6 +1512,15 @@ const networkNotice=settingsSection("Rete e connessione","Configurazione permane
 const secureNetworkPanel=document.createElement("section");secureNetworkPanel.className="field-settings-section";secureNetworkPanel.hidden=true;
 secureNetworkPanel.innerHTML='<p id="secure-network-status" class="small muted">Stato non verificato</p><form id="secure-network-form" autocomplete="off"><div class="lab-fields"><label>SSID Wi-Fi<input id="secure-ssid" maxlength="32" required></label><label>Password Wi-Fi<input id="secure-wifi-pass" type="password" minlength="8" maxlength="63" required autocomplete="off"></label><label>Hostname DHCP<input id="secure-host" maxlength="31" value="turb-01" readonly required></label></div><button id="secure-trial" class="btn primary" type="submit" disabled>Prova connessione</button></form><p id="secure-network-help" class="small muted">Dopo il collegamento alla rete di prova aprire https://turb-01.local, autenticarsi e confermare dalla STA entro il tempo indicato. Se mDNS non funziona, associare il nome all’IP mostrato sul display via DNS o file hosts. L’AP resta attivo a https://192.168.4.1.</p><div class="lab-files"><button id="secure-network-confirm" class="btn primary" type="button" disabled>Conferma e salva</button><button id="secure-network-cancel" class="btn secondary" type="button" disabled>Annulla prova</button><button id="c3-ap-off" class="btn secondary" type="button" hidden disabled>Disattiva Access Point</button></div>';
 secureNetworkPanel.insertAdjacentHTML("beforeend",'<div id="secure-tls-controls"><hr><h3>Certificato HTTPS</h3><p id="secure-tls-state" class="small muted" role="status">Stato non verificato</p><p class="small muted">Rinnovare con la stessa CA autorizzata e la stessa chiave TLS. Il certificato deve coprire turb-01.local e 192.168.4.1. Un SAN IP STA è facoltativo. Il nuovo certificato entra in prova al prossimo riavvio sicuro; se non confermato, al riavvio successivo viene ripristinato il precedente. Nessun riavvio automatico.</p><label>Certificato pubblico PEM<input id="secure-tls-file" type="file" accept=".pem,.crt,.cer"></label><div class="lab-files"><button id="secure-tls-stage" class="btn secondary" type="button" disabled>Prepara certificato</button><button id="secure-tls-confirm" class="btn primary" type="button" disabled>Conferma certificato</button><button id="secure-tls-cancel" class="btn secondary" type="button" disabled>Annulla preparazione</button></div></div>');
+const ntpPanel=document.createElement("section");ntpPanel.hidden=true;
+ntpPanel.innerHTML='<hr><h3>Data e ora · NTP</h3><div class="lab-fields"><label>Modalità<select id="ntp-mode"><option value="dhcp">Automatico (DHCP)</option><option value="manual">Server manuale</option></select></label><label>Server NTP<input id="ntp-server" maxlength="253" placeholder="es. pool.ntp.org" disabled></label></div><div class="lab-files"><button id="ntp-save" type="button" class="btn primary" disabled>Salva configurazione NTP</button><button id="ntp-sync" type="button" class="btn secondary" disabled>Sincronizza ora</button></div><p id="ntp-status" class="small muted" role="status">Stato non verificato</p><p class="small muted">Usare soltanto server autorizzati. Tornando a DHCP può servire un nuovo lease di rete; nessun riavvio automatico.</p>';
+secureNetworkPanel.append(ntpPanel);
+let ntpStatus=null,ntpEditing=false;
+function ntpAccept(value,force=false){
+  if(!value||!["dhcp","manual"].includes(value.mode)||typeof value.server!=="string")throw Error("NTP state");
+  ntpStatus=value;
+  if(force||!ntpEditing){$("#ntp-mode").value=value.mode;$("#ntp-server").value=value.server;ntpEditing=false;}
+}
 networkNotice.append(secureNetworkPanel);
 const secureFirmwarePanel=document.createElement("section");secureFirmwarePanel.className="field-settings-section field-ota-panel";secureFirmwarePanel.hidden=true;
 secureFirmwarePanel.innerHTML='<h3>Firmware — aggiornamento OTA</h3><p class="small muted">Solo firmware firmato compatibile. USB non disponibile durante HOLD. Le prove con il TL2310 non autorizzano la commutazione.</p><div class="lab-fields"><div><span class="muted small">Versione</span><strong id="secure-ota-version">—</strong></div><div><span class="muted small">Slot attivo / selezionato</span><strong id="secure-ota-slots">—</strong></div><div><span class="muted small">Stato</span><strong id="secure-ota-state">—</strong></div><div><span class="muted small">Conferma residua</span><strong id="secure-ota-remaining">—</strong></div></div><p id="secure-ota-digest" class="small muted" style="overflow-wrap:anywhere"></p><div class="lab-files field-ota-release-row"><button id="secure-ota-release" class="btn primary" type="button" disabled>Avvia acquisizione</button></div><label>Firmware firmato (.bin)<input id="secure-ota-file" type="file" accept=".bin,application/octet-stream"></label><div class="lab-files"><button id="secure-ota-enter" class="btn secondary" type="button" disabled>Attiva manutenzione</button><button id="secure-ota-upload" class="btn primary" type="button" disabled>Carica e verifica BIN</button><button id="secure-ota-reboot" class="btn secondary" type="button" disabled>Seleziona e riavvia</button><button id="secure-ota-confirm" class="btn primary" type="button" disabled>Conferma firmware</button><button id="secure-ota-cancel" class="btn secondary" type="button" disabled>Annulla</button><button id="secure-ota-ack" class="btn secondary" type="button" disabled>Riconcilia esito</button></div><p id="secure-ota-hint" class="small muted" role="status"></p>';
@@ -1533,7 +1542,7 @@ const buttonNote=document.createElement("p");buttonNote.className="small muted";
 const brandingSettings=settingsSection("Personalizzazione aziendale","Nome del laboratorio e posizione del logo fanno parte della configurazione report; immagine del logo temporanea. Tema configurabile non disponibile.");
 settingsFields(brandingSettings,["print-company"]);
 brandingSettings.append($("#print-logo").closest(".lab-files"));
-const backupSettings=settingsSection("Backup SMB mensile","Backup di collaudo: destinazione dedicata, nessuna cancellazione locale o remota. L'automazione richiede NTP da DHCP e una consultazione PC.");
+const backupSettings=settingsSection("Backup SMB mensile","Backup di collaudo: destinazione dedicata, nessuna cancellazione locale o remota. L'automazione richiede NTP sincronizzato e una consultazione PC.");
 const c3BackupPanel=document.createElement("div");c3BackupPanel.hidden=true;
 c3BackupPanel.innerHTML='<div class="lab-fields"><label class="check"><input id="c3-backup-enabled" type="checkbox"> Backup mensile automatico (PC test)</label><label>Giorno del mese<input id="c3-backup-day" type="number" min="1" max="28" value="5"></label><button id="c3-backup-load" type="button" class="btn quiet">Carica configurazione</button><button id="c3-backup-save" type="button" class="btn primary" disabled>Salva pianificazione</button></div><div class="lab-fields"><label>Mese di prova<input id="c3-backup-test-month" type="month"></label><button id="c3-backup-now" type="button" class="btn secondary" disabled>Verifica copia SMB (PC test)</button></div><p id="c3-backup-status" role="status" class="small muted"></p>';
 backupSettings.append(c3BackupPanel);let c3BackupLoaded=false;
@@ -1603,6 +1612,13 @@ function secureRender(){
   const receiptText=field.status?.backup_receipt_invalid?" · Storico NVS non leggibile":receipt?" · Ultima copia verificata (storico dispositivo): "+receipt+(field.status.backup_last_epoch?" · "+new Date(field.status.backup_last_epoch*1000).toLocaleString("it-IT"):""):"";
   $("#c3-backup-status").textContent=(field.status?.clock_ready?"Ora NTP disponibile":"Ora NTP non confermata")+" · "+(field.status?.backup_result||"—")+" "+(field.status?.backup_month||"")+receiptText;
   const configAllowed=logged&&n&&!o?.lease&&(!o||["READY","BOOTSTRAP_REQUIRED"].includes(o.state));
+  ntpPanel.hidden=!c3Mode();
+  const ntpAllowed=configAllowed&&!secureBusy&&!n?.trial;
+  $("#ntp-mode").disabled=!ntpAllowed||!ntpStatus;
+  $("#ntp-server").disabled=!ntpAllowed||!ntpStatus||$("#ntp-mode").value!=="manual";
+  $("#ntp-save").disabled=!ntpAllowed||!ntpStatus||!ntpEditing;
+  $("#ntp-sync").disabled=!ntpAllowed||!ntpStatus||ntpEditing||!n?.sta_ip||["WAIT_DHCP_LEASE","CONFIG_INVALID","INIT_FAILED","OFFLINE"].includes(ntpStatus.state);
+  $("#ntp-status").textContent=ntpStatus?(({SYNCED:"Sincronizzato",WAITING:"In attesa di sincronizzazione",WAIT_DHCP_LEASE:"In attesa di un nuovo lease DHCP: riconnettere la rete o riavviare in sicurezza",OFFLINE:"Rete non connessa",CONFIG_INVALID:"Configurazione non valida: salvare nuovamente",INIT_FAILED:"Avvio NTP fallito: salvare nuovamente"})[ntpStatus.state]||"Stato non verificato")+(ntpStatus.now?" · "+ntpStatus.now:""):"Stato non verificato";
   $("#secure-trial").disabled=!configAllowed||n.trial||secureBusy||(c3Mode()&&n.via_sta);
   $("#secure-network-cancel").hidden=c3Mode()&&n?.via_sta===true;
   $("#field-smb-form").querySelector("button").disabled=c3Mode()&&(!configAllowed||n?.via_sta!==false||n?.trial===true);
@@ -1692,6 +1708,7 @@ function secureUiSync(refresh=true){
   if(refresh&&secure&&secureCsrf&&settingsDialog.open&&!secureBusy&&!secureRefreshing)void secureAdminRefresh();
 }
 function secureReset(){
+  ntpStatus=null;ntpEditing=false;$("#ntp-mode").value="dhcp";$("#ntp-server").value="";
   releaseOta=null;$("#release-ota-info").textContent="Nessun controllo eseguito.";
   secureCsrf="";secureOtaToken="";secureStatus=null;secureFirmware=null;
   $("#secure-credential").value="";$("#secure-wifi-pass").value="";$("#secure-ota-file").value="";$("#secure-tls-file").value="";
@@ -1717,7 +1734,13 @@ async function secureAdminRefresh(){
       if(!o.ok)throw Error("Stato OTA");
       secureFirmware=await o.json();if(!secureFirmware.lease)secureOtaToken="";
     }else secureFirmware=null;
-  }catch(e){secureStatus=null;secureFirmware=null;secureMessage("Stato non verificato. Aggiornare prima di ripetere comandi.");}
+    if(c3Mode()){
+      try{
+        const r=await secureRequest("/api/admin/ntp/settings");
+        if(r.ok)ntpAccept(await r.json());else ntpStatus=null;
+      }catch(e){ntpStatus=null;}
+    }
+  }catch(e){secureStatus=null;secureFirmware=null;ntpStatus=null;secureMessage("Stato non verificato. Aggiornare prima di ripetere comandi.");}
   finally{secureRefreshing=false;secureUiSync(false);}
 }
 async function secureExclusive(fn){
@@ -1781,6 +1804,20 @@ $("#c3-password-form").addEventListener("submit",e=>{e.preventDefault();void sec
 });});
 $("#secure-network-cancel").addEventListener("click",()=>void secureExclusive(async()=>{
   const r=await secureRequest("/api/admin/network/cancel","POST");secureMessage(r.ok?"Prova annullata.":"Annullamento non confermato.");
+}));
+$("#ntp-mode").addEventListener("change",()=>{ntpEditing=true;secureRender();});
+$("#ntp-server").addEventListener("input",()=>{ntpEditing=true;secureRender();});
+$("#ntp-save").addEventListener("click",()=>void secureExclusive(async()=>{
+  const mode=$("#ntp-mode").value,server=mode==="manual"?$("#ntp-server").value.trim():"";
+  if(mode==="manual"&&!server){secureMessage("Inserire il server NTP.");return;}
+  const r=await secureRequest("/api/admin/ntp/settings","POST",JSON.stringify({mode,server}),"application/json");
+  if(!r.ok){secureMessage("Configurazione NTP non confermata ("+r.status+").");return;}
+  ntpAccept(await r.json(),true);secureMessage("Configurazione NTP salvata; verificare la sincronizzazione.");
+}));
+$("#ntp-sync").addEventListener("click",()=>void secureExclusive(async()=>{
+  const r=await secureRequest("/api/admin/ntp/sync","POST");
+  if(!r.ok){secureMessage(r.status===429?"Attendere 15 secondi tra richieste NTP.":"Sincronizzazione non avviata ("+r.status+").");return;}
+  ntpAccept(await r.json());secureMessage("Sincronizzazione NTP richiesta.");
 }));
 $("#secure-tls-file").addEventListener("change",secureRender);
 $("#secure-tls-stage").addEventListener("click",()=>void secureExclusive(async()=>{

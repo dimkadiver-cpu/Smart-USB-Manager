@@ -54,6 +54,8 @@ trap 'rm -rf "$tmp"' EXIT
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_raw_patch.cpp -o "$tmp/c3_raw_patch"
 "$tmp/c3_raw_patch"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_backup_policy.cpp -o "$tmp/c3_backup_policy"
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_ntp.cpp -o "$tmp/c3_ntp"
+"$tmp/c3_ntp"
 "$tmp/c3_backup_policy"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Itests/c3_nvs_mock -Imain tests/test_c3_backup_receipt.cpp -o "$tmp/c3_backup_receipt"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Itests/c3_nvs_mock -Imain tests/test_c3_backup_boundary.cpp -o "$tmp/c3_backup_boundary"

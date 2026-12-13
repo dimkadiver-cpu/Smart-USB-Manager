@@ -127,6 +127,7 @@ const test=async function(csv,fieldMode){
   if(fieldMode){
     let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false,remoteC3=false,c3LoginObserved=false,c3Timeout=0;
     let remoteQualified=false,closeRequests=0,otaFixture=null,releaseClock=false;
+    let ntpFixture={mode:"dhcp",server:"",state:"WAITING",now:""},ntpWrites=0,ntpSyncs=0;
     const otaCalls=[];
     let deviceRev="device-1",deviceValues={valid:true,lcd_pwm:true,auto_refresh:true,led_ready:true,lcd_ready:true,lcd_normal:100,lcd_dim:20,timeout_seconds:60,power_save:false,led_enabled:true,led_brightness:2,rotated:false};
     const archivePath="Backup/2026/01/2026-01.csv",loggerPath="logger/test.csv";
@@ -154,6 +155,21 @@ const test=async function(csv,fieldMode){
         secureLogin=true;return json({csrf:"b".repeat(64)});
       }
       if(url==="/api/admin/status")return secureLogin?json({ota:true,sta_ip:"192.168.10.2",result:"LOADED",trial:false,ap_retained:true,via_sta:true}):new Response("",{status:403});
+      if(url==="/api/admin/ntp/settings"){
+        assert(remoteC3&&secureLogin,"NTP settings admin");
+        if(options.method==="POST"){
+          assert(headers.get("X-CSRF-Token")==="b".repeat(64),"NTP mutation CSRF");
+          const data=JSON.parse(options.body);
+          assert(data.mode==="manual"&&data.server==="pool.ntp.org","explicit NTP source");
+          ntpWrites++;ntpFixture={...data,state:"WAITING",now:""};
+        }
+        return json(ntpFixture);
+      }
+      if(url==="/api/admin/ntp/sync"){
+        assert(remoteC3&&secureLogin&&headers.get("X-CSRF-Token")==="b".repeat(64)&&!options.body,"NTP resync admin");
+        ntpSyncs++;ntpFixture={...ntpFixture,state:"SYNCED",now:"2026-12-13 22:00:00"};
+        return json(ntpFixture);
+      }
       if(url==="/api/admin/firmware")return secureLogin?json(otaFixture||{version:"ota-l1-c1-abcdef0",running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true}):new Response("",{status:403});
       if(url.startsWith("/api/admin/firmware/")){
         assert(otaFixture&&secureLogin&&options.method==="POST"&&headers.get("X-CSRF-Token")==="b".repeat(64),"OTA admin request");
@@ -325,6 +341,13 @@ const test=async function(csv,fieldMode){
       $("#secure-login-form").requestSubmit();
       await until(()=>c3LoginObserved&&!secureBusy&&!secureRefreshing&&secureFirmware?.state==="READY");
       assert(c3Timeout===60000&&!secureLoginPending&&!settingsDialog.querySelector(".settings-grid").hidden,"C3 extended login timeout and unlocked settings");
+      assert(ntpStatus?.mode==="dhcp"&&$("#ntp-server").disabled,"DHCP default, no implicit external server");
+      $("#ntp-mode").value="manual";$("#ntp-mode").dispatchEvent(new Event("change"));
+      $("#ntp-server").value="pool.ntp.org";$("#ntp-server").dispatchEvent(new Event("input"));
+      $("#ntp-save").click();await until(()=>!secureBusy&&!secureRefreshing&&ntpWrites===1);
+      assert(ntpStatus.server==="pool.ntp.org"&&!$("#ntp-sync").disabled,"manual source persisted in UI");
+      $("#ntp-sync").click();await until(()=>!secureBusy&&!secureRefreshing&&ntpSyncs===1);
+      assert($("#ntp-status").textContent.includes("Sincronizzato"),"NTP sync status");
       categoryButtons[7].click();
       categoryButtons[6].click();
       assert($("#draft-load").hidden&&$("#lab-settings button[type=submit]").hidden,"C3 single save action");
