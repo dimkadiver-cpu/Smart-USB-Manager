@@ -126,3 +126,7 @@ Prossimo lavoro: acquisire build P0, correggere eventuali errori, progettare/imp
 - P5: pronta [checklist unica monitor PC](2026-12-13-spec06-ota-monitor-pc-validation.md). Proposta per ridurre build: staging manuale dello stesso BIN firmato con monitor già attivo e annullamento senza reboot; eventuale manuale reboot nel ciclo A→B→A. Solo dopo PASS monitor fisico e autorizzazione, preparare una release distinta. Non sostituire questi test con le CI.
 
 Stato: codice P1–P4 integrato come candidato, P0b/P5 fisici NOT-RUN; non ancora autorizzato all'uso TL2310. Nessuna pubblicazione, firma reale, flash o merge.
+
+### Readback CI del candidato
+
+CI codice `5ff691db35d33a94223716b2358710b1fd31dd74`, readback successivo: firmware 7/8 job PASS; ancora in corso esp32s3. C3 integrato job 151264094800 PASS, BIN firmato con sola chiave fixture CI 1.511.424 B (0x171000), slot 3.145.728 B (0x300000), liberi 1.634.304 B (51,95%); verifica firma corretta/chiave errata/BIN alterato e pacchetto PC-test PASS. Non è un BIN firmato per il dispositivo reale, e lo spazio flash non prova heap/stack runtime. Browser-core run 49171805240 PASS, inclusi test OTA asincroni aggiunti e regressioni. [Firmware CI](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49171805298). Non installare prima del readback di tutti i job verdi.
