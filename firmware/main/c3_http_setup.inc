@@ -14,8 +14,6 @@ static smartusb::c3::PreAuth c3_operator_tokens;
 static smartusb::AdminSession c3_admin;
 static char c3_ap_name[22]{};
 static std::atomic<bool> c3_rf_ready{false};
-static bool c3_show_secret=false;
-static uint64_t c3_display_until=0;
 static std::atomic<bool> c3_tick_pending{false};
 static uint64_t c3_now(){return static_cast<uint64_t>(esp_timer_get_time()/1000);}
 static bool c3_random_hex(char (&out)[65]){
@@ -47,6 +45,11 @@ static bool c3_ipv4(const sockaddr_storage &s,socklen_t n,uint32_t &out){
     }
 #endif
     return false;
+}
+static void c3_clear_network_display(){
+    field_lcd.show(smartusb::PanelMode::ERROR,"OFFLINE","SD ?","OFF");
+    const auto style=smartusb::panel_style(smartusb::PanelMode::ERROR);
+    field_led.color(style.r,style.g,style.b);
 }
 #include "c3_network.inc"
 static smartusb::c3::Facts c3_request(httpd_req_t *req,uint32_t &src,uint32_t &dst){
@@ -120,40 +123,39 @@ static bool c3_read_password(httpd_req_t *req,char (&password)[64],size_t &n){
     return off==n&&smartusb::c3::valid_admin_password(password,n);
 }
 static void c3_render_network(){
-    if(c3_show_secret)return;
+    if(!c3_rf_ready){c3_clear_network_display();return;}
     const bool ready=c3_sta_ready();
+    const bool ap_active=c3_ap_on();
+    const bool show_ap=ap_active&&c3_protected_ap();
     const auto subnet=c3_sta_subnet();
     char ip[16]="OFFLINE";
     const char *network="OFF";
     if(ready){
         esp_ip4_addr_t addr{};addr.addr=htonl(subnet.ip);
         snprintf(ip,sizeof(ip),IPSTR,IP2STR(&addr));network="STA";
-    }else if(c3_ap_on()){strcpy(ip,"192.168.4.1");network="AP";}
-    const bool setup=!c3_factory.admin_configured||c3_trial.active()||c3_recovery_active;
-    auto mode=setup?smartusb::PanelMode::SETUP:smartusb::PanelMode::RECOVERY;
+    }else if(ap_active){strcpy(ip,"192.168.4.1");network="AP";}
+    auto mode=(!c3_factory.admin_configured||c3_trial.active())?smartusb::PanelMode::SETUP:smartusb::PanelMode::RECOVERY;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    const bool setup=!c3_factory.admin_configured||c3_trial.active()||c3_recovery_active;
     if(ownership.failed())mode=smartusb::PanelMode::ERROR;
     else if(runtime_storage_allowed)mode=smartusb::panel_mode({ownership.owner(),false,ownership.busy(),device_starting,setup,panel_work});
     const auto now=c3_now();
     static auto previous=smartusb::PanelMode::STARTUP;
     static char previous_ip[16]{};
-    if(previous!=mode||strcmp(previous_ip,ip)){previous=mode;strcpy(previous_ip,ip);display_power.activity(now);}
+    static bool previous_ap=false;
+    if(previous!=mode||strcmp(previous_ip,ip)||previous_ap!=show_ap){previous=mode;strcpy(previous_ip,ip);previous_ap=show_ap;display_power.activity(now);}
     field_lcd.rotate(device_settings.rotated);
     const char *sd=ownership.failed()?"SD ERR":ownership.owner()==Owner::USB_HOST?"SD HOST":ownership.owner()==Owner::FIRMWARE?"SD FAT":"SD ?";
-    field_lcd.show(mode,ip,sd,network);
-    if(field_lcd.pwm_ready())field_lcd.brightness(setup?device_settings.lcd_normal:display_power.brightness(device_settings,now));
+    if(!show_ap||!field_lcd.show_ap_credentials(mode,sd,c3_ap_name,c3_factory.ap_password,ready?ip:nullptr))
+        field_lcd.show(mode,ip,sd,network);
+    if(field_lcd.pwm_ready())field_lcd.brightness((setup||show_ap)?device_settings.lcd_normal:display_power.brightness(device_settings,now));
     field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
 #else
-    field_lcd.show(mode,ip,"SD ?",network);
+    if(!show_ap||!field_lcd.show_ap_credentials(mode,"SD ?",c3_ap_name,c3_factory.ap_password,ready?ip:nullptr))
+        field_lcd.show(mode,ip,"SD ?",network);
 #endif
     const auto style=smartusb::panel_style(mode);
     field_led.color(style.r,style.g,style.b);
-}
-static void c3_hide_setup(){
-    // Also transition from ordinary SETUP to HOLD/RECOVERY if admin
-    // completes setup after the credential display has already expired.
-    c3_show_secret=false;
-    c3_render_network();
 }
 static esp_err_t c3_root(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);
@@ -255,11 +257,11 @@ static esp_err_t c3_setup(httpd_req_t *req){
     smartusb::wipe_secret(password,sizeof(password));smartusb::wipe_secret(salt,sizeof(salt));
     if(!valid){smartusb::wipe_secret(&next,sizeof(next));return c3_reject(req,"400 Bad Request","Invalid password");}
     if(!c3_setup_store.configure_admin(next,true)){
-        smartusb::wipe_secret(&next,sizeof(next));c3_hide_setup();c3_rf_ready=false;esp_wifi_stop();
+        smartusb::wipe_secret(&next,sizeof(next));c3_rf_ready=false;esp_wifi_stop();c3_clear_network_display();
         return c3_reject(req,"503 Service Unavailable","Storage result uncertain; restart for recovery");
     }
     c3_factory=next;smartusb::wipe_secret(&next,sizeof(next));
-    c3_admin.clear();c3_preauth.clear();c3_hide_setup();
+    c3_admin.clear();c3_preauth.clear();c3_render_network();
     return c3_response(req,"200 OK","Admin configured; login required");
 }
 static esp_err_t c3_login(httpd_req_t *req){
@@ -404,9 +406,7 @@ static void c3_button_work(void *){
         if(!probe_ota_network_allowed()){c3_button_queued.store(false);return;}
 #endif
         if(c3_recover_ap()){
-            if(!c3_factory.admin_configured&&field_lcd.show_factory_setup(c3_ap_name,c3_factory.ap_password)){
-                c3_show_secret=true;c3_display_until=c3_now()+120000;
-            }
+            display_power.activity(c3_now());
             c3_render_network();
         }
     }
@@ -434,7 +434,6 @@ static bool c3_start_button(httpd_handle_t server){
 }
 static void c3_tick_work(void *){
     if(!c3_rf_ready){c3_tick_pending.store(false);return;}
-    if(c3_show_secret&&c3_now()>=c3_display_until)c3_hide_setup();
     c3_network_tick();
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     c3_clock_tick();
@@ -541,25 +540,13 @@ static bool c3_start_setup(){
         if(err!=ESP_OK){
             ESP_LOGE(TAG,"C3 HTTP registration failed: %s method=%d: %s",r.path,int(r.method),esp_err_to_name(err));
             if(setup_timer)esp_timer_delete(setup_timer);
-            c3_rf_ready=false;httpd_stop(server);c3_hide_setup();esp_wifi_stop();return false;
+            c3_rf_ready=false;httpd_stop(server);esp_wifi_stop();c3_clear_network_display();return false;
         }
     }
-    if(state==SetupState::NEED_ADMIN){
-        c3_display_until=c3_now()+120000;
-        c3_show_secret=true;
-        const auto setup_style=smartusb::panel_style(smartusb::PanelMode::SETUP);
-        field_led.color(setup_style.r,setup_style.g,setup_style.b);
-        if(!field_lcd.show_factory_setup(c3_ap_name,c3_factory.ap_password)){
-            c3_hide_setup();esp_timer_delete(setup_timer);httpd_stop(server);c3_rf_ready=false;esp_wifi_stop();return false;
-        }
-    }else{
-        field_lcd.show(smartusb::PanelMode::RECOVERY,"192.168.4.1","SD ?","AP");
-        const auto style=smartusb::panel_style(smartusb::PanelMode::RECOVERY);
-        field_led.color(style.r,style.g,style.b);
-    }
+    // Credentials rendered by serialized tick only after RF is ready.
     if(esp_timer_start_periodic(setup_timer,500000)!=ESP_OK){
         // No periodic work was armed; block all requests and hide the secret.
-        c3_rf_ready=false;httpd_stop(server);c3_hide_setup();
+        c3_rf_ready=false;httpd_stop(server);c3_clear_network_display();
         esp_timer_delete(setup_timer);esp_wifi_stop();return false;
     }
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED

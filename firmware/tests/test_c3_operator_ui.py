@@ -37,7 +37,16 @@ assert 'data.revision!==index.revision' in src
 startup = setup[setup.index("static bool c3_start_setup(){"):]
 assert startup.index("routes[]={") < startup.index("config.max_uri_handlers=static_cast<uint16_t>(route_count)") < startup.index("httpd_start(&server")
 assert "route_count=sizeof(routes)/sizeof(routes[0])" in startup
-assert startup.index("httpd_register_uri_handler(server,&u)") < startup.index("field_lcd.show_factory_setup")
+assert startup.index("httpd_register_uri_handler(server,&u)") < startup.index("c3_rf_ready=true")
+assert "show_ap_credentials" not in startup
+renderer = setup[setup.index("static void c3_render_network(){"):setup.index("static esp_err_t c3_root")]
+assert "const bool show_ap=ap_active&&c3_protected_ap();" in renderer
+assert "if(!c3_rf_ready)" in renderer
+assert "ready?ip:nullptr" in renderer
+assert "c3_display_until" not in setup and "c3_show_secret" not in setup
+lcd = Path("main/field_lcd.hpp").read_text()
+assert "ap_credentials_||last_mode_!=mode" in lcd
+assert "last_mode_=mode;drawn_=true;ap_credentials_=false;" in lcd
 assert "C3 HTTP registration failed:" in startup
 assert 'extra,c3?60000:8000' in src
 assert 'if(secureLoginPending)return;' in src

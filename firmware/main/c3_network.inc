@@ -83,7 +83,7 @@ static bool c3_restore_network(){
     c3_try_sta=false;
     // Keep protected AP available after unsuccessful trial.
     if(!c3_protected_ap()||esp_wifi_set_mode(WIFI_MODE_AP)!=ESP_OK){
-        c3_rf_ready=false;esp_wifi_stop();c3_net_result="RECOVERY_FAILED";return false;
+        c3_rf_ready=false;esp_wifi_stop();c3_clear_network_display();c3_net_result="RECOVERY_FAILED";return false;
     }
     const bool good=!c3_has_active||c3_apply_sta(c3_active_network,true);
     c3_net_result=good?"PREVIOUS_RESTORED":"RESTORE_FAILED";
@@ -138,7 +138,7 @@ static bool c3_recover_ap(){
     if(mode==WIFI_MODE_STA&&esp_wifi_set_mode(WIFI_MODE_APSTA)!=ESP_OK)return false;
     if(!c3_protected_ap()){
         if(mode==WIFI_MODE_STA)esp_wifi_set_mode(WIFI_MODE_STA);
-        else{c3_rf_ready=false;esp_wifi_stop();}
+        else{c3_rf_ready=false;esp_wifi_stop();c3_clear_network_display();}
         return false;
     }
     if(mode!=WIFI_MODE_STA&&mode!=WIFI_MODE_AP&&mode!=WIFI_MODE_APSTA)return false;

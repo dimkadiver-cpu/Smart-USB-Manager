@@ -85,7 +85,7 @@ public:
         snprintf(next_ip,sizeof(next_ip),"%s",panel_address(ip));
         snprintf(next_sd,sizeof(next_sd),"%s",sd);
         snprintf(next_network,sizeof(next_network),"%s",network);
-        const bool changed=!drawn_||last_mode_!=mode;
+        const bool changed=!drawn_||ap_credentials_||last_mode_!=mode;
         if(changed){
             fill(0,0,160,14,0);
             text(5,2,style.heading,style.color,2,2,1);
@@ -116,14 +116,14 @@ public:
         memcpy(last_ip_,next_ip,sizeof(last_ip_));
         memcpy(last_sd_,next_sd,sizeof(last_sd_));
         memcpy(last_network_,next_network,sizeof(last_network_));
-        last_mode_=mode;drawn_=true;
+        last_mode_=mode;drawn_=true;ap_credentials_=false;
 #else
         (void)mode;(void)ip;(void)sd;(void)network;
 #endif
     }
     // New initial password: eight digits, rendered in a single large row.
     // Legacy formats remain supported for compatibility.
-    bool show_factory_setup(const char *ssid,const char *password){
+    bool show_ap_credentials(PanelMode mode,const char *sd,const char *ssid,const char *password,const char *sta_ip){
 #ifdef CONFIG_SMART_USB_POC_LCD
         if(!ready_||!ssid||!password||strlen(ssid)!=15)return false;
         const size_t n=strlen(password);
@@ -134,14 +134,24 @@ public:
             if(n==8?(ch<'0'||ch>'9'):n==12?!strchr(alphabet,ch):
                 !((ch>='0'&&ch<='9')||(ch>='a'&&ch<='f')))return false;
         }
-        // Reuse the approved SETUP state, including heading, icon, footer
-        // and palette. Only its network/central content is extended.
-        invalidate();
-        show(PanelMode::SETUP,"192.168.4.1","SD ?","AP");
-        const auto style=panel_style(PanelMode::SETUP);
+        const bool dual=sta_ip&&sta_ip[0];
+        const char *ip=dual?sta_ip:"192.168.4.1";
+        const char *network=dual?"STA":"AP";
+        // PSK and SSID are immutable during this boot; cache only public state.
+        if(drawn_&&ap_credentials_&&last_mode_==mode&&!strcmp(last_ip_,ip)&&
+           !strcmp(last_sd_,sd)&&!strcmp(last_network_,network))return true;
+        show(mode,ip,sd,network);
+        const auto style=panel_style(mode);
         fill(0,15,160,46,0);
-        text(5,17,"WIFI AP",0xffff,2,2,1);
-        text(76,17,"192.168.4.1",0xffff,2,2,1);
+        if(dual){
+            char label[20]{};
+            snprintf(label,sizeof(label),"STA %s",sta_ip);
+            text(5,17,"AP 192.168.4.1",0xffff,1,2,1);
+            text(76,17,label,0xffff,1,2,1);
+        }else{
+            text(5,17,"WIFI AP",0xffff,2,2,1);
+            text(76,17,"192.168.4.1",0xffff,2,2,1);
+        }
         text(panel_center(strlen(ssid),2,1),31,ssid,0xffff,2,2,1);
         if(n==8){
             text(1,47,"PWD",style.color,1,1,1);
@@ -157,19 +167,19 @@ public:
             text(22,52,second,0xffff,3,1,1);
             memset(first,0,sizeof(first));memset(second,0,sizeof(second));
         }
-        // Force a complete ordinary-state redraw when credentials expire.
+        // Force a complete ordinary-state redraw when AP turns off.
         // Never cache any portion of the password in the LCD snapshot.
-        drawn_=false;
+        ap_credentials_=true;
         return true;
 #else
-        (void)ssid;(void)password;return false;
+        (void)mode;(void)sd;(void)ssid;(void)password;(void)sta_ip;return false;
 #endif
     }
 private:
     bool ready_=false,pwm_=false;
 #ifdef CONFIG_SMART_USB_POC_LCD
     char last_ip_[22]{},last_sd_[12]{},last_network_[5]{};
-    bool drawn_=false,rotated_=false;
+    bool drawn_=false,rotated_=false,ap_credentials_=false;
     PanelMode last_mode_=PanelMode::ERROR;
     void invalidate(){drawn_=false;fill(0,0,160,80,0);}
     uint8_t last_brightness_=100;

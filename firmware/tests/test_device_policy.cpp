@@ -98,6 +98,9 @@ int main(){
     assert(setup.r==180&&setup.g==0&&setup.b==255);
     assert(5+panel_text_width(strlen("WIFI AP"),2,1)<76);
     assert(76+panel_text_width(strlen("192.168.4.1"),2,1)<=160);
+    assert(5+panel_text_width(strlen("AP 192.168.4.1"),1,1)<76);
+    assert(76+panel_text_width(strlen("STA 255.255.255.255"),1,1)<=160);
+    assert(!strcmp(panel_style(PanelMode::RECOVERY).heading,"RIPRISTINO"));
     assert(panel_center(15,2,1)+panel_text_width(15,2,1)<=160);
     assert(5+panel_text_width(3,1,1)<22);
     assert(22+panel_text_width(12,3,1)<=160);

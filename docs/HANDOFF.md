@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## Aggiornamento display AP (13/12/2026)
+
+Decisione utente: SSID, IP e PSK AP persistente leggibili anche dopo aver configurato admin e in RIPRISTINO, per collegare un nuovo PC/tablet. Rimossi timer di oscuramento e vincolo admin non configurato; renderer C3 verifica RF pronta, AP attivo e WPA2 corrispondente al record locale. Overlay mantiene stato, LED e footer reali, mostra entrambi gli IP in AP+STA (font compatto per trial), rimuove credenziali a AP spento. Nessuna modifica NVS, password, login, rete, OTA, interlock o proprietà USB; pulizia LCD in caso di arresto RF per errore. SPEC 04 v1.2 e piano aggiornati; verifiche geometriche/statiche aggiunte. CI e prova fisica da verificare. Fix4 resta ultima versione riferita come installata; non assumere nuovo flash. Restano tutti i gate della sezione sottostante; nuova build sul commit aggiornato del branch con chiave privata già esistente. Nessun merge.
+
 ## Ripartenza corrente — Fix4 installato, accesso Impostazioni riuscito (13/12/2026)
 
 **Questa sezione prevale sulle precedenti indicazioni di ripartenza e sui gate storici.** Branch `feature/firmware-foundation`, ultimo commit codice `ec7ef14a742b7dfeaf0aabfc739920d2d16b49dd` (Fix4). CI finale verificata: [Firmware 49035270615](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49035270615) 7/7 PASS, [Report Manager 49035270613](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49035270613) PASS, incluso Chromium C3. Non confondere questi test con il collaudo hardware completo.
