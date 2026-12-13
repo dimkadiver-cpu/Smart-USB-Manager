@@ -44,6 +44,19 @@ async function runTests(){
   test("unsupported log retained, no invented reading or final export",()=>{const r=report([{id:"A"},{id:"Z",log:"Unknown Log"}]);eq(r.otherRecords.length,1);eq(r.rows.length,1);eq(r.counts.raw,2);throws(()=>finalRows(r),"scope");});
   test("timestamp date validation, no timezone invented",()=>{const f=file([{id:"A",date:"2024/02/29 23:59:59"},{id:"B",date:"2026/02/29 12:00:00"}]);eq(f.records[0].timestamp,{date:"2024-02-29",time:"23:59:59"});eq(f.records[1].timestamp,null);});
   test("explicit settings, no invented defaults",()=>{throws(()=>report([{id:"A"}],{},{}),"Explicit");throws(()=>report([],{}, {...settings,qc10:{...settings.qc10,min:"11"}}),"QC configuration");throws(()=>report([],{}, {...settings,qc02:{...settings.qc02,id:"QC_10"}}),"QC configuration");});
+  test("C3 absent settings retain exact precision and allow final output",()=>{
+    const r=report([{id:"A",value:"0.0430"},{id:"A",value:"0.08"},{id:"QC_10",value:"9.8"},{id:"BAD",unit:"FNU"}],{},{allowMissing:true});
+    eq(r.rows.map(x=>x.display),["0.0430","9.8",""]);eq(r.counts.samples,2);eq(r.counts.qc,0);
+    eq(finalRows(r).map(x=>x.ntu),["0.0430","9.8"]);ok(r.warnings.length);eq(r.issues,[]);
+  });
+  test("C3 partial QC, LOQ and high independently applied",()=>{
+    const r=report([{id:"QC_10",value:"9.5"},{id:"QC_10",value:"10.1"},{id:"A",value:"0.043"},{id:"QC_02",value:"0.3"}],{},
+      {allowMissing:true,decimals:null,qc10:{id:"QC_10",min:"9.7"},qc02:{id:"QC_02",max:"0.2"},loq:{enabled:true,value:""},high:{enabled:true,value:""}});
+    eq(r.rows.map(x=>x.display),["9.5","0.043","0.3"]);eq(r.rows[0].selected.flags,["QC_OUT_OF_RANGE"]);eq(r.rows[2].selected.flags,["QC_OUT_OF_RANGE"]);
+    eq(finalRows(r).length,3);ok(r.warnings.length);
+    throws(()=>report([{id:"A"}],{},{allowMissing:true,decimals:11}),"Decimali");
+    throws(()=>report([{id:"A"}],{},{allowMissing:true,qc10:{id:"QC_10",min:"11",max:"9"}}),"minimo");
+  });
   test("TSV control characters rejected in ID, no injected rows",()=>{const r=report([{id:"A\tB"}]);throws(()=>copyIncluded(r,"table"),"TSV");});
   test("synthetic 31-record profile matches observed cardinalities",()=>{const rows=[...["9.4","10.9","9.8"].map(value=>({id:"QC_10",value})),{id:"QC_02",value:"0.18"},...Array.from({length:21},(_,i)=>({id:`SYN${String(i+1).padStart(3,"0")}`,value:"0.123"})),{id:"SYN001",value:"0.321"},...Array.from({length:5},()=>({id:"",operator:"TEST"}))];const r=report(rows);eq(r.counts,{raw:31,readings:31,other:0,samples:21,qc:2,anomalies:5,included:23});eq(r.rows.length,28);});
   const meta={operator:"REPORT_OP",reportDate:"2026-12-07",site:"LAB",asset:"TURB-001"};

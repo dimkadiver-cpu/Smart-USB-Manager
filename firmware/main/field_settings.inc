@@ -59,7 +59,9 @@ static esp_err_t field_settings_response(httpd_req_t *req,const char *saved,bool
 }
 static esp_err_t field_settings_get(httpd_req_t *req){
     if(!field_request(req))return reply(req,"403 Forbidden","Explicit field request required");
-#ifdef CONFIG_SMART_USB_OTA_INTEGRATED
+// C3 non-secret analytical settings are needed by local operators. The
+    // field_request route policy still validates the configured local socket.
+#if defined(CONFIG_SMART_USB_OTA_INTEGRATED) && !defined(CONFIG_SMART_USB_C3_INTEGRATED)
     if(!field_admin(req))return reply(req,"403 Forbidden","Authenticated admin required");
 #endif
     // Heap allocation keeps the HTTP stack independent of configuration limit.

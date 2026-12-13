@@ -4,10 +4,21 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const reason={MISSING_ID:"ID assente",INVALID_RESULT:"Valore assente/non valido",INVALID_UNIT:"Unità non NTU",HACH_ERROR:"Errore Hach",TIMESTAMP_UNVERIFIED:"Data/ora non verificata",HIGH:"Valore elevato",QC_OUT_OF_RANGE:"QC fuori limite",BELOW_LOQ:"Sotto LOQ"};
 const state={files:[],scope:"all",edits:new Map(),choices:{},excluded:new Set(),range:null,report:null,drag:false,importing:false,epoch:0};
 const form=$("#lab-settings");
-function settings(){
-  const v=id=>$("#"+id).value;
-  return {decimals:v("decimals")===""?NaN:Number(v("decimals")),order:v("report-order"),qc10:{id:v("qc10"),target:v("target"),min:v("q10min"),max:v("q10max")},qc02:{id:v("qc02"),min:v("q02min")||null,max:v("q02max")},loq:{enabled:$("#loq-on").checked,value:v("loq")},high:{enabled:$("#high-on").checked,value:v("high")}};
+// Only C3 uses confirmed device settings; standalone keeps the previous
+// explicit session configuration contract.
+let reportSettingsOverride=null;
+let reportSettingsReadWarning="";
+function reportValue(id){
+  if(reportSettingsOverride&&Object.hasOwn(reportSettingsOverride,id)&&id!=="report-order")return reportSettingsOverride[id];
+  const el=$("#"+id);return el.type==="checkbox"?el.checked:el.value;
 }
+function settingsFromValues(v,allowMissing=false){
+  const places=v("decimals");
+  return {allowMissing,decimals:places===""?(allowMissing?null:NaN):Number(places),order:v("report-order"),qc10:{id:v("qc10"),target:v("target"),min:v("q10min"),max:v("q10max")},qc02:{id:v("qc02"),min:v("q02min")||null,max:v("q02max")},loq:{enabled:v("loq-on"),value:v("loq")},high:{enabled:v("high-on"),value:v("high")}};
+}
+function settings(){return settingsFromValues(reportValue,reportSettingsOverride!==null);}
+const reportWarning=document.createElement("p");reportWarning.className="small muted";reportWarning.setAttribute("role","status");reportWarning.hidden=true;
+$("#issues").after(reportWarning);
 function message(text){$("#message").textContent=text;}
 function clearSelections(){state.choices={};state.excluded.clear();state.range=null;}
 function filesInScope(){return state.scope==="all"?state.files:state.files.filter(f=>f.fileKey===state.scope);}
@@ -26,6 +37,9 @@ function render(){
   const issues=report?.issues??[];
   $("#issues").textContent=error?("Configurazione/analisi: "+error):issues.length?"Output finale bloccato: "+issues.map(i=>i.code==="DUPLICATE_SCOPE_UNCONFIRMED"?"duplicati tra file/giorni, regola da confermare":"tipo log non verificato").join("; "):"";
   $("#issues").hidden=!error&&!issues.length;
+  const warnings=[reportSettingsReadWarning,...(report?.warnings||[])].filter(Boolean);
+  reportWarning.textContent=warnings.length?"Parametri analitici: "+warnings.join(" · "):"";
+  reportWarning.hidden=!state.files.length||!warnings.length;
   $("#report-body").innerHTML=rows.map((r,i)=>{
     const c=r.selected, notes=[...c.reasons,...c.flags].map(x=>reason[x]||x);
     if(c.manualNtu)notes.push("NTU manuale");
@@ -72,12 +86,12 @@ async function loadFiles(fileList){
 $("#csv-input").addEventListener("change",e=>{const files=[...e.target.files];e.target.value="";void loadFiles(files);});
 $("#clear").addEventListener("click",()=>{state.epoch++;state.importing=false;state.files=[];state.scope="all";resetEdits();$("#raw-preview").replaceChildren();$("#print-area").replaceChildren();$("#print-preview").hidden=true;$("#app").inert=false;message("Dati locali rimossi dalla pagina.");render();});
 $("#scope").addEventListener("change",e=>{state.scope=e.target.value;clearSelections();render();});
-form.addEventListener("submit",e=>{e.preventDefault();clearSelections();render();});
+form.addEventListener("submit",e=>{e.preventDefault();if(reportSettingsOverride!==null)return;clearSelections();render();});
 $("#report-order").addEventListener("change",()=>{state.range=null;render();});
 $("#report-operator").addEventListener("input",()=>{$("#print-report").disabled=!state.report||!!state.report.issues.length||!state.report.rows.some(r=>r.included)||!$("#report-operator").value.trim();});
 $("#test-settings").addEventListener("click",()=>{
   for(const [k,v] of Object.entries({qc10:"QC_10",qc02:"QC_02",target:"10",q10min:"9",q10max:"11",q02min:"",q02max:"0.20",loq:"0.10",decimals:"2",high:"2"}))$("#"+k).value=v;
-  $("#loq-on").checked=true;$("#high-on").checked=true;clearSelections();message("Valori DIMOSTRATIVI applicati: non criteri di laboratorio approvati.");render();
+  $("#loq-on").checked=true;$("#high-on").checked=true;if(reportSettingsOverride!==null){message("Valori DIMOSTRATIVI inseriti nella configurazione, da salvare solo per collaudo.");return;}clearSelections();message("Valori DIMOSTRATIVI applicati: non criteri di laboratorio approvati.");render();
 });
 $("#include-all").addEventListener("change",e=>{for(const r of state.report.rows.filter(r=>r.valid)){if(e.target.checked)state.excluded.delete(r.key);else state.excluded.add(r.key);}render();});
 $("#report-body").addEventListener("change",e=>{
@@ -161,9 +175,10 @@ function renderPrint(){
   if(!operator)throw Error("Specificare operatore report");
   if(!rows.length)throw Error("Nessun risultato incluso");
   if(printLogoPending)throw Error("Attendere il caricamento del logo");
-  const val=id=>$("#"+id).value.trim();
+  const val=id=>String(reportValue(id)).trim();
   const day=val("print-date");if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!$("#print-date").validity.valid)throw Error("Specificare data report");
-  const meta={company:val("print-company"),site:val("print-site"),instrument:val("print-instrument"),asset:val("print-asset"),date:day.split("-").reverse().join("/"),operator,logoLayout:val("print-logo-layout")==="side"?"side":"above",signature:$("#print-signature").checked,loq:settings().loq.enabled?formatDecimal(decimal(settings().loq.value),settings().decimals):null};
+  const applied=config(settings());
+  const meta={company:val("print-company"),site:val("print-site"),instrument:val("print-instrument"),asset:val("print-asset"),date:day.split("-").reverse().join("/"),operator,logoLayout:val("print-logo-layout")==="side"?"side":"above",signature:reportValue("print-signature"),loq:applied.loq?formatReportNumber(applied.loq,applied.decimals):null};
   if(!meta.company||!meta.instrument)throw Error("Specificare laboratorio e strumento");
   // Use only finalRows: exact displayed strings, chosen candidates, inclusion and order.
   const samples=rows.filter(r=>r.kind==="sample").length,qc=rows.length-samples;

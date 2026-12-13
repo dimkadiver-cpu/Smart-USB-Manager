@@ -1,10 +1,14 @@
 # SPEC 02 — Report Manager
 
 - Data: 2026-12-07
-- Versione: 0.5-design
+- Versione: 0.6-design (13/12/2026, parametri facoltativi e persistenza c3)
 - Stato: requisiti funzionali concordati; formato osservato su un CSV reale, NTU fissa; schema cumulativo v1 e operatore unico concordati; contratto chiusura, casi non osservati e collaudo hardware ancora aperti
 - Infrastruttura: [SPEC 01 v1.7](01-smart-usb-manager.md)
 - Unico prodotto, unica interfaccia e [piano coordinato](../plans/2026-12-02-smart-usb-manager-implementation.md).
+
+## Incremento 13/12/2026 — configurazione analitica c3 facoltativa
+
+Decisione utente: nessun blocco dell'elaborazione o dell'output valido per assenza di parametri analitici. Nessuna soglia/target inventati. In c3 configurazione condivisa per dispositivo caricata automaticamente da operatore locale (sola lettura non segreta) all'apertura e nuova lettura CSV, e all'apertura Impostazioni. Scrittura solo admin con revisione NVS, rilettura e applicazione automatica dopo successo; un solo pulsante Salva configurazione nelle categorie Strumento, Personalizzazione e Report Manager. Modifiche non salvate non alterano parametri applicati; conflitto richiede riapertura, nessun overwrite automatico. Configurazione assente: ordine originale, precisione numerica originale senza arrotondamento, niente QC se ID assente, QC10 senza target prima misura valida, min/max indipendenti solo se presenti, LOQ/soglia elevata solo se abilitate e valorizzate. Avviso non bloccante in italiano per criteri mancanti; parametri espliciti non validi rifiutati al salvataggio, lettura non verificata distinta dall'assenza (ultima configurazione confermata disponibile, nessuna soglia inventata). Non alterare i grezzi. Mantenere anomalie strutturali, duplicati cross-file/giorno non confermati, log non riconosciuti, operatore/data obbligatori per chiusura e interlock USB/OTA. Standalone e profili precedenti conservano contratto storico. Logo immagine, data e operatore rimangono temporanei. Il selettore ordine della vista resta immediato. Test mancanti/partial, persistenza/nuovo accesso, revisione e regressioni core.
 
 ## 1. Obiettivo e perimetro
 

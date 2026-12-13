@@ -158,7 +158,7 @@ const test=async function(csv,fieldMode){
       assert(headers.get("X-Field-Read")==="yes","explicit read header");
       if(url==="/api/field/settings"){
         if(options.method==="POST"){
-          assert(headers.get("X-Field-Write")==="report-draft","explicit draft save");assert(headers.get("X-Test-Admin")==="test-password","admin header");
+          assert(headers.get("X-Field-Write")==="report-draft","explicit draft save");assert(remoteC3?headers.get("X-CSRF-Token")==="b".repeat(64):headers.get("X-Test-Admin")==="test-password","admin header");
           if(headers.get("X-Config-Revision")!==settingsRev)return new Response("stale",{status:409});
           settingsValue=JSON.parse(options.body);settingsRev="saved";return json(settingsValue,{"X-Config-Revision":settingsRev});
         }
@@ -250,7 +250,10 @@ const test=async function(csv,fieldMode){
       $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
       assert(settingsDialog.querySelector(".settings-grid").hidden&&!secureLogin,"secure logout closes admin controls");
       $("#field-settings-close").click();
-      remoteC3=true;await fieldRefresh();
+      remoteC3=true;settingsValue=null;settingsRev="none";await fieldRefresh();
+      assert(reportSettingsOverride!==null&&settings().decimals===null&&draftRevision==="none","C3 auto load without admin, absent settings");
+      await loadFiles([new File([csv],"c3-no-settings.csv")]);
+      assert(state.report&&state.report.counts.included>0&&!state.report.issues.length&&state.report.warnings.length,"C3 report works without analytical settings");
       gear.click();
       const cred=$("#secure-credential");
       assert(cred.minLength===8&&cred.maxLength===63&&!cred.hasAttribute("pattern"),"C3 native password validation");
@@ -258,6 +261,13 @@ const test=async function(csv,fieldMode){
       $("#secure-login-form").requestSubmit();
       await until(()=>c3LoginObserved&&!secureBusy&&!secureRefreshing&&secureFirmware?.state==="READY");
       assert(c3Timeout===60000&&!secureLoginPending&&!settingsDialog.querySelector(".settings-grid").hidden,"C3 extended login timeout and unlocked settings");
+      categoryButtons[7].click();
+      categoryButtons[6].click();
+      assert($("#draft-load").hidden&&$("#lab-settings button[type=submit]").hidden,"C3 single save action");
+      $("#decimals").value="3";assert(settings().decimals===null,"unsaved decimals not applied");
+      $("#draft-save").click();await until(()=>!draftBusy);
+      assert(settingsValue?.decimals==="3"&&settings().decimals===3,"C3 save applies confirmed values");
+      $("#decimals").value="1";assert(settings().decimals===3,"unsaved editing isolated");
       categoryButtons[7].click();
       const otaContent=settingsDialog.querySelector(".settings-form");
       const otaCard=secureFirmwarePanel.closest(".card");

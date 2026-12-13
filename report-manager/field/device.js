@@ -115,7 +115,7 @@ $("#archive-test-run").addEventListener("click",async()=>{
     try{
       if(!state.report||state.edits.size)throw Error("Report richiesto; correzioni non ammesse in questa prova persistente");
       const data=await fieldList("logger");
-      const payload=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:$("#print-site").value,asset:$("#print-asset").value});
+      const payload=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:reportValue("print-site"),asset:reportValue("print-asset")});
       const r=await fetch("/api/field/archive-test",{method:"POST",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Write":"archive-test","X-Field-Revision":data.revision,"Content-Type":"application/json"},body:JSON.stringify({job:$("#archive-test-job").value,month:$("#archive-test-month").value,payload})});
       msg.textContent=r.status+" "+await r.text()+" · Conservare stesso codice, mese e payload per retry.";
     }catch(e){msg.textContent="Esito non confermato: "+e.message;}
@@ -212,41 +212,76 @@ $("#field-originals").addEventListener("click",async()=>{
 const draftIds=["qc10","target","q10min","q10max","qc02","q02min","q02max","decimals","loq","high",
   "report-order","print-company","print-site","print-instrument","print-asset","print-logo-layout","loq-on","high-on","print-signature"];
 const draftPanel=document.createElement("section");draftPanel.className="card lab-card";
-draftPanel.innerHTML='<div class="card-head"><div><h3>Salvataggio impostazioni report</h3><p class="small muted">Salvataggio condiviso tra Strumento, Personalizzazione e Report Manager. Richiede parametri analitici validi. Logo immagine, operatore e data report restano temporanei.</p></div></div><div class="lab-files"><button id="draft-load" class="btn secondary">Carica configurazione</button><button id="draft-save" class="btn primary" disabled>Salva configurazione</button></div><p id="draft-status" class="small muted" role="status">Caricare prima la versione corrente.</p>';
+draftPanel.innerHTML='<div class="card-head"><div><h3>Configurazione report</h3><p class="small muted" id="draft-help">Configurazione condivisa tra Strumento, Personalizzazione e Report Manager. Logo immagine, operatore e data report restano temporanei.</p></div></div><div class="lab-files"><button id="draft-load" class="btn secondary" type="button">Carica configurazione</button><button id="draft-save" class="btn primary" type="button" disabled>Salva configurazione</button></div><p id="draft-status" class="small muted" role="status">Caricamento configurazione…</p>';
 fieldPanel.after(draftPanel);
-let draftRevision=null,draftBusy=false;
+let draftRevision=null,draftBusy=false,draftReadPromise=null,c3DraftAttempted=false;
 const draftStatus=t=>$("#draft-status").textContent=t;
-function draftApply(values){
-  if(!values||Object.keys(values).length!==draftIds.length||!draftIds.every(id=>Object.hasOwn(values,id)&&typeof values[id]===($("#"+id).type==="checkbox"?"boolean":"string")))throw Error("Bozza non compatibile");
-  for(const id of draftIds){const el=$("#"+id);if(el.type==="checkbox")el.checked=values[id];else el.value=values[id];}
-  clearSelections();render();
+const draftValues=()=>Object.fromEntries(draftIds.map(id=>{const el=$("#"+id);return [id,el.type==="checkbox"?el.checked:el.value];}));
+const emptyC3Draft={...draftValues(),qc10:"",qc02:"",target:"",q10min:"",q10max:"",q02min:"",q02max:"",decimals:"",loq:"",high:"","loq-on":false,"high-on":false,"report-order":"original"};
+function draftValidate(values){
+  if(!values||Object.keys(values).length!==draftIds.length||!draftIds.every(id=>Object.hasOwn(values,id)&&typeof values[id]===($("#"+id).type==="checkbox"?"boolean":"string")))throw Error("Configurazione non compatibile");
+  if(c3Mode())config(settingsFromValues(id=>values[id],true));
 }
-function draftControls(){ $("#draft-load").disabled=draftBusy;$("#draft-save").disabled=draftBusy||draftRevision===null; }
-$("#draft-load").addEventListener("click",async()=>{
-  if(draftBusy)return;
+function draftApply(values){
+  draftValidate(values);
+  for(const id of draftIds){const el=$("#"+id);if(el.type==="checkbox")el.checked=values[id];else el.value=values[id];}
+  if(c3Mode())reportSettingsOverride={...values};else clearSelections();
+  render();
+}
+function draftControls(){
+  $("#draft-load").hidden=c3Mode();$("#draft-load").disabled=draftBusy;
+  $("#draft-save").disabled=draftBusy||draftRevision===null||(c3Mode()&&!secureCsrf);
+  if(c3Mode())for(const id of draftIds)if(id!=="report-order")$("#"+id).disabled=draftBusy;
+}
+function draftLoad(automatic=false){
+  if(draftReadPromise)return draftReadPromise;
+  if(draftBusy)return Promise.resolve(false);
+  if(!automatic&&!confirm("Caricare la configurazione salvata? Le modifiche locali saranno sostituite."))return Promise.resolve(false);
   draftBusy=true;draftControls();
-  try{
-    if(!confirm("Caricare la bozza? I parametri attualmente visualizzati saranno sostituiti se esiste una bozza salvata."))return;
-    const res=await fieldFetch("/api/field/settings");
-    const values=await res.json(),rev=res.headers.get("X-Config-Revision");
-    if(!rev)throw Error("Revisione assente");
-    if(values!==null)draftApply(values);
-    draftRevision=rev;draftStatus(values===null?"Nessuna bozza salvata; inserire i parametri.":"Bozza letta dal dispositivo.");
-  }catch(e){draftRevision=null;draftStatus("Caricamento non riuscito: "+e.message);}
-  finally{draftBusy=false;draftControls();}
-});
+  const work=async()=>{
+    try{
+      const res=await fieldFetch("/api/field/settings");
+      const values=await res.json(),rev=res.headers.get("X-Config-Revision");
+      if(!rev)throw Error("Revisione assente");
+      if(c3Mode()){
+        const next=values===null?emptyC3Draft:values;
+        draftValidate(next);reportSettingsReadWarning="";
+        // Preserve the operator's current sort unless a different saved revision is loaded.
+        const order=$("#report-order").value;
+        const sameRevision=draftRevision===rev&&reportSettingsOverride!==null;
+        draftApply(next);
+        if(sameRevision){$("#report-order").value=order;render();}
+      }else if(values!==null)draftApply(values);
+      draftRevision=rev;draftStatus(values===null?"Nessuna configurazione salvata. Parametri facoltativi.":"Configurazione caricata dal dispositivo.");
+      return true;
+    }catch(e){
+      draftRevision=null;draftStatus("Caricamento non riuscito: "+e.message);
+      if(c3Mode()){reportSettingsReadWarning="Configurazione persistente non verificata; utilizzata l'ultima configurazione disponibile, senza inventare criteri.";render();}
+      return false;
+    }
+  };
+  draftReadPromise=work().finally(()=>{draftBusy=false;draftReadPromise=null;draftControls();});
+  return draftReadPromise;
+}
+$("#draft-load").addEventListener("click",()=>void draftLoad());
 $("#draft-save").addEventListener("click",async()=>{
-  if(draftBusy||draftRevision===null)return;
+  if(draftBusy||draftRevision===null||(c3Mode()&&!secureCsrf))return;
+  const values=draftValues();
+  try{config(c3Mode()?settingsFromValues(id=>values[id],true):settings());}
+  catch(e){draftStatus("Configurazione non valida: "+e.message);return;}
   draftBusy=true;draftControls();
   try{
-    config(settings()); // same validation as the analytical engine; no demo defaults added
-    const values=Object.fromEntries(draftIds.map(id=>{const el=$("#"+id);return [id,el.type==="checkbox"?el.checked:el.value];}));
     const res=await fetch("/api/field/settings",{method:"POST",cache:"no-store",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Write":"report-draft","X-Config-Revision":draftRevision,"Content-Type":"application/json"},body:JSON.stringify(values)});
     if(!res.ok)throw Error(res.status+" "+await res.text());
-    const rev=res.headers.get("X-Config-Revision");await res.json();
+    const rev=res.headers.get("X-Config-Revision"),saved=await res.json();
     if(!rev)throw Error("Conferma di revisione assente");
-    draftRevision=rev;draftStatus("Bozza salvata nella NVS del dispositivo. Verificare dopo riavvio.");
-  }catch(e){draftRevision=null;draftStatus("Salvataggio non confermato: "+e.message+" · Ricaricare prima di riprovare.");}
+    if(c3Mode()){
+      draftValidate(saved);
+      if(draftIds.some(id=>saved[id]!==values[id]))throw Error("Rilettura differente dalla configurazione inviata");
+      reportSettingsReadWarning="";draftApply(saved);
+    }
+    draftRevision=rev;draftStatus("Configurazione salvata sul dispositivo"+(c3Mode()?" e risultati aggiornati.":". Verificare dopo riavvio."));
+  }catch(e){draftRevision=null;draftStatus("Salvataggio non confermato: "+e.message+(c3Mode()?" · Chiudere e riaprire Impostazioni per ricaricare.":" · Ricaricare prima di riprovare."));}
   finally{draftBusy=false;draftControls();}
 });
 async function fieldFetch(url,headers={}){
@@ -300,6 +335,13 @@ async function fieldRefresh(){
       field.auto={logger:false,archive:false};field.lastOwner=owner;
     }
     field.owner=owner;field.status=status;field.secureMode=status.secure_admin===true;
+    if(c3Mode()&&!c3DraftAttempted){
+      c3DraftAttempted=true;draftRevision=null;reportSettingsOverride={...emptyC3Draft};
+      reportSettingsReadWarning="Caricamento configurazione persistente…";
+      await draftLoad(true);if(seq!==field.refreshSeq)return;
+    }else if(!c3Mode()&&c3DraftAttempted){
+      c3DraftAttempted=false;reportSettingsOverride=null;reportSettingsReadWarning="";draftRevision=null;draftControls();
+    }
     const mode=status.maintenance_hold&&owner==="NONE"?"Manutenzione":{USB_HOST:"Acquisizione",FIRMWARE:"Consultazione",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
     document.querySelector(".mode strong").textContent=mode;
     document.querySelector(".mode").className="mode "+({USB_HOST:"green",FIRMWARE:"blue",ERROR:"red",NONE:"amber"}[field.owner]||"neutral");
@@ -331,6 +373,7 @@ $("#field-load").addEventListener("click",async()=>{
   fieldMsg("Lettura CSV…");
   const epoch=state.epoch;
   try{
+    if(c3Mode()&&!settingsDialog.open)await draftLoad(true);
     const data=await fieldList("logger");
     if(data.entries.reduce((n,e)=>n+e.size,0)>8*1024*1024)throw Error("Totale CSV oltre limite collaudo 8 MiB");
     const incoming=[];
@@ -381,7 +424,7 @@ downloadArchive=function(path){
 $("#field-export").addEventListener("click",()=>{
   try{
     if(!state.report)throw Error("Nessun report elaborato");
-    const data=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:$("#print-site").value,asset:$("#print-asset").value});
+    const data=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:reportValue("print-site"),asset:reportValue("print-asset")});
     const url=URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"}));
     const a=document.createElement("a");a.href=url;a.download="cumulativo-COLLAUDO.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     fieldMsg("Cumulativo di prova scaricato sul PC. Nessuna scrittura SD.");
@@ -634,6 +677,10 @@ function secureUiSync(refresh=true){
   settingsDialog.querySelector(".settings-grid").hidden=secure&&!secureCsrf;
   secureNetworkPanel.hidden=!secure;secureFirmwarePanel.hidden=!secure;
   const c3=c3Mode(),credential=$("#secure-credential"),host=$("#secure-host");
+  $("#lab-settings button[type=submit]").hidden=c3;
+  $("#lab-settings > p.small").textContent=c3?"Parametri facoltativi. Salvare la configurazione per applicarli; senza criteri si mantiene il valore numerico originale.":"I parametri sono temporanei. NTU fissa. Applicare i valori di laboratorio prima di valutare i risultati.";
+  $("#draft-help").textContent=c3?"Parametri facoltativi condivisi tra Strumento, Personalizzazione e Report Manager. Salvataggio persistente e applicazione automatica.":"Configurazione condivisa tra Strumento, Personalizzazione e Report Manager. Logo immagine, operatore e data report restano temporanei.";
+  draftControls();
   // Adjust bounds in a valid order in both directions (DOM setters throw
   // if minLength exceeds the current maxLength).
   if(c3){credential.minLength=8;credential.maxLength=63;credential.removeAttribute("pattern");}
@@ -829,7 +876,7 @@ $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async
   const r=await secureRequest("/api/admin/firmware/release","POST",undefined,undefined,{"X-OTA-Confirm":"release",...(c3Mode()?{"X-OTA-PC-Ejected":"yes"}:{})},60000);
   secureMessage(r.ok?"MSC disponibile; verificare sul PC.":"Rilascio non confermato.");
 }));
-gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();secureUiSync();});
+gear.addEventListener("click",()=>{category(0);settingsDialog.showModal();secureUiSync();if(c3Mode())void draftLoad(true);});
 $("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
 settingsDialog.addEventListener("close",()=>{gear.focus();});
 document.querySelector(".nav-caption").textContent="Pre-rilascio";
@@ -888,7 +935,7 @@ closeTest.addEventListener("click",async()=>{
         byFile.get(edit.fileKey).push({recordIndex:edit.recordIndex,expectedComment:edit.expectedComment,newComment:edit.newComment});
       }
       const corrections=[...byFile].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,edits])=>({name,edits:edits.sort((a,b)=>a.recordIndex-b.recordIndex)}));
-      const payload=serializeCumulative(report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:$("#print-site").value,asset:$("#print-asset").value});
+      const payload=serializeCumulative(report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:reportValue("print-site"),asset:reportValue("print-asset")});
       const job=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,"0")).join("");
       const body=JSON.stringify({job,month,payload,sources,corrections});
       if(new TextEncoder().encode(body).length>49152)throw Error("Chiusura oltre limite del collaudo");

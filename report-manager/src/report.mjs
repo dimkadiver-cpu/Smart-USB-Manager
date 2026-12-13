@@ -23,7 +23,40 @@ function formatDecimal(a,places){
   return (a.n<0n&&n!==0n?"-":"")+(places?digits.slice(0,-places)+"."+digits.slice(-places):digits);
 }
 
+// C3 permits absent analytical criteria; do not manufacture a metrological limit.
+function optionalConfig(input){
+  const missing=v=>v==null||(typeof v==="string"&&!v.trim());
+  const warnings=[];
+  const number=(v,label)=>{
+    if(missing(v))return null;
+    const d=decimal(v);if(!d||d.n<0n)throw Error("Valore non valido: "+label);
+    return d;
+  };
+  const id=v=>{if(missing(v))return null;if(typeof v!=="string")throw Error("ID QC non valido");return v.trim();};
+  const decimals=missing(input.decimals)?null:input.decimals;
+  if(decimals!==null&&(!Number.isInteger(decimals)||decimals<0||decimals>10))throw Error("Decimali: inserire un intero da 0 a 10");
+  const order=missing(input.order)?"original":input.order;
+  if(!["original","id"].includes(order))throw Error("Ordinamento non valido");
+  const a=input.qc10||{},b=input.qc02||{};
+  const qc10={id:id(a.id),target:number(a.target,"target QC10"),min:number(a.min,"min QC10"),max:number(a.max,"max QC10")};
+  const qc02={id:id(b.id),min:number(b.min,"min QC02"),max:number(b.max,"max QC02")};
+  for(const [label,q] of [["QC10",qc10],["QC02",qc02]]){
+    if(q.min&&q.max&&compare(q.min,q.max)>0)throw Error(label+": minimo maggiore del massimo");
+    if(q.target&&((q.min&&compare(q.min,q.target)>0)||(q.max&&compare(q.target,q.max)>0)))throw Error(label+": target fuori dai limiti configurati");
+    if(!q.id)warnings.push(label+": ID non configurato, nessuna classificazione QC");
+    else if(!q.min||!q.max||(label==="QC10"&&!q.target))warnings.push(label+": criteri parziali, applicati solo quelli disponibili");
+  }
+  if(qc10.id&&qc10.id===qc02.id)throw Error("Gli ID QC10 e QC02 devono essere distinti");
+  const loq=input.loq?.enabled===true?number(input.loq.value,"LOQ"):null;
+  const high=input.high?.enabled===true?number(input.high.value,"soglia alta"):null;
+  if(input.loq?.enabled===true&&!loq)warnings.push("LOQ non configurata: nessuna sostituzione del risultato");
+  if(input.high?.enabled===true&&!high)warnings.push("Soglia alta non configurata: nessuna evidenziazione");
+  if(decimals===null)warnings.push("Decimali non configurati: precisione originale");
+  return {decimals,order,qc10,qc02,loq,high,warnings};
+}
+function formatReportNumber(value,decimals){return formatDecimal(value,decimals===null?value.scale:decimals);}
 function config(input){
+  if(input?.allowMissing===true)return optionalConfig(input);
   if(!input||!Number.isInteger(input.decimals)||input.decimals<0||input.decimals>10||!["original","id"].includes(input.order))throw new Error("Explicit decimals (0–10) and order required");
   function number(v,label){const d=decimal(v);if(!d||d.n<0n)throw new Error(`Invalid ${label}`);return d;}
   function id(v){if(typeof v!=="string"||!v.trim())throw new Error("Explicit QC identifiers required");return v.trim();}
@@ -63,7 +96,7 @@ export function buildReport(files,input,options={}){
     if(source.logType!=="Reading Log"){otherRecords.push(source);continue;}
     const edit=edits.get(source.key)||{},id=Object.hasOwn(edit,"id")?edit.id.trim():source.sampleId;
     if(Object.hasOwn(edit,"id")&&edit.id!==source.commentRaw)corrections.push({recordKey:source.key,fileKey:source.fileKey,recordIndex:source.recordIndex,expectedComment:source.commentRaw,newComment:edit.id});
-    const kind=id===cfg.qc10.id?"qc10":id===cfg.qc02.id?"qc02":"sample";
+    const kind=cfg.qc10.id&&id===cfg.qc10.id?"qc10":cfg.qc02.id&&id===cfg.qc02.id?"qc02":"sample";
     const raw=Object.hasOwn(edit,"ntu")?(edit.ntu??""):source.resultRaw;
     const value=decimal(raw),reasons=[];
     if(!id)reasons.push("MISSING_ID");
@@ -73,10 +106,10 @@ export function buildReport(files,input,options={}){
     const valid=reasons.length===0;
     const flags=[];let display="";
     if(value&&source.unit==="NTU"&&!source.errorRaw.trim()){
-      if(kind==="sample"&&cfg.loq&&compare(value,cfg.loq)<0){display="<"+formatDecimal(cfg.loq,cfg.decimals);flags.push("BELOW_LOQ");}
-      else display=formatDecimal(value,cfg.decimals);
+      if(kind==="sample"&&cfg.loq&&compare(value,cfg.loq)<0){display="<"+formatReportNumber(cfg.loq,cfg.decimals);flags.push("BELOW_LOQ");}
+      else display=formatReportNumber(value,cfg.decimals);
       if(kind==="sample"&&cfg.high&&compare(value,cfg.high)>0)flags.push("HIGH");
-      if(kind!=="sample"){const q=cfg[kind];if((q.min&&compare(value,q.min)<0)||compare(value,q.max)>0)flags.push("QC_OUT_OF_RANGE");}
+      if(kind!=="sample"){const q=cfg[kind];if((q.min&&compare(value,q.min)<0)||(q.max&&compare(value,q.max)>0))flags.push("QC_OUT_OF_RANGE");}
     }
     if(!source.timestamp)flags.push("TIMESTAMP_UNVERIFIED");
     const candidate={recordKey:source.key,source,id,kind,resultText:raw,display,valid,reasons,flags,manualNtu:Object.hasOwn(edit,"ntu")};
@@ -92,7 +125,7 @@ export function buildReport(files,input,options={}){
     const filesSeen=new Set(candidates.map(c=>c.source.fileKey)),dates=new Set(candidates.map(c=>c.source.timestamp?.date??null));
     if(candidates.length>1&&(filesSeen.size>1||dates.size>1||dates.has(null)))issues.push({code:"DUPLICATE_SCOPE_UNCONFIRMED",groupKey:g.key});
     let selected=valid[0]||candidates[0];
-    if(g.kind==="qc10"&&valid.length){
+    if(g.kind==="qc10"&&cfg.qc10.target&&valid.length){
       for(const c of valid.slice(1))if(compare(distance(decimal(c.resultText),cfg.qc10.target),distance(decimal(selected.resultText),cfg.qc10.target))<0)selected=c;
     }
     if(choices.has(g.key)){
@@ -101,7 +134,7 @@ export function buildReport(files,input,options={}){
     return {...g,selected,valid:selected.valid,included:selected.valid&&!excluded.has(g.key),display:selected.display};
   });
   if(cfg.order==="id")rows.sort((a,b)=>a.valid!==b.valid?(a.valid?-1:1):!a.valid?a.originalIndex-b.originalIndex:naturalId(a.id,b.id)||a.originalIndex-b.originalIndex);
-  return {rows,otherRecords,issues,corrections,counts:{raw:allRecords.length,readings:readingKeys.size,other:otherRecords.length,samples:rows.filter(r=>r.kind==="sample"&&r.valid).length,qc:rows.filter(r=>r.kind!=="sample"&&r.valid).length,anomalies:rows.filter(r=>!r.valid).length,included:rows.filter(r=>r.included).length}};
+  return {rows,otherRecords,issues,corrections,warnings:cfg.warnings||[],counts:{raw:allRecords.length,readings:readingKeys.size,other:otherRecords.length,samples:rows.filter(r=>r.kind==="sample"&&r.valid).length,qc:rows.filter(r=>r.kind!=="sample"&&r.valid).length,anomalies:rows.filter(r=>!r.valid).length,included:rows.filter(r=>r.included).length}};
 }
 
 export function finalRows(report){

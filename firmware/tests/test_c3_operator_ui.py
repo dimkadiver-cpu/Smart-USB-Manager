@@ -64,3 +64,12 @@ assert "c3_admin_recovery.active(c3_now())" in setup
 assert "c3_setup_store.change_admin(next,true)" in setup
 assert "c3_admin_recovery.clear();c3_revoke();" in setup
 print("PASS C3 operator HTTP integration contract (static); physical validation outstanding")
+
+# C3 analytical configuration is read automatically without admin; writes remain guarded.
+assert 'await draftLoad(true)' in src and 'reportSettingsOverride={...emptyC3Draft}' in src
+assert 'settingsFromValues(id=>values[id],true)' in src
+assert '$("#draft-load").hidden=c3Mode()' in src
+assert '$("#lab-settings button[type=submit]").hidden=c3' in src
+settings_cpp=Path("main/field_settings.inc").read_text()
+assert 'defined(CONFIG_SMART_USB_OTA_INTEGRATED) && !defined(CONFIG_SMART_USB_C3_INTEGRATED)' in settings_cpp
+assert '!field_request(req)||!field_admin(req)' in settings_cpp
