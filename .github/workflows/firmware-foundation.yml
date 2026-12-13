@@ -341,3 +341,19 @@ jobs:
             "$keys/test-tls-leaf" "$keys/ca.pem" "$keys/cert.pem" "$keys/renew.pem" "$keys/wrong-tls-cert.pem" "$keys/wrong-ca-cert.pem" "$keys/missing-ap.pem"
           fi
           git diff --exit-code -- dependencies.lock
+
+  ota-monitor-probe-compile-only:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile isolated synthetic P0 probe (no artifact or flash)
+        shell: bash
+        run: |
+          source /opt/esp/idf/export.sh
+          set -eo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          idf.py -C firmware/tests/ota_monitor_probe -B /tmp/ota-monitor-probe-build -D SDKCONFIG=/tmp/ota-monitor-probe-sdkconfig build
+          grep -Fx '# CONFIG_HTTPD_QUEUE_WORK_BLOCKING is not set' /tmp/ota-monitor-probe-sdkconfig
+          python3 -m py_compile firmware/tests/ota_monitor_probe/check.py
