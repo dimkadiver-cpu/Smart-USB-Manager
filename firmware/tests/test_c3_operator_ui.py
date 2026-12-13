@@ -49,7 +49,7 @@ assert "ap_credentials_||last_mode_!=mode" in lcd
 assert "last_mode_=mode;drawn_=true;ap_credentials_=false;" in lcd
 assert "C3 HTTP registration failed:" in startup
 assert 'extra,c3?60000:8000' in src
-assert 'if(secureLoginPending)return;' in src
+assert 'if(secureLoginPending||field.commanding)return;' in src
 fast_login = setup[setup.index("static bool c3_verify_admin_login("):setup.index("static esp_err_t c3_setup(")]
 assert "if(state==LoadState::VALID)" in fast_login
 assert fast_login.index("return ok;") < fast_login.index("if(!verify_admin(c3_factory,p,n))") < fast_login.index("c3_cache_admin_fast(c3_factory,p,n)")

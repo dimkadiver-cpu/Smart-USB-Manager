@@ -1181,11 +1181,11 @@ function draftControls(){
 }
 async function draftLoad(automatic=false){
   if(draftReadPromise)return draftReadPromise;
-  if(draftBusy)return Promise.resolve(false);
-  if(!automatic&&!await appConfirm("Caricare la configurazione salvata? Le modifiche locali saranno sostituite."))return Promise.resolve(false);
-  if(draftReadPromise)return draftReadPromise;
   if(draftBusy)return false;
   draftBusy=true;draftControls();
+  if(!automatic&&!await appConfirm("Caricare la configurazione salvata? Le modifiche locali saranno sostituite.")){
+    draftBusy=false;draftControls();return false;
+  }
   const work=async()=>{
     try{
       const res=await fieldFetch("/api/field/settings");
