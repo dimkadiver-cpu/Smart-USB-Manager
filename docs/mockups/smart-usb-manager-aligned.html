@@ -1540,8 +1540,11 @@ const releaseOtaPanel=document.createElement("section");releaseOtaPanel.hidden=t
 releaseOtaPanel.innerHTML='<hr><h3>Aggiornamenti firmware · GitHub</h3><p class="small muted">La chiavetta scarica il BIN firmato dalla release pubblicata. Richiede Internet e ora NTP valida per HTTPS. Il caricamento manuale rimane disponibile.</p><div class="lab-files"><button id="release-ota-check" type="button" class="btn secondary">Verifica aggiornamenti</button><button id="release-ota-download" type="button" class="btn primary" hidden>Scarica e verifica</button></div><p id="release-ota-info" class="small muted" role="status">Nessun controllo eseguito.</p>';
 secureFirmwarePanel.append(releaseOtaPanel);
 const otaMonitorPanel=document.createElement("section");otaMonitorPanel.id="ota-monitor-panel";otaMonitorPanel.hidden=true;
-otaMonitorPanel.innerHTML='<div class="eyebrow">MONITOR OTA</div><h3>Aggiornamento firmware</h3><div class="ota-monitor-versions"><div><span class="small muted">In esecuzione</span><strong id="ota-monitor-running">—</strong></div><div><span class="small muted">Versione target</span><strong id="ota-monitor-target">—</strong></div></div><p class="small muted" id="ota-monitor-source">Sorgente: —</p><p id="ota-monitor-phase" role="status" aria-live="polite">Stato non verificato</p><div id="ota-monitor-progress" hidden><div class="lab-files"><strong id="ota-monitor-percent">—</strong><span class="small muted" id="ota-monitor-bytes"></span></div><progress id="ota-monitor-bar" max="100" aria-label="Byte firmware accettati"></progress></div><p id="ota-monitor-detail" class="small muted"></p><p id="ota-monitor-warning">Non scollegare la chiavetta.</p><p id="ota-monitor-connection" class="small muted"></p>';
+otaMonitorPanel.innerHTML='<div class="eyebrow">MONITOR OTA</div><h3>Aggiornamento firmware</h3><div class="ota-monitor-versions"><div><span class="small muted">In esecuzione</span><strong id="ota-monitor-running">—</strong></div><div><span class="small muted">Versione target</span><strong id="ota-monitor-target">—</strong></div></div><p class="small muted" id="ota-monitor-source">Sorgente: —</p><p id="ota-monitor-phase" role="status" aria-live="polite">Stato non verificato</p><div id="ota-monitor-progress" hidden><div class="lab-files"><strong id="ota-monitor-percent">—</strong><span class="small muted" id="ota-monitor-bytes"></span></div><progress id="ota-monitor-bar" max="100" aria-label="Byte firmware accettati"></progress></div><p id="ota-monitor-detail" class="small muted"></p><p id="ota-monitor-warning">Non scollegare la chiavetta.</p><p id="ota-monitor-connection" class="small muted"></p><div id="ota-monitor-actions" class="lab-files" hidden></div>';
 secureFirmwarePanel.prepend(otaMonitorPanel);
+const otaMonitorActionIds=["secure-ota-cancel","secure-ota-reboot","secure-ota-confirm","secure-ota-ack","secure-ota-release"];
+const otaMonitorActionHomes=new Map(otaMonitorActionIds.map(id=>[id,$("#"+id).parentElement]));
+const otaMonitorReleaseHome=$("#secure-ota-release").parentElement;
 const otaMonitorButton=document.createElement("button");otaMonitorButton.id="ota-monitor-open";otaMonitorButton.type="button";otaMonitorButton.className="btn secondary";otaMonitorButton.textContent="Apri monitor aggiornamento";secureFirmwarePanel.insertBefore(otaMonitorButton,releaseOtaPanel);
 let otaWatch=false,otaAutoOpened=false,otaMonitorLast=null,otaMonitorStale=false,otaMonitorSupported=null;
 let otaMonitorFetching=false,otaMonitorNext=0,otaReadEpoch=0,otaTransferInFlight=false,otaCancelPending=false;
@@ -1644,6 +1647,13 @@ function otaMonitorRender(){
   if(secureCsrf&&secureMode()){
     if(otaMonitorPanel.parentElement!==secureFirmwarePanel)secureFirmwarePanel.prepend(otaMonitorPanel);
   }else if(otaMonitorPanel.parentElement!==settingsDialog)authBar.after(otaMonitorPanel);
+  const move=!!m&&!otaMonitorPanel.hidden&&!!secureCsrf&&secureMode();
+  for(const id of otaMonitorActionIds){
+    const button=$("#"+id),home=move?$("#ota-monitor-actions"):otaMonitorActionHomes.get(id);
+    if(button.parentElement!==home)home.append(button);
+  }
+  otaMonitorReleaseHome.hidden=move;
+  $("#ota-monitor-actions").hidden=!move||!otaMonitorActionIds.some(id=>!$("#"+id).hidden);
   if(otaMonitorPanel.hidden)return;
   otaMonitorPanel.dataset.stale=String(stale);
   $("#ota-monitor-running").textContent=m?.running_version||"—";
@@ -1657,7 +1667,7 @@ function otaMonitorRender(){
   if(progress)$("#ota-monitor-bar").value=m.percent;else $("#ota-monitor-bar").removeAttribute("value");
   const detail=m?.phase==="VERIFYING"?"Trasferimento completato. Il 100% non equivale a firma valida o firmware confermato.":m?.phase==="VERIFIED"?"Immagine verificata nello slot inattivo. Il riavvio resta esplicito.":m?.phase==="PENDING_VERIFY"?"Nuovo firmware non ancora VALID. Tempo residuo: "+m.remaining_s+" s.":m?.phase==="CONFIRMED"?"Firmware VALID. Riconciliazione e ritorno in acquisizione secondo le azioni disponibili.":m?.phase==="RELEASED"?"USB assegnata all’host, verificata dal dispositivo.":m?.phase==="HOLD_UNKNOWN"?"Trasferimento precedente non attestato; controllare le azioni autorizzate.":otaErrors[m?.error]||"";
   $("#ota-monitor-detail").textContent=detail;
-  $("#ota-monitor-warning").textContent=m?.phase==="RELEASED"&&!stale?"Acquisizione attiva": "Non scollegare la chiavetta · USB in pausa durante HOLD";
+  $("#ota-monitor-warning").textContent=m?.phase==="RELEASED"&&!stale?"Acquisizione attiva":m?.phase==="IDLE"&&!stale?"Nessun aggiornamento in corso":"Non scollegare la chiavetta · USB in pausa durante HOLD";
   $("#ota-monitor-connection").textContent=stale?"Ultima lettura non attuale. Riconnettersi e autenticarsi se richiesto; non ripetere comandi.":m?(!secureCsrf?"Lettura autenticata senza chiave di comando. Per un nuovo accesso attendere il termine del trasferimento.":"Stato letto dal dispositivo. Nessun riavvio o rilascio automatico."):"Nessuna percentuale stimata dal browser.";
 }
 function openOtaMonitor(poll=true){
@@ -1671,7 +1681,8 @@ async function otaMonitorPoll(force=false){
   if(otaMonitorFetching||secureRefreshing||secureLoginPending||
      (secureBusy&&!otaTransferInFlight)||(!force&&Date.now()<otaMonitorNext)||
      (!c3Mode()&&!(otaWatch&&otaMonitorLast))||
-     (!force&&!otaWatch&&!field.status?.ota_active&&!field.status?.maintenance_hold))return;
+     (!force&&!field.status?.ota_active&&!field.status?.maintenance_hold&&
+       !(otaWatch&&(settingsDialog.open||otaMonitorLast?.active||otaTransferInFlight))))return;
   otaMonitorFetching=true;const epoch=otaReadEpoch;let retry=1000;
   try{
     // GET is read-only and uses the existing cookie; a refreshed tab does not
@@ -1830,7 +1841,7 @@ async function secureRequest(path,method="GET",body,contentType,extra={},timeout
 }
 async function secureAdminRefresh(){
   if(!secureMode()||!secureCsrf||secureRefreshing||secureBusy)return;
-  secureRefreshing=true;
+  ++otaReadEpoch;secureRefreshing=true;
   try{
     const r=await secureRequest("/api/admin/status");
     if(r.status===403){secureReset();secureMessage("Sessione terminata. Accedere nuovamente.");return;}
@@ -2054,13 +2065,13 @@ $("#secure-ota-upload").addEventListener("click",()=>void secureExclusive(async(
   await uploadVerifiedOta(file);
 }));
 $("#secure-ota-reboot").addEventListener("click",()=>void secureExclusive(async()=>{
-  if(!secureOtaToken||!secureFirmware?.can_reboot||!await appConfirm("Confermare selezione dello slot e riavvio?"))return;
+  if(otaMonitorStale||!secureOtaToken||!secureFirmware?.can_reboot||!await appConfirm("Confermare selezione dello slot e riavvio?"))return;
   const r=await secureRequest("/api/admin/firmware/reboot","POST",undefined,undefined,{"X-OTA-Token":secureOtaToken,"X-OTA-Confirm":"reboot"},60000);
   if(r.ok){secureReset();secureMessage("Riavvio richiesto. Ricollegarsi alla STA e autenticarsi per la conferma.");}
   else secureMessage("Riavvio non confermato. Controllare lo stato.");
 }));
 $("#secure-ota-confirm").addEventListener("click",()=>void secureExclusive(async()=>{
-  if(!secureFirmware?.can_confirm||!await appConfirm("Confermare il firmware in esecuzione come VALID?"))return;
+  if(otaMonitorStale||!secureFirmware?.can_confirm||!await appConfirm("Confermare il firmware in esecuzione come VALID?"))return;
   const r=await secureRequest("/api/admin/firmware/confirm","POST",undefined,undefined,{"X-OTA-Confirm":"confirm"},60000);
   if(!r.ok){secureMessage("Conferma non verificata.");return;}
   secureMessage("Firmware VALID; HOLD mantenuto.");
@@ -2095,12 +2106,12 @@ $("#secure-ota-cancel").addEventListener("click",()=>{
   });
 });
 $("#secure-ota-ack").addEventListener("click",()=>void secureExclusive(async()=>{
-  if(!secureFirmware?.can_ack||!await appConfirm("Riconciliare il record dell'aggiornamento? USB rimane disabilitata."))return;
+  if(otaMonitorStale||!secureFirmware?.can_ack||!await appConfirm("Riconciliare il record dell'aggiornamento? USB rimane disabilitata."))return;
   const r=await secureRequest("/api/admin/firmware/acknowledge","POST",undefined,undefined,{"X-OTA-Confirm":"ack"},60000);
   secureMessage(r.ok?"Record riconciliato.":"Riconciliazione non confermata.");
 }));
 $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async()=>{
-  if(!secureFirmware?.can_release||!await appConfirm("Rilasciare HOLD e avviare USB su PC e SD di prova autorizzati?"))return;
+  if(otaMonitorStale||!secureFirmware?.can_release||!await appConfirm("Rilasciare HOLD e avviare USB su PC e SD di prova autorizzati?"))return;
   const r=await secureRequest("/api/admin/firmware/release","POST",undefined,undefined,{"X-OTA-Confirm":"release",...(c3Mode()?{"X-OTA-PC-Ejected":"yes"}:{})},60000);
   secureMessage(r.ok?"MSC disponibile; verificare sul PC.":"Rilascio non confermato.");
 }));

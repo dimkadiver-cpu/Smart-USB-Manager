@@ -35,6 +35,7 @@ static uint32_t guard_nonce=0;
 static bool guard_pending=false;
 static smartusb::MaintenanceFacts guard_facts;
 static Phase reconciled=Phase::IDLE;
+static Error controller_error=Error::NONE;
 static bool released=false;
 
 static Snapshot snapshot(){
@@ -273,7 +274,7 @@ static bool start(httpd_req_t *req,Source src,uint32_t total,const Manifest &man
     if(admitted){completion={};job=j;}
     portEXIT_CRITICAL(&mux);
     if(!admitted)return false;
-    released=false;reconciled=Phase::IDLE;
+    released=false;reconciled=Phase::IDLE;controller_error=Error::NONE;
     if(src==Source::MANUAL){
         if(httpd_req_async_handler_begin(req,&j.upload)!=ESP_OK){
             portENTER_CRITICAL(&mux);model.failed(j.id,Error::RESOURCE,true);job={};portEXIT_CRITICAL(&mux);
@@ -331,8 +332,12 @@ static Snapshot view_locked(){
             if(s.phase==Phase::IDLE){s={};if(app)copy_version(s.running_version,app->version,sizeof(app->version));}
         }else if(m==M::VERIFIED&&probe_ota_stage.verified()){s.phase=Phase::VERIFIED;}
         else if(m==M::HOLD){
-            if(s.phase!=Phase::FAILED&&s.phase!=Phase::CANCELED)
+            if(s.phase!=Phase::FAILED&&s.phase!=Phase::CANCELED){
                 s.phase=!probe_ota_token[0]&&reconciled!=Phase::IDLE?reconciled:Phase::HOLD_UNKNOWN;
+                if(s.phase==reconciled)s.error=controller_error;
+                if(s.phase==Phase::CONFIRMED&&!s.target_version[0])
+                    copy_version(s.target_version,s.running_version,sizeof(s.running_version));
+            }
         }else s.phase=Phase::ERROR;
     }else{
         Model boot;if(app&&boot.restore(d,m,app->version,sizeof(app->version))){
@@ -363,7 +368,7 @@ static bool render_lcd(bool show_ap,bool sta){
     return true;
 }
 static bool json(const Snapshot &s,char *out,size_t cap){
-    char id[24]="null",target[40]="null",written[16]="null",total[16]="null",pct[8]="null";
+    char id[24]="null",target[40]="null",written[16]="null",total[16]="null",pct[16]="null";
     if(s.op_id)snprintf(id,sizeof(id),"\"%016llx\"",static_cast<unsigned long long>(s.op_id));
     if(s.target_version[0])snprintf(target,sizeof(target),"\"%s\"",s.target_version);
     if(s.progress_known){
@@ -413,10 +418,19 @@ static esp_err_t c3_monitor_status_response(httpd_req_t *req,const char *base){
 }
 static void c3_monitor_note_ack(smartusb::BootDisposition d){
     using namespace c3_monitor;
+    controller_error=Error::NONE;
     reconciled=d==D::CONFIRMED?Phase::CONFIRMED:d==D::ROLLED_BACK?Phase::ROLLED_BACK:
         d==D::INTERRUPTED?Phase::INTERRUPTED:Phase::IDLE;
 }
 static void c3_monitor_note_release(){c3_monitor::released=ownership.owner()==Owner::USB_HOST;}
+static void c3_monitor_note_discard(bool explicit_cancel,bool timed_out){
+    using namespace c3_monitor;
+    const auto s=snapshot();
+    if(s.op_id&&!s.active&&s.phase==Phase::VERIFIED){
+        reconciled=explicit_cancel?Phase::CANCELED:Phase::FAILED;
+        controller_error=explicit_cancel?Error::CANCELED:timed_out?Error::TIMEOUT:Error::GUARD;
+    }
+}
 static esp_err_t c3_monitor_upload(httpd_req_t *req){
     using namespace c3_monitor;
     ProbeOtaLock lock;if(!lock)return probe_reject(req,"503 Service Unavailable","OTA busy");

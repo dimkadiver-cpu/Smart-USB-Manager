@@ -127,6 +127,12 @@ const test=async function(csv,fieldMode){
   if(fieldMode){
     let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false,remoteC3=false,c3LoginObserved=false,c3Timeout=0;
     let remoteQualified=false,closeRequests=0,otaFixture=null,releaseClock=false;
+    let manualComplete=null,pullCount=0,monitorUnavailable=false;
+    const versionA="ota-l1-c3-123456789abc",versionB="ota-l1-c3-fedcba987654",versionPull="ota-l1-c3-0123456789ab";
+    function monitorState(phase,{source="MANUAL",id="0000000000000001",seq=3,active=false,written=8192,target=versionB,cancel=false,error="NONE"}={}){
+      otaFixture.monitor={schema:1,op_id:id,seq,active,source,running_version:otaFixture.version,target_version:target,
+        phase,bytes_written:written,bytes_total:written===null?null:8192,percent:written===null?null:Math.floor(100*written/8192),error,cancel_requested:cancel};
+    }
     let ntpFixture={mode:"dhcp",server:"",state:"WAITING",now:""},ntpWrites=0,ntpSyncs=0;
     const otaCalls=[];
     let deviceRev="device-1",deviceValues={valid:true,lcd_pwm:true,auto_refresh:true,led_ready:true,lcd_ready:true,lcd_normal:100,lcd_dim:20,timeout_seconds:60,power_save:false,led_enabled:true,led_brightness:2,rotated:false};
@@ -170,7 +176,10 @@ const test=async function(csv,fieldMode){
         ntpSyncs++;ntpFixture={...ntpFixture,state:"SYNCED",now:"2026-12-13 22:00:00"};
         return json(ntpFixture);
       }
-      if(url==="/api/admin/firmware")return secureLogin?json(otaFixture||{version:"ota-l1-c1-abcdef0",running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true}):new Response("",{status:403});
+      if(url==="/api/admin/firmware"){
+        if(monitorUnavailable)return new Response("",{status:503});
+        return secureLogin?json(otaFixture||{version:"ota-l1-c1-abcdef0",running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true}):new Response("",{status:403});
+      }
       if(url.startsWith("/api/admin/firmware/")){
         assert(otaFixture&&secureLogin&&options.method==="POST"&&headers.get("X-CSRF-Token")==="b".repeat(64),"OTA admin request");
         const action=url.split("/").at(-1);otaCalls.push(action);
@@ -181,12 +190,20 @@ const test=async function(csv,fieldMode){
         if(action==="release-download"){
           assert(otaFixture.can_upload&&headers.get("X-OTA-Token")==="e".repeat(64)&&!options.body,"device pull no browser BIN");
           assert(headers.get("X-OTA-Release-Version")==="ota-l1-c3-0123456789ab"&&headers.get("X-OTA-Release-SHA256")==="c".repeat(64)&&headers.get("X-OTA-Release-Bytes")==="8192","release manifest bound to confirmation");
-          Object.assign(otaFixture,{phase:"VERIFIED",can_upload:false,can_reboot:true,bytes:8192,sha256:"c".repeat(64)});
-          return new Response("Verified");
+          ++pullCount;
+          Object.assign(otaFixture,{phase:"RECEIVING",can_upload:false,can_reboot:false,can_cancel:true,bytes:0,sha256:""});
+          monitorState("TRANSFERRING",{source:"GITHUB",id:(pullCount+1).toString(16).padStart(16,"0"),active:true,written:4096,target:versionPull});
+          return new Response(JSON.stringify({accepted:true,op_id:otaFixture.monitor.op_id}),{status:202});
         }
         if(action==="cancel"){
           assert(otaFixture.can_cancel&&headers.get("X-OTA-Token")==="e".repeat(64),"cancel verified download");
+          if(otaFixture.monitor?.active){
+            assert(headers.get("X-OTA-Operation")===otaFixture.monitor.op_id,"active cancellation is operation-bound");
+            otaFixture.monitor={...otaFixture.monitor,cancel_requested:true,seq:otaFixture.monitor.seq+1};
+            return new Response("Requested",{status:202});
+          }
           Object.assign(otaFixture,{state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true,can_upload:false,can_reboot:false,can_cancel:false});
+          if(otaFixture.monitor)otaFixture.monitor={...otaFixture.monitor,phase:"CANCELED",active:false,error:"CANCELED",seq:otaFixture.monitor.seq+1};
           return new Response("Canceled");
         }
         if(action==="maintenance"){
@@ -196,17 +213,23 @@ const test=async function(csv,fieldMode){
         }
         if(action==="upload"){
           assert(otaFixture.can_upload&&headers.get("X-OTA-Token")==="e".repeat(64)&&options.body.size===8192,"OTA verified upload");
+          Object.assign(otaFixture,{phase:"RECEIVING",can_upload:false,can_reboot:false,can_cancel:true,bytes:0,sha256:""});
+          monitorState("TRANSFERRING",{active:true,written:4096,target:null});
+          await new Promise(resolve=>{manualComplete=resolve;});
           Object.assign(otaFixture,{phase:"VERIFIED",can_upload:false,can_reboot:true,bytes:8192,sha256:"a".repeat(64)});
-          return new Response("Verified");
+          monitorState("VERIFIED",{seq:5});
+          return new Response("Staged",{status:202});
         }
         if(action==="reboot"){
           assert(otaFixture.can_reboot&&headers.get("X-OTA-Token")==="e".repeat(64)&&headers.get("X-OTA-Confirm")==="reboot","OTA explicit reboot");
-          Object.assign(otaFixture,{running:1,selected:1,state:"PENDING_UPDATE",phase:"PENDING_VERIFY",lease:false,can_reboot:false,can_cancel:false,can_confirm:true,remaining_s:100});
+          Object.assign(otaFixture,{version:versionB,running:1,selected:1,state:"PENDING_UPDATE",phase:"PENDING_VERIFY",lease:false,can_reboot:false,can_cancel:false,can_confirm:true,remaining_s:100});
+          monitorState("PENDING_VERIFY",{source:"UNKNOWN",id:null,seq:0,written:null});
           secureLogin=false;return new Response("Reboot");
         }
         if(action==="confirm"){
           assert(otaFixture.can_confirm&&headers.get("X-OTA-Confirm")==="confirm","OTA reconnect confirmation");
           Object.assign(otaFixture,{state:"CONFIRMED",phase:"VALID",can_confirm:false,can_ack:true,remaining_s:0});
+          monitorState("CONFIRMED",{source:"UNKNOWN",id:null,seq:0,written:null});
           return new Response("VALID");
         }
         if(action==="acknowledge"){
@@ -368,16 +391,35 @@ const test=async function(csv,fieldMode){
       }
       // Guided update: one confirmation prepares+verifies, separate reboot,
       // fresh login confirms+acknowledges. Never release USB automatically.
-      otaFixture={version:"ota-l1-c3-test",running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true};
+      otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true};
       const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(8192)],"candidate.bin",{type:"application/octet-stream"}));
       $("#secure-ota-file").files=dt.files;$("#secure-ota-file").dispatchEvent(new Event("change"));
       $("#secure-ota-enter").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>manualComplete!==null&&!otaMonitorFetching);
+      await otaMonitorPoll(true);
+      assert(secureBusy&&otaMonitorLast?.phase==="TRANSFERRING"&&$("#ota-monitor-percent").textContent==="50%"&&!$("#secure-ota-cancel").disabled,"manual progress observable while upload response pending");
+      assert($("#secure-ota-reboot").disabled&&otaCalls.join(",")==="maintenance,upload","transfer does not authorize reboot");
+      monitorUnavailable=true;await otaMonitorPoll(true);
+      assert(otaMonitorStale&&$("#secure-ota-cancel").disabled&&$("#ota-monitor-connection").textContent.includes("non attuale"),"unreachable monitor disables actions");
+      monitorUnavailable=false;await otaMonitorPoll(true);
+      assert(!otaMonitorStale&&!$("#secure-ota-cancel").disabled,"fresh read restores only permitted action");
+      const savedCsrf=secureCsrf,savedLease=secureOtaToken;
+      secureCsrf="";secureOtaToken="";secureUiSync(false);await otaMonitorPoll(true);
+      assert(!otaMonitorPanel.hidden&&otaMonitorPanel.parentElement===settingsDialog&&$("#secure-ota-cancel").disabled,"same-cookie refreshed tab is read-only without command tokens");
+      secureCsrf=savedCsrf;secureOtaToken=savedLease;secureUiSync(false);
+      $("#field-settings-close").click();openOtaMonitor(false);
+      assert(otaCalls.join(",")==="maintenance,upload","reopen never starts another operation");
+      monitorState("VERIFYING",{seq:4,active:true,written:8192,target:null});
+      await until(()=>!otaMonitorFetching);await otaMonitorPoll(true);
+      assert($("#ota-monitor-percent").textContent==="100%"&&$("#ota-monitor-phase").textContent.includes("Verifica")&&$("#secure-ota-reboot").disabled,"100 percent still verifying");
+      manualComplete();
       await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_reboot);
       assert(otaCalls.join(",")==="maintenance,upload"&&$("#secure-ota-upload").hidden,"guided prepare verified, no implicit reboot");
       $("#secure-ota-reboot").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
       await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
       cred.value="test1234";$("#secure-login-form").requestSubmit();
       await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_confirm);
+      assert(otaMonitorLast?.op_id===null&&otaMonitorLast.bytes_written===null&&$("#ota-monitor-progress").hidden,"post reboot progress unknown, confirmation separate");
       $("#secure-ota-confirm").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
       await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_release);
       assert(otaCalls.join(",")==="maintenance,upload,reboot,confirm,acknowledge","guided OTA never releases USB automatically");
@@ -390,10 +432,29 @@ const test=async function(csv,fieldMode){
       $("#release-ota-check").click();await until(()=>!secureBusy&&!secureRefreshing&&releaseOta?.different);
       assert(!$("#release-ota-download").hidden&&!$("#release-ota-download").disabled,"download available after explicit check");
       $("#release-ota-download").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
-      await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_reboot);
+      await until(()=>!secureBusy&&!secureRefreshing&&otaMonitorLast?.active);
+      assert(!secureFirmware.can_reboot&&$("#ota-monitor-source").textContent.includes("GitHub")&&$("#ota-monitor-percent").textContent==="50%","202 pull admission is not success");
+      const pullId=otaFixture.monitor.op_id;
+      monitorState("VERIFYING",{source:"GITHUB",id:pullId,seq:4,active:true,target:versionPull});
+      await until(()=>!otaMonitorFetching);await otaMonitorPoll(true);
+      assert($("#ota-monitor-percent").textContent==="100%"&&$("#secure-ota-reboot").disabled,"pull verification distinct from bytes");
+      Object.assign(otaFixture,{phase:"VERIFIED",can_reboot:true,bytes:8192,sha256:"c".repeat(64)});
+      monitorState("VERIFIED",{source:"GITHUB",id:pullId,seq:5,target:versionPull});
+      await otaMonitorPoll(true);await until(()=>secureFirmware?.can_reboot);
       assert(otaCalls.join(",")==="release-check,release-check,maintenance,release-download","pull stages only, no implicit boot or USB");
       $("#secure-ota-cancel").click();await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_release);
       assert(otaCalls.at(-1)==="cancel","download cancellation retains HOLD");
+      // A second pull tests the active cancel request, distinct from completion.
+      $("#release-ota-download").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>!secureBusy&&!secureRefreshing&&otaMonitorLast?.active);
+      $("#secure-ota-cancel").click();
+      await until(()=>!otaCancelPending&&otaFixture.monitor.cancel_requested&&!otaMonitorFetching);
+      await otaMonitorPoll(true);
+      assert(otaMonitorLast.active&&otaMonitorLast.cancel_requested&&$("#secure-ota-reboot").disabled,"cancel accepted, still not terminal");
+      Object.assign(otaFixture,{state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true,can_upload:false,can_reboot:false,can_cancel:false});
+      otaFixture.monitor={...otaFixture.monitor,active:false,phase:"CANCELED",error:"CANCELED",seq:otaFixture.monitor.seq+1};
+      await otaMonitorPoll(true);await until(()=>secureFirmware?.can_release);
+      assert(otaMonitorLast.phase==="CANCELED"&&!secureOtaToken,"terminal cancel observed from device, lease cleared");
       $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
       $("#field-settings-close").click();
       otaFixture=null;

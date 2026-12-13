@@ -14,6 +14,7 @@ static bool probe_ota_timed_out=false;
 static esp_err_t c3_monitor_status_response(httpd_req_t *,const char *);
 static void c3_monitor_note_ack(smartusb::BootDisposition);
 static void c3_monitor_note_release();
+static void c3_monitor_note_discard(bool,bool);
 #endif
 class ProbeOtaLock {
 public:
@@ -90,7 +91,15 @@ static void probe_ota_cancel_active(){
     probe_ota_clear_lease();
 }
 static void probe_ota_expire(){
-    if(probe_ota_token[0]&&!probe_ota_lease_alive())probe_ota_cancel_active();
+    if(probe_ota_token[0]&&!probe_ota_lease_alive()){
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+        const bool timed_out=probe_now()>=probe_ota_expiry;
+#endif
+        probe_ota_cancel_active();
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+        if(probe_ota_maintenance.state()==smartusb::MaintenanceState::HOLD)c3_monitor_note_discard(false,timed_out);
+#endif
+    }
 }
 static void probe_ota_tick(){
     ProbeOtaLock lock;if(lock)probe_ota_expire();
@@ -295,6 +304,9 @@ static esp_err_t probe_ota_cancel(httpd_req_t *req){
         (state!=M::HOLD&&state!=M::VERIFIED))return probe_reject(req,"409 Conflict","Already committed or unavailable");
     probe_ota_cancel_active();
     if(probe_ota_maintenance.state()!=M::HOLD)return probe_reject(req,"503 Service Unavailable","Cancel not confirmed; HOLD retained");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    c3_monitor_note_discard(true,false);
+#endif
     return probe_reply(req,"200 OK","Canceled; HOLD retained");
 }
 static esp_err_t probe_ota_reboot(httpd_req_t *req){
