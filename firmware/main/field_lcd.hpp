@@ -80,6 +80,7 @@ public:
     void show(PanelMode mode,const char *ip,const char *sd,const char *network){
 #ifdef CONFIG_SMART_USB_POC_LCD
         if(!ready_)return;
+        if(ota_drawn_){ota_drawn_=false;drawn_=false;}
         const auto style=panel_style(mode);
         char next_ip[sizeof(last_ip_)]{},next_sd[sizeof(last_sd_)]{},next_network[sizeof(last_network_)]{};
         snprintf(next_ip,sizeof(next_ip),"%s",panel_address(ip));
@@ -119,6 +120,43 @@ public:
         last_mode_=mode;drawn_=true;ap_credentials_=false;
 #else
         (void)mode;(void)ip;(void)sd;(void)network;
+#endif
+    }
+    // Dedicated 160x80 OTA view. Only the serialized LCD owner calls this.
+    // Unknown/non-transfer phases never draw a fabricated percentage.
+    void show_ota(const char *phase,int percent,bool warning=false){
+#ifdef CONFIG_SMART_USB_POC_LCD
+        if(!ready_||!phase||strlen(phase)>=sizeof(last_ota_phase_)||
+           panel_text_width(strlen(phase),2,1)>150||percent < -1||percent>100)return;
+        constexpr uint16_t blue=0x653f,white=0xffff,amber=0xfe60,red=0xfb8e;
+        const bool full=!ota_drawn_;
+        if(full){
+            fill(0,0,160,80,0);
+            text(panel_center(13,2,1),2,"AGGIORNAMENTO",blue,2,2,1);
+            text(panel_center(14,1,1),67,"NON SCOLLEGARE",amber,1,2,1);
+        }
+        if(full||strcmp(last_ota_phase_,phase)||last_ota_warning_!=warning){
+            fill(0,15,160,19,0);
+            text(panel_center(strlen(phase),2,1),17,phase,warning?red:white,2,3,1);
+            snprintf(last_ota_phase_,sizeof(last_ota_phase_),"%s",phase);
+            last_ota_warning_=warning;
+        }
+        if(full||last_ota_percent_!=percent){
+            fill(0,35,160,29,0);
+            if(percent>=0){
+                char value[6]{};snprintf(value,sizeof(value),"%d%%",percent);
+                text(panel_center(strlen(value),3,2),36,value,white,3,4,2);
+                fill(5,58,150,5,0x39e7);
+                const unsigned width=150u*unsigned(percent)/100u;
+                if(width)fill(5,58,width,5,blue);
+            }else{
+                text(panel_center(12,1,1),43,"USB IN PAUSA",amber,1,2,1);
+            }
+            last_ota_percent_=percent;
+        }
+        ota_drawn_=true;drawn_=false;ap_credentials_=false;
+#else
+        (void)phase;(void)percent;(void)warning;
 #endif
     }
     // New initial password: eight digits, rendered in a single large row.
@@ -184,8 +222,11 @@ private:
 #ifdef CONFIG_SMART_USB_POC_LCD
     char last_ip_[22]{},last_sd_[12]{},last_network_[5]{};
     bool drawn_=false,rotated_=false,ap_credentials_=false,last_reset_admin_=false;
+    bool ota_drawn_=false,last_ota_warning_=false;
+    char last_ota_phase_[24]{};
+    int last_ota_percent_=-2;
     PanelMode last_mode_=PanelMode::ERROR;
-    void invalidate(){drawn_=false;fill(0,0,160,80,0);}
+    void invalidate(){drawn_=false;ota_drawn_=false;fill(0,0,160,80,0);}
     uint8_t last_brightness_=100;
     static void pause(unsigned ms){vTaskDelay(pdMS_TO_TICKS(ms));}
     static void send(uint8_t v){
@@ -215,7 +256,7 @@ private:
         // Original 3x5 glyphs, each row a 3-bit mask; ASCII digits/uppercase.
         static constexpr uint8_t digits[10][5]={{7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},{7,4,7,1,7},{7,4,7,5,7},{7,1,2,2,2},{7,5,7,5,7},{7,5,7,1,7}};
         static constexpr uint8_t letters[26][5]={{2,5,7,5,5},{6,5,6,5,6},{7,4,4,4,7},{6,5,5,5,6},{7,4,6,4,7},{7,4,6,4,4},{7,4,5,5,7},{5,5,7,5,5},{7,2,2,2,7},{1,1,1,5,7},{5,5,6,5,5},{4,4,4,4,7},{5,7,7,5,5},{5,7,7,7,5},{7,5,5,5,7},{6,5,6,4,4},{7,5,5,7,1},{6,5,6,5,5},{7,4,7,1,7},{7,2,2,2,2},{5,5,5,5,7},{5,5,5,5,2},{5,5,7,7,5},{5,5,2,5,5},{5,5,2,2,2},{7,1,2,4,7}};
-        static constexpr uint8_t blank[]={0,0,0,0,0},dot[]={0,0,0,0,2},dash[]={0,0,7,0,0},question[]={7,1,3,0,2};
+        static constexpr uint8_t blank[]={0,0,0,0,0},dot[]={0,0,0,0,2},dash[]={0,0,7,0,0},question[]={7,1,3,0,2},percent[]={5,1,2,4,5};
         // Exact lowercase letters needed by SmartUSB- and generated hex PSK.
         static constexpr uint8_t lower_a[]={0,6,1,7,7},lower_b[]={4,4,6,5,6},
             lower_c[]={0,0,3,4,3},lower_d[]={1,1,3,5,3},
@@ -226,7 +267,7 @@ private:
             case 'm':return lower_m;case 'r':return lower_r;case 't':return lower_t;default:break;}
         if(c>='0'&&c<='9')return digits[c-'0'];
         if(c>='A'&&c<='Z')return letters[c-'A'];
-        return c=='.'?dot:c=='-'?dash:c=='?'?question:blank;
+        return c=='.'?dot:c=='-'?dash:c=='?'?question:c=='%'?percent:blank;
     }
     void text(unsigned x,unsigned y,const char *s,uint16_t color,unsigned sx,unsigned sy,unsigned gap){
         for(;*s&&x+3*sx<=160;++s,x+=3*sx+gap){const auto *g=glyph(*s);

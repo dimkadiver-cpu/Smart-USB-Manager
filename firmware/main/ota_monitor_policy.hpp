@@ -118,6 +118,31 @@ private:
         s_.phase=to;changed();return true;
     }
 };
+// LCD labels use the panel's ASCII 3x5 glyphs, with no sensitive fields.
+inline const char *lcd_label(Phase p,Source source){
+    switch(p){
+        case Phase::PREPARING:return "PREPARA";
+        case Phase::FETCH_MANIFEST:return "MANIFEST";
+        case Phase::CONNECTING:return "CONNESSIONE";
+        case Phase::TRANSFERRING:return source==Source::MANUAL?"CARICAMENTO":"DOWNLOAD";
+        case Phase::VERIFYING:return "VERIFICA";
+        case Phase::VERIFIED:case Phase::REBOOT_SELECTED:return "RIAVVIA DA WEB";
+        case Phase::PENDING_VERIFY:return "CONFERMA DA WEB";
+        case Phase::CONFIRMED:return "CONFERMATO";
+        case Phase::ROLLED_BACK:return "ROLLBACK";
+        case Phase::INTERRUPTED:return "INTERROTTO";
+        case Phase::FAILED:case Phase::ERROR:case Phase::CLEANUP_REQUIRED:return "ERRORE";
+        case Phase::CANCELED:return "ANNULLATO";
+        case Phase::BOOTSTRAP_REQUIRED:return "CONVALIDA DA WEB";
+        default:return "MANUTENZIONE";
+    }
+}
+inline bool lcd_warning(Phase p){
+    return p==Phase::FAILED||p==Phase::ERROR||p==Phase::CLEANUP_REQUIRED||p==Phase::ROLLED_BACK||p==Phase::INTERRUPTED;
+}
+inline int lcd_progress(const Snapshot &s){
+    return s.phase==Phase::TRANSFERRING?s.percent():-1;
+}
 // A busy-route result is only a dispatch decision, never authentication.
 // FAST_READ requires a dedicated implementation; do not invoke legacy GET.
 enum class BusyRoute { DENY, READ, FAST_READ, SESSION, CANCEL };

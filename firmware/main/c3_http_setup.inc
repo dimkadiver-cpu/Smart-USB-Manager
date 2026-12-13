@@ -152,6 +152,7 @@ static void c3_render_network(){
     }else if(ap_active){strcpy(ip,"192.168.4.1");network="AP";}
     auto mode=(!c3_factory.admin_configured||c3_trial.active())?smartusb::PanelMode::SETUP:smartusb::PanelMode::RECOVERY;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(c3_monitor::render_lcd(show_ap,ready))return;
     const bool setup=!c3_factory.admin_configured||c3_trial.active()||c3_recovery_active;
     if(ownership.failed())mode=smartusb::PanelMode::ERROR;
     else if(runtime_storage_allowed)mode=smartusb::panel_mode({ownership.owner(),false,ownership.busy(),device_starting,setup,panel_work});

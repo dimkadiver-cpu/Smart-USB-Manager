@@ -332,7 +332,7 @@ static Snapshot view_locked(){
         }else if(m==M::VERIFIED&&probe_ota_stage.verified()){s.phase=Phase::VERIFIED;}
         else if(m==M::HOLD){
             if(s.phase!=Phase::FAILED&&s.phase!=Phase::CANCELED)
-                s.phase=reconciled!=Phase::IDLE?reconciled:Phase::HOLD_UNKNOWN;
+                s.phase=!probe_ota_token[0]&&reconciled!=Phase::IDLE?reconciled:Phase::HOLD_UNKNOWN;
         }else s.phase=Phase::ERROR;
     }else{
         Model boot;if(app&&boot.restore(d,m,app->version,sizeof(app->version))){
@@ -342,6 +342,25 @@ static Snapshot view_locked(){
         }else s.phase=Phase::ERROR;
     }
     return s;
+}
+static bool render_lcd(bool show_ap,bool sta){
+    auto s=snapshot();
+    if(!s.active){
+        // Recovery AP/address must remain reachable/visible after an error.
+        if(show_ap||!sta)return false;
+        ProbeOtaLock lock(0);if(!lock)return false;
+        s=view_locked();
+    }
+    if(s.phase==Phase::IDLE||s.phase==Phase::RELEASED||
+       (s.phase==Phase::HOLD_UNKNOWN&&!s.op_id)||
+       (s.phase==Phase::ERROR&&!s.op_id))return false;
+    field_lcd.rotate(device_settings.rotated);
+    field_lcd.show_ota(s.cancel_requested&&s.active?"ANNULLAMENTO":lcd_label(s.phase,s.source),
+        s.cancel_requested&&s.active?-1:lcd_progress(s),lcd_warning(s.phase));
+    if(field_lcd.pwm_ready())field_lcd.brightness(device_settings.lcd_normal);
+    field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
+    field_led.color(255,lcd_warning(s.phase)?0:110,0);
+    return true;
 }
 static bool json(const Snapshot &s,char *out,size_t cap){
     char id[24]="null",target[40]="null",written[16]="null",total[16]="null",pct[8]="null";

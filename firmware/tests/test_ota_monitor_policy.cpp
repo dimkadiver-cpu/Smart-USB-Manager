@@ -2,6 +2,7 @@
 #include <cassert>
 #include <iostream>
 #include <type_traits>
+#include "panel_policy.hpp"
 using namespace smartusb;
 using namespace smartusb::c3;
 using namespace smartusb::c3::ota_monitor;
@@ -72,4 +73,17 @@ static void routes_and_guard(){
     assert(g.answer(2,1,142,false));assert(!g.consume(2,1,143));
     assert(!g.begin(2,2,UINT64_MAX-1,2));
 }
-int main(){static_assert(std::is_trivially_copyable<Snapshot>::value,"bounded POD snapshot");manual();pull_cancel();boot();routes_and_guard();std::cout<<"PASS OTA monitor policy: manual, pull/cancel, boot, routes, guard correlation\n";}
+static void lcd_layout(){
+    for(unsigned i=0;i<=static_cast<unsigned>(Phase::ERROR);++i){
+        auto p=static_cast<Phase>(i);
+        for(auto source:{Source::MANUAL,Source::GITHUB,Source::UNKNOWN}){
+            const auto *label=lcd_label(p,source);
+            assert(panel_text_width(std::strlen(label),2,1)<=150);
+            for(const char *c=label;*c;++c)assert((*c>='A'&&*c<='Z')||*c==' ');
+        }
+    }
+    assert(panel_text_width(13,2,1)<=150&&panel_text_width(14,1,1)<=150&&panel_text_width(4,3,2)<=150);
+    Snapshot s;s.phase=Phase::TRANSFERRING;s.progress_known=true;s.bytes_written=8192;s.bytes_total=8192;
+    assert(lcd_progress(s)==100);s.phase=Phase::VERIFYING;assert(lcd_progress(s)==-1);
+}
+int main(){lcd_layout();static_assert(std::is_trivially_copyable<Snapshot>::value,"bounded POD snapshot");manual();pull_cancel();boot();routes_and_guard();std::cout<<"PASS OTA monitor policy: manual, pull/cancel, boot, routes, guard correlation\n";}
