@@ -7,7 +7,8 @@ namespace smartusb::c3 {
 // SPEC 05 P1: pure decision policy, not a driver or authorization.
 // Inputs must come from the serialized coordinator and verified durable
 // records; never from HTTP flags. No network, clock or SMB facts here.
-// Not connected to app_main until the physical P0 gate is satisfied.
+// The split-state boot decision is used by app_main. The automatic FAT
+// verification/replay decision remains gated pending physical evidence.
 enum class StorageBootAction {
     BLOCK_RECORD, BLOCK_OTA, BLOCK_HOLD, BLOCK_COMMISSIONING,
     BLOCK_IDENTITY, START_ACQUISITION, INSPECT_INTERRUPTED
@@ -37,6 +38,12 @@ constexpr StorageBootAction storage_boot_action(const StorageBootFacts &f){
     return f.recovery_identity_available?A::INSPECT_INTERRUPTED:A::BLOCK_IDENTITY;
 }
 
+// Preserve RELEASED only for clean boot or an identified interrupted PC
+// consultation. Other historical/invalid cases remain conservatively held.
+constexpr bool retain_released_interlock(const StorageBootFacts &f){
+    return storage_boot_action(f)==StorageBootAction::START_ACQUISITION||
+           storage_boot_action(f)==StorageBootAction::INSPECT_INTERRUPTED;
+}
 enum class RecoveryWork { UNKNOWN, NO_PENDING, READY, DONE, CLEANUP, AMBIGUOUS };
 enum class RecoveryAction { BLOCK, VERIFY_NO_WORK, RECONCILE };
 struct RecoveryInspection {

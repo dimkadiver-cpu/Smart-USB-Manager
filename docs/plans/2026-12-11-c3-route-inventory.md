@@ -38,3 +38,7 @@ Le future route produttive di chiusura/archiviazione/ritorno sono da implementar
 - Pulsante: mappa 3–<10 s ritorno senza archiviare; >=10 s setup. Conflitto recovery 5 s già registrato nella SPEC 04, nessuna modifica ora.
 - Archiviazione e SMB: solo FieldTest; configurazione SMB oggi RAM-only. L'integrazione produttiva richiede contratto SPEC 01/02, non semplice rinomina endpoint.
 - Baseline CI c2 storica 48850406991: 5/5 success secondo handoff. SHA locale candidato fisico da confermare dall'operatore; nessun accesso hardware in questa sessione.
+
+## Aggiornamento SPEC 05 — recupero storage
+
+`POST /api/admin/storage/recover-test`: admin locale, CSRF, esplicita ispezione offline. Su RELEASED+CONSULTING con identità PC durevole della stessa immagine e OTA READY, unico recupero e ritorno USB dopo verifica/unmount/CLEAN/CID. Su HOLD legacy resta vincolo AP e non rilascia HOLD. Nessun nuovo endpoint; OTA invariata. Lo status distingue `maintenance_hold` da `storage_recovery_required` e `storage_recovery_result`. Nessuna attivazione automatica su FAT non verificato.

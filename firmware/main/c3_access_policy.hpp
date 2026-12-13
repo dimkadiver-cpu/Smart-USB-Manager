@@ -32,7 +32,7 @@ inline constexpr Route routes[] = {
     {Method::GET,"/api/field/device-settings",Access::ADMIN_READ},
     {Method::POST,"/api/field/device-settings",Access::ADMIN_WRITE},
     {Method::GET,"/diagnostics",Access::ADMIN_READ},
-    {Method::POST,"/api/admin/storage/recover-test",Access::ADMIN_AP_WRITE},
+    {Method::POST,"/api/admin/storage/recover-test",Access::ADMIN_WRITE}, // legacy HOLD additionally AP-only in handler
     {Method::POST,"/api/field/archive-test",Access::FIELD_TEST_WRITE},
     {Method::POST,"/api/field/close-test",Access::FIELD_TEST_WRITE},
     {Method::GET,"/api/admin/backup/settings",Access::ADMIN_READ},

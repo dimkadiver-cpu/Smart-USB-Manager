@@ -382,7 +382,7 @@ async function fieldRefresh(){
     }else if(!c3Mode()&&c3DraftAttempted){
       c3DraftAttempted=false;reportSettingsOverride=null;reportSettingsReadWarning="";draftRevision=null;draftControls();
     }
-    const mode=status.maintenance_hold&&owner==="NONE"?"Manutenzione":{USB_HOST:"Acquisizione",FIRMWARE:"Consultazione",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
+    const mode=status.storage_recovery_required?"Ripristino memoria":status.maintenance_hold&&owner==="NONE"?"Manutenzione":{USB_HOST:"Acquisizione",FIRMWARE:"Consultazione",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
     document.querySelector(".mode strong").textContent=mode;
     document.querySelector(".mode").className="mode "+({USB_HOST:"green",FIRMWARE:"blue",ERROR:"red",NONE:"amber"}[field.owner]||"neutral");
     fieldPill("usb",field.owner==="USB_HOST"?"Pronta":field.owner==="FIRMWARE"?"In pausa":"Non disponibile",field.owner==="USB_HOST"?"green":field.owner==="ERROR"?"red":"amber");
@@ -606,7 +606,7 @@ const c3PasswordPanel=document.createElement("section");c3PasswordPanel.classNam
 c3PasswordPanel.innerHTML='<h3>Password amministratore</h3><p class="small muted">Cambio password solo da AP protetto. Se dimenticata, tenere premuto il pulsante fisico per almeno 15 s, rilasciare e aprire 192.168.4.1 dall’AP.</p><form id="c3-password-form" autocomplete="off"><div class="lab-fields"><label>Password attuale<input id="c3-current-pw" type="password" minlength="8" maxlength="63" required></label><label>Nuova password<input id="c3-new-pw" type="password" minlength="8" maxlength="63" required></label><label>Conferma nuova password<input id="c3-again-pw" type="password" minlength="8" maxlength="63" required></label></div><button id="c3-password-save" class="btn primary" type="submit" disabled>Cambia password</button></form>';
 c3PasswordPanel.hidden=true;technicalPanel.append(c3PasswordPanel);
 const c3RecoveryPanel=document.createElement("section");c3RecoveryPanel.className="field-settings-section";c3RecoveryPanel.hidden=true;
-c3RecoveryPanel.innerHTML='<h3>Consultazione interrotta — solo SD di prova</h3><p class="small muted">USB resta bloccata. Ispezionare la SD di prova fuori dal dongle, quindi reinserirla. Il recupero ripete soltanto il lavoro già preparato e verificabile, senza aggiungere nuovi risultati. Se i dati sono ambigui si ferma. Richiede marker FieldTest o C3-PC-TEST e amministrazione dall’AP.</p><button id="c3-recover-test" class="btn secondary" type="button" disabled>Recupera lavoro di prova e mantieni HOLD</button>';
+c3RecoveryPanel.innerHTML='<h3>Consultazione interrotta — solo SD di prova</h3><p class="small muted">USB resta bloccata. Ispezionare la SD di prova fuori dal dongle, quindi reinserirla. Il recupero ripete soltanto il lavoro già preparato e verificabile, senza aggiungere nuovi risultati. Se i dati sono ambigui si ferma. Richiede ispezione offline e amministratore. Il recupero della memoria è indipendente da OTA; un HOLD precedente richiede ancora AP e rilascio esplicito.</p><button id="c3-recover-test" class="btn secondary" type="button" disabled>Recupera lavoro di prova e mantieni HOLD</button>';
 technicalPanel.append(c3RecoveryPanel);
 const instrumentSettings=settingsSection("Configurazione strumento","Identità usata nell’intestazione del report. Cartella di acquisizione ed estensioni non configurabili in questa build.");
 settingsFields(instrumentSettings,["print-site","print-instrument","print-asset"]);
@@ -672,7 +672,9 @@ function secureRender(){
   $("#secure-auth-state").textContent=logged?"Sessione amministrativa attiva":"Accesso amministrativo richiesto";
   $("#secure-network-status").textContent=n?("STA: "+(n.sta_ip||"—")+(n.https_name?" · https://"+n.https_name:"")+" · "+n.result+(n.trial?" · "+n.remaining_s+" s":"")+" · AP "+(n.ap_retained?"attivo":"non attivo")):"Stato non verificato";
   c3RecoveryPanel.hidden=!c3Mode()||field.status?.consultation_interrupted!==true;
-  $("#c3-recover-test").disabled=!logged||!n||n.via_sta!==false||secureBusy||o?.lease===true;
+  const splitRecovery=field.status?.storage_recovery_required===true;
+  $("#c3-recover-test").textContent=splitRecovery?"Recupera memoria e torna in acquisizione":"Recupera lavoro di prova e mantieni HOLD";
+  $("#c3-recover-test").disabled=!logged||!n||(!splitRecovery&&n.via_sta!==false)||secureBusy||o?.lease===true;
   c3BackupPanel.hidden=!c3Mode();
   historyPanel.hidden=field.status?.backup_history_known!==false;
   $("#c3-history-save").disabled=!logged||secureBusy;
@@ -1109,14 +1111,14 @@ function fieldSyncView(auto){
   const acquiring=owner==="USB_HOST"&&!status?.busy&&!field.commanding;
   const waiting=field.commanding||status?.busy;
   const color=acquiring?"green":waiting?"amber":owner==="ERROR"?"red":"neutral";
-  const title=waiting?"Attendere":status?.maintenance_hold&&owner==="NONE"?"Manutenzione firmware":acquiring?(archiveActive?"Archivio in attesa di consultazione":"Acquisizione in corso"):owner==="ERROR"?"Memoria non disponibile":owner===null?"Dispositivo non raggiungibile":"Memoria non assegnata";
+  const title=waiting?"Attendere":status?.storage_recovery_required?"Ripristino memoria":status?.maintenance_hold&&owner==="NONE"?"Manutenzione firmware":acquiring?(archiveActive?"Archivio in attesa di consultazione":"Acquisizione in corso"):owner==="ERROR"?"Memoria non disponibile":owner===null?"Dispositivo non raggiungibile":"Memoria non assegnata";
   $("#field-gate-icon").className="hero-icon "+color;$("#field-gate-icon").innerHTML=fieldIcon(acquiring?(archiveActive?"archive":"usb"):waiting?"refresh":"alert",36);
   $("#field-gate-pill").className="pill "+color;$("#field-gate-pill span").textContent=acquiring?"Acquisizione disponibile":waiting?"Operazione in corso":"Non disponibile";
   $("#field-gate-title").textContent=title;
-  $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Sistema e diagnostica.":"Verificare lo stato del dispositivo.";
+  $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.storage_recovery_required?"Consultazione interrotta. Verificare la SD di prova offline, quindi usare Impostazioni → Sistema e diagnostica.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Sistema e diagnostica.":"Verificare lo stato del dispositivo.";
   $("#field-gate-action").hidden=!acquiring;
   $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
-  $("#field-gate-hint").textContent=acquiring?(status?.operator_pc_ready?"microSD di prova autorizzata. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Prima autorizzazione della microSD con amministratore. Non usare sul TL2310."):"";
+  $("#field-gate-hint").textContent=status?.storage_recovery_required?(status.storage_recovery_result||"Verifica memoria richiesta"):acquiring?(status?.operator_pc_ready?"microSD di prova autorizzata. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Prima autorizzazione della microSD con amministratore. Non usare sul TL2310."):"";
   const notices=[["alert","Consultazione TL2310 non validata","Usare esclusivamente PC e microSD di prova.","amber"],["cloud","Backup non operativo","Chiusura e backup non ancora abilitati.","neutral"]];
   if(owner===null)notices.unshift(["wifi","Dispositivo non raggiungibile","Verificare la connessione.","red"]);
   else if(owner==="ERROR")notices.unshift(["sd","Errore memoria","Controllare la microSD.","red"]);

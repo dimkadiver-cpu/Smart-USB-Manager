@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## SPEC 05 — Separazione ripristino memoria e HOLD OTA (13/12/2026)
+
+P1: separata consultazione interrotta identificata (RELEASED+CONSULTING, record PC stessa immagine, OTA READY) da HOLD OTA; estratto unico helper di riconciliazione PC con esclusione MSC, verifica CID/marker, replay, unmount e CLEAN, verifica CID alla nuova init prima di MSC. Eccezione nuova: dopo ispezione FAT offline esplicitamente confermata da admin, stesso endpoint funziona su LAN/AP e ripristina USB senza secondo rilascio OTA. Legacy HOLD e identità ignota conservano percorso prudente AP/HOLD; nessun bypass OTA. Stato UI esplicito e route inventory aggiornati, test matrice/auth aggiornati. NON è ancora recupero autonomo senza intervento: manca prova positiva automatica di integrità FAT e gate power loss reale. Non promuovere mount/all_work_safe a certificazione. CI nuova da verificare; nessun flash.
+
 ## SPEC 05 — Chiusura operatore con data confermata e migrazione SMB (13/12/2026)
 
 Regressione browser aggiunta: chiusura operatore qualificato senza NTP/admin, unico dialogo data, rifiuto esplicito pre-accettazione e nuova conferma, ritorno USB simulato. Il client scarta il payload in attesa solo per rifiuti definitivi pre-accettazione (data/limite/storia), non per errore di trasporto. Test statico ordine limite SMB prima di mkdir remoto. CI da verificare; prova fisica non eseguita.

@@ -20,10 +20,11 @@ int main(){
     assert(!allows(classify(Method::POST,"/api/field/archive-test"),f));
     assert(!allows(classify(Method::GET,"/diagnostics"),f));
     assert(!allows(classify(Method::POST,"/api/admin/firmware/release"),f));
+    assert(!allows(classify(Method::POST,"/api/admin/storage/recover-test"),f));
     f.admin_session=true;
     assert(allows(classify(Method::POST,"/api/admin/firmware/release"),f));
     assert(!allows(classify(Method::POST,"/api/admin/network/trial"),f));
-    assert(!allows(classify(Method::POST,"/api/admin/storage/recover-test"),f));
+    assert(allows(classify(Method::POST,"/api/admin/storage/recover-test"),f)); // split storage, not legacy HOLD
     assert(allows(classify(Method::POST,"/api/admin/network/confirm"),f));
     assert(!allows(classify(Method::POST,"/api/field/archive-test"),f));
     f.field_test=true;

@@ -21,6 +21,9 @@
 
 ## P1 — Stato e recupero
 
+**Incremento:** P1: separata consultazione interrotta identificata (RELEASED+CONSULTING, record PC stessa immagine, OTA READY) da HOLD OTA; estratto unico helper di riconciliazione PC con esclusione MSC, verifica CID/marker, replay, unmount e CLEAN, verifica CID alla nuova init prima di MSC. Eccezione nuova: dopo ispezione FAT offline esplicitamente confermata da admin, stesso endpoint funziona su LAN/AP e ripristina USB senza secondo rilascio OTA. Legacy HOLD e identità ignota conservano percorso prudente AP/HOLD; nessun bypass OTA. Stato UI esplicito e route inventory aggiornati, test matrice/auth aggiornati. NON è ancora recupero autonomo senza intervento: manca prova positiva automatica di integrità FAT e gate power loss reale. Non promuovere mount/all_work_safe a certificazione. CI nuova da verificare; nessun flash.
+
+
 **Incremento:** P1/P2 incremento CID: aggiunto record canonico pc_card_v1 in c3_config con QUALIFIED/CONSULTING/REVOKED, CID e versione immagine, commit/readback e test mock. Integrato ripristino qualificazione su reboot ordinario, persistenza prima del detach per operatore già qualificato e dopo verifica marker per prima qualifica admin, ritorno dopo unmount, revoca cambio scheda/marker/OTA. Il recupero manuale esistente verifica CID quando record CONSULTING presente; casi legacy esplicitamente ispezionati conservano percorso admin. Scelta conservativa PC: nuova qualifica dopo OTA/cambio immagine e dopo recovery manuale; niente autorizzazione Hach. Non attivato recupero automatico: controllo FAT positivo e fault injection hardware ancora aperti. NVS guardie legacy immutate; CI del commit da verificare. Nessun flash intermedio.
 
 

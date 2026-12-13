@@ -119,7 +119,7 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         last_verified[6]=char('0'+month%10);
     }
     char body[1500]{};
-    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"local_date\":\"%s\",\"backup_history_known\":%s,\"backup_through\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u}",
+    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"storage_recovery_required\":%s,\"storage_recovery_result\":\"%s\",\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"local_date\":\"%s\",\"backup_history_known\":%s,\"backup_through\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u}",
         owner_name(),ownership.busy()?"true":"false",ownership.failed()?"true":"false",
         ip,sta?"true":"false",ap?"true":"false",c3_trial.active()?"true":"false",
         c3_net_result,runtime_storage_allowed?"true":"false",
@@ -129,7 +129,8 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
 #else
         "false",
 #endif
-        runtime_storage_allowed?"false":"true",c3_button_available?"true":"false",
+        smartusb::InterlockNvs::read()==smartusb::BootInterlock::HOLD?"true":"false",
+        c3_split_storage_pending()?"true":"false",c3_storage_recovery_result,c3_button_available?"true":"false",
         static_cast<unsigned long>(field_revision),
         !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false",pc_workflow?"true":"false",
         c3_pc_operator_ready()?"true":"false",clock?"true":"false",current,today,history_known?"true":"false",backup_through,c3_backup_result,c3_backup_month,last_verified,
@@ -159,44 +160,27 @@ static esp_err_t c3_device_post(httpd_req_t *req){
     return field_device_post(req);
 }
 
-// PC-only recovery after reboot during consultation. No ownership grant:
-// replay only a fully prepared durable job on the marked disposable volume.
-// USB and normal FAT routes remain disabled; ambiguous work stays blocked.
+// One guided path for separately blocked storage. Historical HOLD remains
+// protected AP-only and requires the old explicit OTA release. Never auto
+// release a genuine/ambiguous maintenance interlock.
 static esp_err_t c3_storage_recover_test(httpd_req_t *req){
     using namespace smartusb::c3;
-    using D=smartusb::BootDisposition;
+    using M=smartusb::MaintenanceState;
     if(req->content_len||!c3_field_admin(req)||!c3_header(req,"X-C3-Recovery","inspected-test-sd"))
-        return c3_reject(req,"403 Forbidden","Protected AP admin and explicit test SD inspection required");
-    if(runtime_storage_allowed||runtime_host_exposed||storage||fat_card||
-       ownership.owner()!=Owner::NONE||ownership.busy()||ownership.failed()||
-       smartusb::InterlockNvs::read()!=smartusb::BootInterlock::HOLD||
-       StorageGuardNvs::read()!=StorageGuard::CONSULTING||
-       smartusb::ota_boot_snapshot().disposition!=D::READY)
-        return c3_reject(req,"409 Conflict","Not an interrupted PC consultation in reconciled HOLD");
-    sdmmc_host_t host=SDMMC_HOST_DEFAULT();
-    auto slot=slot_config();
-    esp_vfs_fat_sdmmc_mount_config_t mount{};
-    mount.format_if_mount_failed=false;mount.max_files=4;
-    sdmmc_card_t *card=nullptr;
-    if(esp_vfs_fat_sdmmc_mount(MOUNT,&host,&slot,&mount,&card)!=ESP_OK||!card)
-        return c3_reject(req,"503 Service Unavailable","Inspection mount failed; guard retained");
-    using namespace smartusb::archive_test;
-    PcCardRecord expected;
-    const auto record=PcCardNvs::read(expected);
-    const bool identity_ok=pc_manual_recovery_identity_allowed(record,expected,
-        c3_pc_image(),c3_card_identity(card->cid),test_marker("/sd",Mode::PC_WORKFLOW));
-    const char *recovered=identity_ok?recover_pc_work("/sd"):"PC_IDENTITY_OR_RECORD_MISMATCH";
-    const bool safe=(!strcmp(recovered,"RECOVERED")||!strcmp(recovered,"NO_PENDING_WORK"))&&all_work_safe("/sd");
-    if(esp_vfs_fat_sdcard_unmount(MOUNT,card)!=ESP_OK){
-        fat_card=card;ownership.fault();
-        return c3_reject(req,"503 Service Unavailable","Unmount failed; no USB or guard release");
-    }
-    if(!safe)return c3_reject(req,"409 Conflict",recovered);
-    if(!c3_unqualify_pc()||!StorageGuardNvs::finish()){
-        ownership.fault();return c3_reject(req,"503 Service Unavailable","Guard commit uncertain; HOLD retained");
-    }
-    field_revision=esp_random();
-    return c3_response(req,"200 OK","Test SD reconciled and unmounted; guard clean. HOLD remains until explicit STA release.");
+        return c3_reject(req,"403 Forbidden","Admin and explicit offline test SD inspection required");
+    const bool resume=c3_split_storage_pending();
+    uint32_t src=0,dst=0;const auto f=c3_request(req,src,dst);
+    if(!resume&&(f.interface!=Interface::AP||!f.protected_ap))
+        return c3_reject(req,"403 Forbidden","Legacy HOLD recovery requires protected AP");
+    ProbeOtaLock lock;
+    if(!lock)return c3_reject(req,"503 Service Unavailable","OTA busy");
+    if(probe_ota_token[0]||
+       probe_ota_maintenance.state()!=(resume?M::IDLE:M::HOLD))
+        return c3_reject(req,"409 Conflict","Maintenance state does not permit storage recovery");
+    const char *result=c3_reconcile_inspected_storage(resume);
+    if(ownership.failed())probe_ota_maintenance.fault();
+    const bool good=!strcmp(result,"RECOVERED_USB_RESTORED")||!strcmp(result,"RECOVERED_HOLD_RETAINED");
+    return c3_response(req,good?"200 OK":"409 Conflict",result);
 }
 
 // Full local closure of a disposable PC volume with the real logger/Backup

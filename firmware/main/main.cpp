@@ -11,6 +11,7 @@
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 #include "c3_storage_guard_nvs.hpp"
 #include "c3_pc_card_nvs.hpp"
+#include "c3_storage_boot_policy.hpp"
 #include "esp_app_desc.h"
 #endif
 #if defined(CONFIG_PARTITION_TABLE_CUSTOM) && !defined(CONFIG_SMART_USB_OTA_FOUNDATION)
@@ -86,6 +87,9 @@ static tinyusb_msc_storage_handle_t storage = nullptr;
 // Qualification persists for an explicitly authorized disposable PC card.
 // It is not proof of safe TL2310 cache release and never enables production.
 static bool c3_pc_qualified=false;
+static const char *c3_storage_recovery_result="NONE";
+static bool c3_recovery_usb_check=false;
+static smartusb::c3::PcCardIdentity c3_recovery_usb_identity{};
 static sdmmc_cid_t c3_pc_cid{};
 static bool c3_same_card(const sdmmc_cid_t &a,const sdmmc_cid_t &b){
     return a.mfg_id==b.mfg_id&&a.oem_id==b.oem_id&&
@@ -118,6 +122,25 @@ static bool c3_save_pc(const sdmmc_cid_t &cid,smartusb::c3::PcCardState state){
         c3_clear_pc_ram();return false;
     }
     c3_pc_cid=cid;c3_pc_qualified=true;return true;
+}
+static bool c3_recovery_record_available(){
+    using namespace smartusb::c3;
+    PcCardRecord r;
+    return PcCardNvs::read(r)==PcRecordLoad::VALID&&
+        (r.state==PcCardState::CONSULTING||r.state==PcCardState::QUALIFIED)&&
+        r.image==c3_pc_image();
+}
+static smartusb::c3::StorageBootFacts c3_boot_facts(){
+    using namespace smartusb::c3;
+    const auto interlock=smartusb::InterlockNvs::read();
+    // Existing explicit PC release is the commissioning proof. CLEAN can
+    // expose an unqualified PC card for initial admin qualification only.
+    return {interlock,StorageGuardNvs::read(),smartusb::ota_boot_snapshot().disposition,
+        interlock==smartusb::BootInterlock::RELEASED,true,c3_recovery_record_available()};
+}
+static bool c3_split_storage_pending(){
+    return smartusb::c3::storage_boot_action(c3_boot_facts())==
+        smartusb::c3::StorageBootAction::INSPECT_INTERRUPTED;
 }
 static bool c3_restore_pc(const sdmmc_cid_t &cid){
     using namespace smartusb::c3;
@@ -231,6 +254,9 @@ static bool start_usb() {
     if (!ok(sdmmc_host_init_slot(host.slot, &slot), "SD slot init")) return false;
     if (!ok(sdmmc_card_init(&host, &usb_card), "SD card init")) return false;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    // A card swap between recovery unmount and the fresh SD init cannot
+    // inherit the recovered session. Check before creating any MSC object.
+    if(c3_recovery_usb_check&&!(c3_recovery_usb_identity==c3_card_identity(usb_card.cid)))return false;
     if(!c3_restore_pc(usb_card.cid))return false;
 #endif
     tinyusb_msc_driver_config_t msc{};
@@ -269,6 +295,63 @@ static bool runtime_start_released_storage(){
     }
     refresh_field_led();return complete;
 }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+// Single coordinator for explicitly inspected PC media. No automatic FAT
+// trust: successful mount + safe work markers do not certify FAT after a cut.
+// Called from the serialized HTTP task, with OTA READY and no active lease.
+// Future boot adapter must supply independent positive filesystem evidence,
+// not simply reuse an HTTP confirmation or set filesystem_verified=true.
+static const char *c3_reconcile_inspected_storage(bool resume_acquisition){
+    using namespace smartusb::c3;
+    using namespace smartusb::archive_test;
+    using D=smartusb::BootDisposition;
+    const auto interlock=smartusb::InterlockNvs::read();
+    if(runtime_storage_allowed||runtime_host_exposed||storage||fat_card||
+       ownership.owner()!=Owner::NONE||ownership.busy()||ownership.failed()||
+       StorageGuardNvs::read()!=StorageGuard::CONSULTING||
+       smartusb::ota_boot_snapshot().disposition!=D::READY||
+       (resume_acquisition?!c3_split_storage_pending():interlock!=smartusb::BootInterlock::HOLD))
+        return c3_storage_recovery_result="RECOVERY_PRECONDITION_FAILED";
+    panel_work=smartusb::PanelWork::RECOVERY;refresh_field_led();
+    sdmmc_host_t host=SDMMC_HOST_DEFAULT();
+    auto slot=slot_config();
+    esp_vfs_fat_sdmmc_mount_config_t mount{};
+    mount.format_if_mount_failed=false;mount.max_files=4;
+    sdmmc_card_t *card=nullptr;
+    if(esp_vfs_fat_sdmmc_mount(MOUNT,&host,&slot,&mount,&card)!=ESP_OK||!card)
+        return c3_storage_recovery_result="RECOVERY_MOUNT_FAILED";
+    PcCardRecord expected;
+    const auto record=PcCardNvs::read(expected);
+    const auto cid=card->cid;
+    const bool marked=test_marker(MOUNT,Mode::PC_WORKFLOW);
+    const bool identity_ok=resume_acquisition?
+        record==PcRecordLoad::VALID&&marked&&
+          (expected.matches(PcCardState::CONSULTING,c3_pc_image(),c3_card_identity(cid))||
+           expected.matches(PcCardState::QUALIFIED,c3_pc_image(),c3_card_identity(cid))):
+        pc_manual_recovery_identity_allowed(record,expected,c3_pc_image(),c3_card_identity(cid),marked);
+    const char *recovered=identity_ok?recover_pc_work(MOUNT):"PC_IDENTITY_OR_RECORD_MISMATCH";
+    const bool safe=(!strcmp(recovered,"RECOVERED")||!strcmp(recovered,"NO_PENDING_WORK"))&&all_work_safe(MOUNT);
+    if(esp_vfs_fat_sdcard_unmount(MOUNT,card)!=ESP_OK){
+        fat_card=card;ownership.fault();refresh_field_led();
+        return c3_storage_recovery_result="RECOVERY_UNMOUNT_FAILED";
+    }
+    if(!safe)return c3_storage_recovery_result=recovered;
+    // Recheck the independent OTA interlock before committing CLEAN.
+    if(smartusb::InterlockNvs::read()!=interlock||
+       smartusb::ota_boot_snapshot().disposition!=D::READY||
+       !(resume_acquisition?c3_save_pc(cid,PcCardState::QUALIFIED):c3_unqualify_pc())||
+       !StorageGuardNvs::finish()){
+        ownership.fault();refresh_field_led();
+        return c3_storage_recovery_result="RECOVERY_GUARD_UNCERTAIN";
+    }
+    field_revision=esp_random();
+    if(!resume_acquisition)return c3_storage_recovery_result="RECOVERED_HOLD_RETAINED";
+    c3_recovery_usb_identity=c3_card_identity(cid);c3_recovery_usb_check=true;
+    const bool started=runtime_start_released_storage();
+    c3_recovery_usb_check=false;c3_recovery_usb_identity={};
+    return c3_storage_recovery_result=started?"RECOVERED_USB_RESTORED":"RECOVERED_USB_BLOCKED";
+}
+#endif
 static bool runtime_unmount_for_hold(){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     if(!c3_unqualify_pc()){runtime_storage_allowed=false;ownership.fault();return false;}
@@ -679,7 +762,7 @@ extern "C" void app_main() {
     const auto guard=smartusb::c3::StorageGuardNvs::read();
     const bool clean=smartusb::c3::storage_boot_allowed(guard);
     if(c3_hold==smartusb::BootInterlock::RELEASED&&
-       (!clean||smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY)){
+       !smartusb::c3::retain_released_interlock(c3_boot_facts())){
         if(smartusb::InterlockNvs::enter_hold_from_released())c3_hold=smartusb::InterlockNvs::read();
         else c3_hold=smartusb::BootInterlock::INVALID;
     }
@@ -689,6 +772,8 @@ extern "C" void app_main() {
     field_device_load();
     if(!clean){
         if(guard!=smartusb::c3::StorageGuard::CONSULTING)ownership.fault();
+        c3_storage_recovery_result=c3_split_storage_pending()?
+            "OFFLINE_FILESYSTEM_INSPECTION_REQUIRED":"LEGACY_HOLD_OR_INVALID_GUARD";
         ESP_LOGE(TAG,"Interrupted or invalid consultation guard: no automatic USB release; inspect disposable SD offline");
     }
     if(c3_hold==smartusb::BootInterlock::RELEASED&&clean){

@@ -98,6 +98,12 @@ static bool probe_ota_network_allowed(){
 #ifdef SMARTUSB_STORAGE_COORDINATOR
     if(probe_ota_maintenance.state()==M::IDLE&&runtime_storage_allowed)
         return probe_ota_boot.disposition==D::READY;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    // Network/admin access may recover a separate blocked storage domain.
+    // OTA entry/release remain independently gated by runtime/owner/HOLD.
+    if(probe_ota_maintenance.state()==M::IDLE&&c3_split_storage_pending())
+        return probe_ota_boot.disposition==D::READY&&!runtime_host_exposed&&!storage&&!fat_card&&ownership.owner()==Owner::NONE;
+#endif
 #endif
     return probe_ota_maintenance.state()==M::HOLD&&
         (probe_ota_boot.disposition==D::READY||probe_ota_boot.disposition==D::BOOTSTRAP_REQUIRED);

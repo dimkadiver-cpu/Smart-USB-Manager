@@ -18,6 +18,9 @@ static void test_boot_matrix(){
             const StorageBootFacts f{interlock,guard,ota,bool(bits&1),bool(bits&2),bool(bits&4)};
             const bool common=interlock==BootInterlock::RELEASED&&ota==BootDisposition::READY&&f.commissioned;
             const auto result=storage_boot_action(f);
+            assert(retain_released_interlock(f)==(common&&
+                ((guard==StorageGuard::CLEAN&&f.acquisition_card_admitted)||
+                 (guard==StorageGuard::CONSULTING&&f.recovery_identity_available))));
             assert((result==A::START_ACQUISITION)==(common&&guard==StorageGuard::CLEAN&&f.acquisition_card_admitted));
             assert((result==A::INSPECT_INTERRUPTED)==(common&&guard==StorageGuard::CONSULTING&&f.recovery_identity_available));
             ++cases;
