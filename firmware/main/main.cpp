@@ -10,6 +10,8 @@
 #include "runtime_profile.hpp"
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 #include "c3_storage_guard_nvs.hpp"
+#include "c3_pc_card_nvs.hpp"
+#include "esp_app_desc.h"
 #endif
 #if defined(CONFIG_PARTITION_TABLE_CUSTOM) && !defined(CONFIG_SMART_USB_OTA_FOUNDATION)
 #error "Custom OTA layout requires isolated foundation profile until release adapter is implemented"
@@ -81,7 +83,7 @@ static sdmmc_card_t usb_card{};
 static sdmmc_card_t *fat_card = nullptr;
 static tinyusb_msc_storage_handle_t storage = nullptr;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-// Qualification is volatile, for an explicitly authorized disposable PC card.
+// Qualification persists for an explicitly authorized disposable PC card.
 // It is not proof of safe TL2310 cache release and never enables production.
 static bool c3_pc_qualified=false;
 static sdmmc_cid_t c3_pc_cid{};
@@ -90,7 +92,44 @@ static bool c3_same_card(const sdmmc_cid_t &a,const sdmmc_cid_t &b){
         memcmp(a.name,b.name,sizeof(a.name))==0&&a.revision==b.revision&&
         a.serial==b.serial&&a.date==b.date;
 }
-static void c3_unqualify_pc(){c3_pc_qualified=false;c3_pc_cid={};}
+static smartusb::c3::PcCardIdentity c3_card_identity(const sdmmc_cid_t &c){
+    smartusb::c3::PcCardIdentity id;
+    id.fields={uint32_t(c.mfg_id),uint32_t(c.oem_id),uint32_t(c.revision),uint32_t(c.serial),uint32_t(c.date)};
+    static_assert(sizeof(c.name)<=8,"CID name exceeds canonical record");
+    memcpy(id.name.data(),c.name,sizeof(c.name));return id;
+}
+static smartusb::c3::PcImageId c3_pc_image(){
+    smartusb::c3::PcImageId id{};
+    const auto *desc=esp_app_get_description();
+    if(desc){static_assert(sizeof(desc->version)==32,"Unexpected app version size");
+        const auto n=strnlen(desc->version,sizeof(desc->version));
+        if(n<id.size())memcpy(id.data(),desc->version,n);
+    }
+    return id;
+}
+static void c3_clear_pc_ram(){c3_pc_qualified=false;c3_pc_cid={};}
+static bool c3_unqualify_pc(){
+    c3_clear_pc_ram();
+    return smartusb::c3::PcCardNvs::revoke();
+}
+static bool c3_save_pc(const sdmmc_cid_t &cid,smartusb::c3::PcCardState state){
+    using namespace smartusb::c3;
+    if(!PcCardNvs::save({state,c3_pc_image(),c3_card_identity(cid)})){
+        c3_clear_pc_ram();return false;
+    }
+    c3_pc_cid=cid;c3_pc_qualified=true;return true;
+}
+static bool c3_restore_pc(const sdmmc_cid_t &cid){
+    using namespace smartusb::c3;
+    c3_clear_pc_ram();PcCardRecord r;
+    const auto loaded=PcCardNvs::read(r);
+    if(loaded==PcRecordLoad::ABSENT)return true;
+    if(loaded==PcRecordLoad::VALID&&r.matches(PcCardState::QUALIFIED,c3_pc_image(),c3_card_identity(cid))){
+        c3_pc_cid=cid;c3_pc_qualified=true;return true;
+    }
+    // A changed card/image or stale active record cannot regain permission.
+    return c3_unqualify_pc();
+}
 #endif
 #ifdef SMARTUSB_STORAGE_COORDINATOR
 static bool runtime_storage_allowed=false;
@@ -192,7 +231,7 @@ static bool start_usb() {
     if (!ok(sdmmc_host_init_slot(host.slot, &slot), "SD slot init")) return false;
     if (!ok(sdmmc_card_init(&host, &usb_card), "SD card init")) return false;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    if(c3_pc_qualified&&!c3_same_card(c3_pc_cid,usb_card.cid))c3_unqualify_pc();
+    if(!c3_restore_pc(usb_card.cid))return false;
 #endif
     tinyusb_msc_driver_config_t msc{};
     msc.user_flags.auto_mount_off = 1;
@@ -216,7 +255,7 @@ static bool runtime_start_released_storage(){
        smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY||
        ownership.owner()!=Owner::NONE||ownership.busy()||ownership.failed())return false;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    c3_unqualify_pc();
+    c3_clear_pc_ram();
 #endif
     runtime_storage_allowed=true;device_starting=true;panel_work=smartusb::PanelWork::NONE;
     const auto token=ownership.begin(Owner::USB_HOST);
@@ -232,7 +271,7 @@ static bool runtime_start_released_storage(){
 }
 static bool runtime_unmount_for_hold(){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    c3_unqualify_pc();
+    if(!c3_unqualify_pc()){runtime_storage_allowed=false;ownership.fault();return false;}
 #endif
     runtime_storage_allowed=false;
     if(!runtime_pc_ejected||storage||!fat_card||smartusb::InterlockNvs::read()!=smartusb::BootInterlock::HOLD){
@@ -272,6 +311,11 @@ static bool runtime_unmount_for_hold(){
     if (!fat_card || !ok(esp_vfs_fat_sdcard_unmount(MOUNT, fat_card), "FAT unmount")) return false;
     fat_card = nullptr;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    // Persist the completed qualification only after exclusive FAT unmount.
+    // A cut before CLEAN remains blocked by the legacy guard.
+    if(c3_pc_qualified){
+        if(!c3_save_pc(c3_pc_cid,smartusb::c3::PcCardState::QUALIFIED))return false;
+    }else if(!c3_unqualify_pc())return false;
     if(!smartusb::c3::StorageGuardNvs::finish())return false;
 #endif
     return start_usb();
@@ -360,6 +404,14 @@ static esp_err_t consult_handler(httpd_req_t *req) {
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     if(!field_revision_matches(req)||ownership.owner()!=Owner::USB_HOST||ownership.busy()||ownership.failed())
         return reply(req,"409 Conflict","Reload current PC-test state");
+    // Qualified operator consultations persist the expected CID before the
+    // legacy guard. Unqualified admin tests keep the conservative manual path.
+    if(operator_request){
+        if(!c3_pc_qualified||!c3_same_card(c3_pc_cid,usb_card.cid)||
+           !c3_save_pc(usb_card.cid,smartusb::c3::PcCardState::CONSULTING))
+            return reply(req,"503 Service Unavailable","PC identity not confirmed; USB unchanged");
+    }else if(!c3_unqualify_pc())
+        return reply(req,"503 Service Unavailable","PC authorization revocation not confirmed; USB unchanged");
     if(!smartusb::c3::StorageGuardNvs::begin())
         return reply(req,"503 Service Unavailable","Consultation guard not confirmed; USB unchanged");
 #endif
@@ -380,13 +432,13 @@ static esp_err_t consult_handler(httpd_req_t *req) {
         smartusb::archive_test::test_marker("/sd",smartusb::archive_test::Mode::PC_WORKFLOW);
     if(operator_request){
         if(!marked||!c3_pc_qualified||!c3_same_card(c3_pc_cid,fat_card->cid)){
-            c3_unqualify_pc();
+            if(!c3_unqualify_pc())ownership.fault();
             return reply(req,"409 Conflict","PC card identity or marker changed; FAT retained for admin inspection");
         }
     }else{
-        c3_unqualify_pc();
         if(marked&&header_is(req,"X-C3-Qualify-PC","yes")){
-            c3_pc_cid=fat_card->cid;c3_pc_qualified=true;
+            if(!c3_save_pc(fat_card->cid,smartusb::c3::PcCardState::CONSULTING))
+                return reply(req,"503 Service Unavailable","PC authorization not persisted; FAT retained for admin");
         }
     }
 #endif

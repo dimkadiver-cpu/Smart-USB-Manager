@@ -170,14 +170,20 @@ static esp_err_t c3_storage_recover_test(httpd_req_t *req){
     if(esp_vfs_fat_sdmmc_mount(MOUNT,&host,&slot,&mount,&card)!=ESP_OK||!card)
         return c3_reject(req,"503 Service Unavailable","Inspection mount failed; guard retained");
     using namespace smartusb::archive_test;
-    const char *recovered=recover_pc_work("/sd");
+    PcCardRecord expected;
+    const auto record=PcCardNvs::read(expected);
+    const bool identity_ok=record==PcRecordLoad::ABSENT||
+        (record==PcRecordLoad::VALID&&(expected.state==PcCardState::REVOKED||
+         (expected.matches(PcCardState::CONSULTING,c3_pc_image(),c3_card_identity(card->cid))&&
+          test_marker("/sd",Mode::PC_WORKFLOW))));
+    const char *recovered=identity_ok?recover_pc_work("/sd"):"PC_IDENTITY_OR_RECORD_MISMATCH";
     const bool safe=(!strcmp(recovered,"RECOVERED")||!strcmp(recovered,"NO_PENDING_WORK"))&&all_work_safe("/sd");
     if(esp_vfs_fat_sdcard_unmount(MOUNT,card)!=ESP_OK){
         fat_card=card;ownership.fault();
         return c3_reject(req,"503 Service Unavailable","Unmount failed; no USB or guard release");
     }
     if(!safe)return c3_reject(req,"409 Conflict",recovered);
-    if(!StorageGuardNvs::finish()){
+    if(!c3_unqualify_pc()||!StorageGuardNvs::finish()){
         ownership.fault();return c3_reject(req,"503 Service Unavailable","Guard commit uncertain; HOLD retained");
     }
     field_revision=esp_random();
@@ -317,7 +323,7 @@ static esp_err_t c3_operator_dispatch(httpd_req_t *req){
         if(!ownership.begin_io())return c3_reject(req,"409 Conflict","FAT unavailable");
         const bool marked=test_marker("/sd",Mode::PC_WORKFLOW);
         ownership.end_io();
-        if(!marked){c3_unqualify_pc();return c3_reject(req,"409 Conflict","PC marker changed");}
+        if(!marked){if(!c3_unqualify_pc())ownership.fault();return c3_reject(req,"409 Conflict","PC marker changed");}
     }
     struct Scope {
         explicit Scope(httpd_req_t *r){c3_active_operator_request=r;}

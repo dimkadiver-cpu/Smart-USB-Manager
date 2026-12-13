@@ -41,6 +41,8 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/c3_network_policy"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_storage_guard.cpp -o "$tmp/c3_storage_guard"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Itests/c3_guard_nvs_mock -Imain tests/test_c3_storage_guard_nvs.cpp -o "$tmp/c3_guard_nvs"
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Itests/c3_nvs_mock -Imain tests/test_c3_pc_card_nvs.cpp -o "$tmp/c3_pc_card_nvs"
+"$tmp/c3_pc_card_nvs"
 "$tmp/c3_guard_nvs"
 "$tmp/c3_storage_guard"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_raw_patch.cpp -o "$tmp/c3_raw_patch"
