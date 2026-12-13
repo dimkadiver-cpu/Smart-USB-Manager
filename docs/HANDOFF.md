@@ -2,6 +2,8 @@
 
 ## SPEC 05 — Chiusura operatore con data confermata e migrazione SMB (13/12/2026)
 
+Regressione browser aggiunta: chiusura operatore qualificato senza NTP/admin, unico dialogo data, rifiuto esplicito pre-accettazione e nuova conferma, ritorno USB simulato. Il client scarta il payload in attesa solo per rifiuti definitivi pre-accettazione (data/limite/storia), non per errore di trasporto. Test statico ordine limite SMB prima di mkdir remoto. CI da verificare; prova fisica non eseguita.
+
 P2 integrato: chiusura PC operatore senza NTP usa data civile esplicitamente confermata in unico dialogo; data NTP del server se disponibile, cambio data durante accettazione rifiutato, retry da piano persistito V1/V2 indipendente dall'ora. Mese verificato lato server, nuova chiusura oltre limite SMB coerente; storico ignoto blocca nuova chiusura ma non consultazione/ritorno. Migrazione: smb_v1 assente e ricevuta assente nel ciclo NVS gestito senza erase consentono inizializzazione vuota; configurazioni preesistenti richiedono conferma admin del massimo mese di tutte le destinazioni (anche tentativi parziali) nel pannello Backup SMB, mai diminuzione. UI e mockup aggiornati; nessuna modifica clock globale, scheduling ancora NTP. Rollback legacy non registra tentativi parziali: non validare questo percorso prima del gate rollback e riconciliazione. CI e prova PC ancora aperte. Corretto test di corruzione byte magic NVS. Non installare il candidato intermedio.
 
 ## SPEC 05 — Limite durevole pubblicazioni SMB (13/12/2026)

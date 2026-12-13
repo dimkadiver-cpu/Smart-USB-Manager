@@ -1016,7 +1016,11 @@ closeTest.addEventListener("click",async()=>{
     phase="lettura esito chiusura";
     const result=await response.text();
     fieldMsg(result);
-    if(response.ok||result==="ARCHIVE_DONE_USB_NOT_RESTORED"||result==="ARCHIVE_DONE_CLEANUP_PENDING")closePending=null;
+    // These server results are returned before a NEW job is admitted.
+    // Reopen the confirmation only after a definite rejection; keep the
+    // exact body on transport failure or ambiguous/partly completed work.
+    if(response.ok||result==="ARCHIVE_DONE_USB_NOT_RESTORED"||result==="ARCHIVE_DONE_CLEANUP_PENDING"||
+       ["CLOSURE_DATE_REQUIRED_OR_CHANGED","BACKUP_HISTORY_REQUIRED","BACKUP_MONTH_CONFLICT"].includes(result))closePending=null;
   }catch(e){fieldMsg("Chiusura non confermata ("+phase+"): "+e.message+" · Verificare stato e archivio prima di ripetere.");}
   finally{field.commanding=false;void fieldRefresh();}
 });

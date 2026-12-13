@@ -126,6 +126,7 @@ const test=async function(csv,fieldMode){
   $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
   if(fieldMode){
     let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false,remoteC3=false,c3LoginObserved=false,c3Timeout=0;
+    let remoteQualified=false,closeRequests=0;
     let deviceRev="device-1",deviceValues={valid:true,lcd_pwm:true,auto_refresh:true,led_ready:true,lcd_ready:true,lcd_normal:100,lcd_dim:20,timeout_seconds:60,power_save:false,led_enabled:true,led_brightness:2,rotated:false};
     const archivePath="Backup/2026/01/2026-01.csv",loggerPath="logger/test.csv";
     const entries={logger:[{path:loggerPath,size:new TextEncoder().encode(csv).length}],archive:[{path:archivePath,size:new TextEncoder().encode(archiveCsv).length}]};
@@ -135,7 +136,7 @@ const test=async function(csv,fieldMode){
     AbortSignal.timeout=function(ms){lastTimeout=ms;return originalTimeout.call(AbortSignal,ms);};
     globalThis.fetch=async (url,options={})=>{
       const headers=new Headers(options.headers);
-      if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true,secure_admin:remoteSecure,c3_http:remoteC3,maintenance_hold:remoteSecure&&remoteOwner==="NONE"});
+      if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true,secure_admin:remoteSecure,c3_http:remoteC3,maintenance_hold:remoteSecure&&remoteOwner==="NONE",revision:remoteRev,operator_pc_ready:remoteQualified,pc_workflow:remoteQualified&&remoteOwner==="FIRMWARE",clock_ready:false,backup_history_known:true,backup_through:"2026-11"});
       if(url==="/api/c3/challenge"){
         assert(remoteC3&&headers.get("X-C3-Request")==="yes","C3 challenge");
         return json({configured:true,challenge:"c".repeat(64),hostname:"smartusb-test"});
@@ -154,6 +155,19 @@ const test=async function(csv,fieldMode){
       if(url==="/api/admin/status")return secureLogin?json({ota:true,sta_ip:"192.168.10.2",result:"LOADED",trial:false,ap_retained:true}):new Response("",{status:403});
       if(url==="/api/admin/firmware")return secureLogin?json({version:"ota-l1-c1-abcdef0",running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true}):new Response("",{status:403});
       if(url==="/api/admin/logout"){assert(headers.get("X-CSRF-Token")==="b".repeat(64),"secure logout token");secureLogin=false;return json({});}
+      if(url==="/api/operator/challenge"){
+        assert(remoteQualified&&!secureLogin&&headers.get("X-C3-Request")==="yes","operator challenge without admin");
+        return json({challenge:"d".repeat(64)});
+      }
+      if(url==="/api/operator/close"){
+        assert(remoteQualified&&!secureLogin&&headers.get("X-C3-Operator")==="d".repeat(64)&&!headers.has("X-CSRF-Token"),"operator closure without admin");
+        assert(headers.get("X-Field-Revision")===remoteRev,"current closure revision");
+        const body=JSON.parse(options.body);
+        assert(body.month==="2026-12"&&body.closureDate==="2026-12-13"&&body.dateConfirmed===true&&body.sources[0].name==="test.csv","confirmed date and sources");
+        closeRequests++;
+        if(closeRequests===1)return new Response("CLOSURE_DATE_REQUIRED_OR_CHANGED",{status:409});
+        remoteOwner="USB_HOST";return new Response("ARCHIVE_DONE_USB_RESTORED");
+      }
       assert(headers.get("X-Field-Read")==="yes","explicit read header");
       if(url==="/api/field/settings"){
         if(options.method==="POST"){
@@ -284,7 +298,20 @@ const test=async function(csv,fieldMode){
       }
       $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
       $("#field-settings-close").click();
-      remoteC3=false;remoteSecure=false;remoteOwner="USB_HOST";await fieldRefresh();
+      // Qualified local operator, no NTP, no admin cookie. One date/closure
+      // confirmation; an explicit pre-admission rejection allows re-entry.
+      remoteQualified=true;remoteOwner="FIRMWARE";await fieldRefresh();
+      await until(()=>!field.loading&&!closeTest.disabled&&field.revision===remoteRev);
+      for(let attempt=0;attempt<2;attempt++){
+        closeTest.click();await until(()=>operationDialog.open);
+        assert($("#field-operation-month").type==="date","manual date input without admin");
+        $("#field-operation-month").value="2026-12-13";
+        $("#field-operation-accept").click();
+        await until(()=>closeRequests===attempt+1&&!field.commanding&&closePending===null);
+        if(attempt===0)await until(()=>!closeTest.disabled);
+      }
+      await until(()=>field.owner==="USB_HOST");
+      remoteQualified=false;remoteC3=false;remoteSecure=false;remoteOwner="USB_HOST";await fieldRefresh();
       assert(!settingsDialog.querySelector(".settings-grid").hidden,"restore legacy fixture for responsive checks");
     }finally{globalThis.fetch=originalFetch;AbortSignal.timeout=originalTimeout;}
   }
