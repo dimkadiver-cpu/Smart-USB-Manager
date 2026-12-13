@@ -1,4 +1,5 @@
 #include "field_archive.hpp"
+#include "c3_pc_recovery_inspection.hpp"
 #include <cassert>
 #include <cstdlib>
 #include <filesystem>
@@ -111,8 +112,10 @@ int main(){
     // A cut after DONE and before cleanup marker must not silently skip
     // reconciliation. The original verified output remains unchanged.
     assert(!pc_work_reconciled(pc)); // DONE is not a clean handoff yet
+    assert(smartusb::c3::inspect_pc_recovery(pc).work==smartusb::c3::RecoveryWork::DONE);
     assert(!strcmp(recover_pc_work(pc),"RECOVERED"));
     assert(pc_work_reconciled(pc));
+    assert(smartusb::c3::inspect_pc_recovery(pc).work==smartusb::c3::RecoveryWork::NO_PENDING);
     assert(absent(work_root(pc,Mode::PC_WORKFLOW)+"/12345678"));
     assert(!strcmp(recover_pc_work(pc),"NO_PENDING_WORK"));
     // Recovery reconstructs the original job, month, payload and edits from
@@ -155,6 +158,8 @@ int main(){
         cut=i;
         assert(!cleanup_completed_pc(clean,job,"2026-12",payload,edits,interrupt));
         assert(!all_work_safe(clean));
+        const auto inspection=smartusb::c3::inspect_pc_recovery(clean);
+        assert(inspection.work==smartusb::c3::RecoveryWork::CLEANUP&&inspection.job==job);
         assert(!strcmp(recover_pc_work(clean),"NO_PENDING_WORK"));
         assert(all_work_safe(clean));
         assert(absent(work_root(clean,Mode::PC_WORKFLOW)+"/"+job));
@@ -186,6 +191,10 @@ int main(){
         [](void *){return false;},nullptr),"CLOSURE_ACCEPTANCE_UNCERTAIN"));
     assert(regular(dated+"/logger/Test.csv"));
     assert(absent(dated+"/Backup/2026/12/2026-12.csv"));
+    assert(smartusb::c3::inspect_pc_recovery(dated).work==smartusb::c3::RecoveryWork::READY);
+    assert(mkdir_ok(work_root(dated,Mode::PC_WORKFLOW)+"/bbbbbbbb"));
+    assert(smartusb::c3::inspect_pc_recovery(dated).work==smartusb::c3::RecoveryWork::AMBIGUOUS);
+    assert(rmdir((work_root(dated,Mode::PC_WORKFLOW)+"/bbbbbbbb").c_str())==0);
     cut=1;
     assert(!strcmp(run(dated,"a0000001","2026-12",payload,interrupt,Mode::PC_WORKFLOW,edits,nullptr,&date),"INJECTED_STOP"));
     vector<Item> date_plan;bool old_date=false;

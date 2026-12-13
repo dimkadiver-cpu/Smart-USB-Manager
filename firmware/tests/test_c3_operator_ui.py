@@ -87,3 +87,11 @@ assert 'secureFirmware.state==="CONFIRMED"&&secureFirmware.can_ack&&!secureFirmw
 smb = Path("main/field_smb.inc").read_text()
 assert smb.index('BoundaryNvs::begin_publication(month.c_str())') < smb.index('if(!dir(conn.ctx,base)')
 assert 'history_confirmed' in Path("main/c3_backup.inc").read_text()
+
+# Automatic recovery requires actual raw FAT audit + identity + work policy.
+main = Path("main/main.cpp").read_text()
+assert 'sdmmc_read_sectors(r.card,out,sector,1)' in main
+assert 'result=fat32::verify' in main
+assert 'c3_reconcile_inspected_storage(true,&identity)' in main
+assert 'storage_recovery_action(c3_boot_facts(),inspection)' in main
+assert 'outcome.phase!=ClosePhase::ARCHIVED' in main

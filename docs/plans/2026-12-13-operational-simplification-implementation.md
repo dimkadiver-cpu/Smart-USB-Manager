@@ -21,6 +21,9 @@
 
 ## P1 — Stato e recupero
 
+**Incremento:** P1 software candidato PC: integrato audit FAT32 raw read-only al boot, prima di qualsiasi FAT mount, con esclusione MSC, stessa immagine/CID, timeout 20 s e limiti auditor (max 1.048.576 cluster, 2.048 nomi, profondità 12, 65.536 letture; solo FAT32 standard ASCII/LFN, due mirror e flag puliti). Rimontaggio esclusivo e nuova verifica CID/marker; decisione pura storage_recovery_action con classificazione read-only NO_PENDING/READY/DONE/CLEANUP, cleanup automatico solo con ricevuta ARCHIVED CID/job e nessun altro lavoro. Recovery engine verifica staging/copied bytes, poi unmount/checkpoint/CLEAN/MSC; FAT inconsistente, sporco, unsupported, risorse/IO, staging o identità ambigui mantengono ripristino guidato. Auditor è verifica strutturale, non autenticità di ogni CSV; non supporta exFAT/FAT16 né promette riparazione. Test host aggiunti; gate SD reale, limiti heap/tempo e cut point ancora aperti. Attivo solo nel candidato PC, mai autorizzazione Hach. Non flash prima di CI verde e stato Fix10b sicuro.
+
+
 **Incremento:** P1: auto ripresa limitata al nuovo checkpoint durevole UNMOUNTED (solo dopo lavoro PC riconciliato e unmount FAT riuscito). Reset prima di CLEAN: verifica CID alla nuova init, guardia CLEAN readback e qualifica prima di MSC; non monta né modifica FAT. Cut prima di UNMOUNTED, CONSULTING con FAT potenzialmente interrotto, mismatch e HOLD restano guidati/bloccati. Assunzione: SD non modificata esternamente tra checkpoint e riavvio (come boot normale); non certifica integrità FAT dopo interruzione durante mount. PC DONE non ripulito ora blocca USB/SMB/OTA. Test matrice, record e filesystem aggiunti. CI precedente 9aeb01a entrambe success; CI nuovo commit non ancora verificata. Candidato PC non installato; gate fisici aperti.
 
 

@@ -13,6 +13,8 @@
 #include "c3_pc_card_nvs.hpp"
 #include "c3_close_outcome_nvs.hpp"
 #include "c3_storage_boot_policy.hpp"
+#include "c3_fat32_audit.hpp"
+#include "c3_pc_recovery_inspection.hpp"
 #include "esp_app_desc.h"
 #endif
 #if defined(CONFIG_PARTITION_TABLE_CUSTOM) && !defined(CONFIG_SMART_USB_OTA_FOUNDATION)
@@ -336,12 +338,10 @@ static bool runtime_start_released_storage(){
     refresh_field_led();return complete;
 }
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-// Single coordinator for explicitly inspected PC media. No automatic FAT
-// trust: successful mount + safe work markers do not certify FAT after a cut.
-// Called from the serialized HTTP task, with OTA READY and no active lease.
-// Future boot adapter must supply independent positive filesystem evidence,
-// not simply reuse an HTTP confirmation or set filesystem_verified=true.
-static const char *c3_reconcile_inspected_storage(bool resume_acquisition){
+// Single recovery coordinator: explicit admin offline inspection, or
+// internal boot-only read-only FAT32 audit. Mount alone is never evidence.
+static const char *c3_reconcile_inspected_storage(bool resume_acquisition,
+    const smartusb::c3::PcCardIdentity *audited=nullptr){
     using namespace smartusb::c3;
     using namespace smartusb::archive_test;
     using D=smartusb::BootDisposition;
@@ -371,7 +371,21 @@ static const char *c3_reconcile_inspected_storage(bool resume_acquisition){
            expected.matches(PcCardState::UNMOUNTED,c3_pc_image(),c3_card_identity(cid))):
         pc_manual_recovery_identity_allowed(record,expected,c3_pc_image(),c3_card_identity(cid),marked);
     auto identity=c3_card_identity(cid);
-    const char *recovered=identity_ok?recover_pc_work(MOUNT,c3_recovery_archive_checkpoint,&identity):"PC_IDENTITY_OR_RECORD_MISMATCH";
+    bool allowed=identity_ok;
+    if(audited){
+        const auto plan=inspect_pc_recovery(MOUNT);
+        auto work=plan.work;
+        if(work==RecoveryWork::CLEANUP){
+            CloseOutcome outcome;
+            if(CloseOutcomeNvs::read(outcome)!=CloseLoad::VALID||
+               !(outcome.cid==identity)||outcome.phase!=ClosePhase::ARCHIVED||
+               plan.job!=outcome.job)work=RecoveryWork::AMBIGUOUS;
+        }
+        const RecoveryInspection inspection{true,identity_ok&&*audited==identity,marked,true,work};
+        allowed=resume_acquisition&&storage_recovery_action(c3_boot_facts(),inspection)!=RecoveryAction::BLOCK;
+    }
+    const char *recovered=allowed?recover_pc_work(MOUNT,c3_recovery_archive_checkpoint,&identity):
+        audited?"AUTO_RECOVERY_WORK_OR_IDENTITY_BLOCKED":"PC_IDENTITY_OR_RECORD_MISMATCH";
     const bool safe=(!strcmp(recovered,"RECOVERED")||!strcmp(recovered,"NO_PENDING_WORK"))&&pc_work_reconciled(MOUNT);
     if(esp_vfs_fat_sdcard_unmount(MOUNT,card)!=ESP_OK){
         fat_card=card;ownership.fault();refresh_field_led();
@@ -391,7 +405,60 @@ static const char *c3_reconcile_inspected_storage(bool resume_acquisition){
     c3_recovery_usb_identity=c3_card_identity(cid);c3_recovery_usb_check=true;
     const bool started=runtime_start_released_storage();
     c3_recovery_usb_check=false;c3_recovery_usb_identity={};
-    return c3_storage_recovery_result=started?"RECOVERED_USB_RESTORED":"RECOVERED_USB_BLOCKED";
+    return c3_storage_recovery_result=started?(audited?"AUTO_RECOVERED_USB_RESTORED":"RECOVERED_USB_RESTORED"):"RECOVERED_USB_BLOCKED";
+}
+// Boot-only raw SD reader. No MSC, FAT mount, write or HTTP token can
+// satisfy this audit. Bounded by read count, RAM and elapsed time.
+struct C3AuditReader {
+    sdmmc_card_t *card;
+    int64_t deadline;
+    unsigned reads=0;
+};
+static bool c3_audit_read(void *context,uint32_t sector,uint8_t *out){
+    auto &r=*static_cast<C3AuditReader *>(context);
+    if(esp_timer_get_time()>=r.deadline)return false;
+    if((++r.reads&127u)==0)vTaskDelay(1);
+    return sdmmc_read_sectors(r.card,out,sector,1)==ESP_OK;
+}
+static void c3_auto_recover_interrupted(){
+    using namespace smartusb::c3;
+    using R=fat32::Result;
+    if(!c3_split_storage_pending()||runtime_storage_allowed||runtime_host_exposed||
+       storage||fat_card||ownership.owner()!=Owner::NONE||ownership.busy()||ownership.failed())return;
+    PcCardRecord expected;
+    if(PcCardNvs::read(expected)!=PcRecordLoad::VALID||
+       expected.state!=PcCardState::CONSULTING||expected.image!=c3_pc_image())return;
+    c3_storage_recovery_result="FAT32_AUDIT_IN_PROGRESS";
+    device_starting=false;panel_work=smartusb::PanelWork::RECOVERY;refresh_field_led();
+    sdmmc_host_t host=SDMMC_HOST_DEFAULT();auto slot=slot_config();sdmmc_card_t card{};
+    if(sdmmc_host_init()!=ESP_OK){c3_storage_recovery_result="FAT32_AUDIT_HOST_INIT_FAILED";return;}
+    const bool ready=sdmmc_host_init_slot(host.slot,&slot)==ESP_OK&&sdmmc_card_init(&host,&card)==ESP_OK;
+    PcCardIdentity identity;R result=R::IO_ERROR;bool same=false;
+    if(ready){
+        identity=c3_card_identity(card.cid);
+        same=expected.matches(PcCardState::CONSULTING,c3_pc_image(),identity);
+        if(same){
+            if(card.csd.sector_size==512){
+                C3AuditReader reader{&card,esp_timer_get_time()+20000000,0};
+                result=fat32::verify({uint64_t(card.csd.capacity),c3_audit_read,&reader});
+            }else result=R::UNSUPPORTED;
+        }
+    }
+    if(sdmmc_host_deinit()!=ESP_OK){
+        c3_storage_recovery_result="FAT32_AUDIT_DEINIT_FAILED";ownership.fault();return;
+    }
+    if(!ready){c3_storage_recovery_result="FAT32_AUDIT_CARD_INIT_FAILED";return;}
+    if(!same){c3_storage_recovery_result="FAT32_AUDIT_CID_MISMATCH";return;}
+    switch(result){
+        case R::VERIFIED:
+            // Remount exclusively and match the actual CID once more before
+            // replay. The audit is structural, not a byte-authenticity proof.
+            c3_reconcile_inspected_storage(true,&identity);return;
+        case R::UNSUPPORTED:c3_storage_recovery_result="FAT32_AUDIT_UNSUPPORTED";break;
+        case R::INCONSISTENT:c3_storage_recovery_result="FAT32_AUDIT_INCONSISTENT";break;
+        case R::IO_ERROR:c3_storage_recovery_result="FAT32_AUDIT_IO_OR_TIMEOUT";break;
+        case R::RESOURCE_LIMIT:c3_storage_recovery_result="FAT32_AUDIT_RESOURCE_LIMIT";break;
+    }
 }
 #endif
 static bool runtime_unmount_for_hold(){
@@ -835,6 +902,10 @@ extern "C" void app_main() {
         c3_hold=smartusb::InterlockNvs::read();
     }else{
         device_starting=false;panel_work=smartusb::PanelWork::RECOVERY;
+        // Only a marked, same-image, CID-bound disposable PC consultation
+        // can enter the bounded FAT32 candidate. All other cases stay blocked.
+        if(c3_split_storage_pending())c3_auto_recover_interrupted();
+        c3_hold=smartusb::InterlockNvs::read();
     }
     const auto c3_snapshot=smartusb::ota_boot_snapshot();
     ESP_LOGI(TAG,"C3 integrated durable HOLD; native boot disposition=%d",

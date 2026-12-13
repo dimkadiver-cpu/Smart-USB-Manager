@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## SPEC 05 — Recupero autonomo FAT32 candidato PC (13/12/2026)
+
+P1 software candidato PC: integrato audit FAT32 raw read-only al boot, prima di qualsiasi FAT mount, con esclusione MSC, stessa immagine/CID, timeout 20 s e limiti auditor (max 1.048.576 cluster, 2.048 nomi, profondità 12, 65.536 letture; solo FAT32 standard ASCII/LFN, due mirror e flag puliti). Rimontaggio esclusivo e nuova verifica CID/marker; decisione pura storage_recovery_action con classificazione read-only NO_PENDING/READY/DONE/CLEANUP, cleanup automatico solo con ricevuta ARCHIVED CID/job e nessun altro lavoro. Recovery engine verifica staging/copied bytes, poi unmount/checkpoint/CLEAN/MSC; FAT inconsistente, sporco, unsupported, risorse/IO, staging o identità ambigui mantengono ripristino guidato. Auditor è verifica strutturale, non autenticità di ogni CSV; non supporta exFAT/FAT16 né promette riparazione. Test host aggiunti; gate SD reale, limiti heap/tempo e cut point ancora aperti. Attivo solo nel candidato PC, mai autorizzazione Hach. Non flash prima di CI verde e stato Fix10b sicuro.
+
 ## SPEC 05 — Audit FAT32 read-only (13/12/2026)
 
 Aggiunto auditor puro limitato a FAT32 standard, 512 byte, due FAT mirror, singola partizione MBR o superfloppy, BPB/backup/FSInfo, flag puliti, albero directory ASCII e LFN, catene/dimensioni, cross-link, cluster orfani, limiti memoria/letture. Nessuna scrittura o riparazione. Test sintetici positivi e negativi. Non ancora collegato al boot in questo commit; verifica strutturale non equivale a prova del contenuto di ogni CSV o collaudo SD reale. Formati/nomi/volumi non supportati restano recupero guidato.
