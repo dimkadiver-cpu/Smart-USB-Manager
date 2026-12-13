@@ -1,5 +1,10 @@
 # Handoff — Smart USB Manager
 
+## Monitor OTA — progetto tecnico e mockup disponibili (13/12/2026)
+
+Prossima azione: revisione del [progetto tecnico e piano P0–P5](plans/2026-12-13-spec06-ota-monitor-design-implementation.md), verifica del [mockup Web/LCD](mockups/ota-monitor.html), quindi prototipo P0 prima di implementazione. Scelta proposta: un worker OTA, richiesta async per upload, 202 per pull, controller HTTP proprietario rete/sessioni/storage, mailbox bounded di guardia, stage esclusivo worker, snapshot indipendente dal lock lungo; nessun nuovo task LCD. Analisi sorgente rileva AdminSession e Ownership non thread-safe, quindi non basta spostare gli handler. Soglie latenza e stack/heap da validare fisicamente. Mockup dimostrativo, non collegato. Commit piano 50cabc2, mockup 2b62460, link SPEC 06 cb7c65d. Nessun firmware modificato. CI baseline 2fc0507 verificate completed/success entrambe (49167994803 e 49167994810), superando l'indicazione in_progress sotto. Readback NTP/slot ancora mancante. Nessuna release, firma, flash o merge. Non pubblicare prima di gate monitor fisico e autorizzazione. I dettagli tecnici sono una proposta da revisionare, non evidenza di collaudo.
+
+
 ## PRIORITÀ SUCCESSIVO AGENTE — Monitor aggiornamento OTA su Web e LCD (13/12/2026)
 
 **Decisione utente:** prima di proseguire con la prima prova di download OTA da GitHub, sviluppare un'interfaccia dedicata per osservare l'aggiornamento sia nel browser sia sul display fisico della chiavetta. Questo punto sospende la precedente istruzione di pubblicare subito la release di prova. Leggere SPEC 06, nuova sezione «Monitor aggiornamento», e poi definire piano/revisione, implementare e verificare. Non confondere monitoraggio con installazione automatica.
