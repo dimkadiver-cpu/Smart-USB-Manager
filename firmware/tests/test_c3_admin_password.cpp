@@ -17,6 +17,13 @@ int main(){
     assert(!set_admin_digest(f,password,sizeof(password)-1,salt));
     for(auto b:f.digest)std::printf("%02x",static_cast<unsigned>(b));
     std::puts("");
+    uint8_t fast[admin_digest_bytes]{};
+    assert(derive_admin_fast(password,sizeof(password)-1,salt,fast));
+    assert(verify_admin_fast(f,fast,password,sizeof(password)-1));
+    assert(!verify_admin_fast(f,fast,"fixture passwore",16));
+    assert(!verify_admin_fast(f,fast,"short",5));
+    for(auto b:fast)std::printf("%02x",static_cast<unsigned>(b));
+    std::puts("");
     salt[0]=99;
     assert(set_admin_digest(f,"new password 123",16,salt));
     assert(!verify_admin(f,password,sizeof(password)-1));

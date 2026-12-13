@@ -246,6 +246,28 @@ static esp_err_t c3_challenge(httpd_req_t *req){
     auto err=c3_response(req,"200 OK",body,"application/json");
     smartusb::wipe_secret(body,sizeof(body));return err;
 }
+static void c3_cache_admin_fast(const smartusb::c3::FactoryRecord &f,const char *p,size_t n){
+    uint8_t digest[smartusb::c3::admin_digest_bytes]{};
+    if(!smartusb::c3::derive_admin_fast(p,n,f.salt,digest)||
+       !c3_setup_store.save_admin_fast(f,digest,true))
+        ESP_LOGW(TAG,"C3 fast admin verifier unavailable; legacy login retained");
+    smartusb::wipe_secret(digest,sizeof(digest));
+}
+static bool c3_verify_admin_login(const char *p,size_t n){
+    using namespace smartusb::c3;
+    uint8_t digest[admin_digest_bytes]{};
+    const auto state=c3_setup_store.admin_fast(c3_factory,digest);
+    if(state==LoadState::VALID){
+        const bool ok=verify_admin_fast(c3_factory,digest,p,n);
+        smartusb::wipe_secret(digest,sizeof(digest));
+        return ok; // never retry PBKDF2 for an incorrect fast password
+    }
+    smartusb::wipe_secret(digest,sizeof(digest));
+    if(!verify_admin(c3_factory,p,n))return false;
+    // Legacy record stays intact, including after a failed migration write.
+    c3_cache_admin_fast(c3_factory,p,n);
+    return true;
+}
 static esp_err_t c3_setup(httpd_req_t *req){
     uint32_t src=0,dst=0;auto f=c3_request(req,src,dst);c3_pre_facts(req,f,src,dst);
     if(!smartusb::c3::allows(smartusb::c3::Access::SETUP,f))
@@ -254,13 +276,15 @@ static esp_err_t c3_setup(httpd_req_t *req){
     auto next=c3_factory;
     bool valid=c3_read_password(req,password,n);
     if(valid){esp_fill_random(salt,sizeof(salt));valid=smartusb::c3::set_admin_digest(next,password,n,salt);}
-    smartusb::wipe_secret(password,sizeof(password));smartusb::wipe_secret(salt,sizeof(salt));
-    if(!valid){smartusb::wipe_secret(&next,sizeof(next));return c3_reject(req,"400 Bad Request","Invalid password");}
+    smartusb::wipe_secret(salt,sizeof(salt));
+    if(!valid){smartusb::wipe_secret(password,sizeof(password));smartusb::wipe_secret(&next,sizeof(next));return c3_reject(req,"400 Bad Request","Invalid password");}
     if(!c3_setup_store.configure_admin(next,true)){
-        smartusb::wipe_secret(&next,sizeof(next));c3_rf_ready=false;esp_wifi_stop();c3_clear_network_display();
+        smartusb::wipe_secret(password,sizeof(password));smartusb::wipe_secret(&next,sizeof(next));c3_rf_ready=false;esp_wifi_stop();c3_clear_network_display();
         return c3_reject(req,"503 Service Unavailable","Storage result uncertain; restart for recovery");
     }
     c3_factory=next;smartusb::wipe_secret(&next,sizeof(next));
+    c3_cache_admin_fast(c3_factory,password,n);
+    smartusb::wipe_secret(password,sizeof(password));
     c3_admin.clear();c3_preauth.clear();c3_render_network();
     return c3_response(req,"200 OK","Admin configured; login required");
 }
@@ -270,7 +294,7 @@ static esp_err_t c3_login(httpd_req_t *req){
         return c3_reject(req,"403 Forbidden","Login rejected");
     if(!c3_admin.may_login(c3_now()))return c3_reject(req,"429 Too Many Requests","Login temporarily blocked");
     char password[64]{};size_t n=0;
-    const bool valid=c3_read_password(req,password,n)&&smartusb::c3::verify_admin(c3_factory,password,n);
+    const bool valid=c3_read_password(req,password,n)&&c3_verify_admin_login(password,n);
     smartusb::wipe_secret(password,sizeof(password));
     if(!valid){c3_admin.failed_login(c3_now());return c3_reject(req,"403 Forbidden","Login rejected");}
     char session[65]{},csrf[65]{},cookie[160]{},body[128]{};

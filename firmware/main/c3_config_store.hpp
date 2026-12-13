@@ -16,6 +16,27 @@ public:
         if(s==LoadState::VALID&&!decode_factory(raw,sizeof(raw),out))s=LoadState::INVALID;
         wipe_secret(raw,sizeof(raw));return s;
     }
+    LoadState admin_fast(const FactoryRecord &f,uint8_t (&out)[admin_digest_bytes])const{
+        wipe_secret(out,sizeof(out));
+        uint8_t raw[admin_fast_size]{};
+        auto s=read("admin_fast_v2",raw);
+        if(s==LoadState::VALID&&!decode_admin_fast(raw,sizeof(raw),f,out))s=LoadState::INVALID;
+        wipe_secret(raw,sizeof(raw));return s;
+    }
+    // Only after initial protected setup or successful legacy verification.
+    // Never replace factory_v1, even if the supplemental write fails.
+    bool save_admin_fast(const FactoryRecord &f,const uint8_t (&digest)[admin_digest_bytes],bool password_proof){
+        if(!password_proof)return false;
+        FactoryRecord current;
+        const bool same=factory(current)==LoadState::VALID&&current.admin_configured&&
+            !std::strcmp(current.ap_password,f.ap_password)&&
+            !std::memcmp(current.salt,f.salt,sizeof(f.salt))&&
+            !std::memcmp(current.digest,f.digest,sizeof(f.digest));
+        wipe_secret(&current,sizeof(current));
+        uint8_t raw[admin_fast_size]{};
+        const bool ok=same&&encode_admin_fast(f,digest,raw)&&write_checked("admin_fast_v2",raw);
+        wipe_secret(raw,sizeof(raw));return ok;
+    }
     LoadState network(StaProfile &out)const{
         wipe_secret(&out,sizeof(out));
         uint8_t raw[sta_size]{};

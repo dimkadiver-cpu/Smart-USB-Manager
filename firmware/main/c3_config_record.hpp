@@ -90,6 +90,31 @@ inline bool decode_factory(const uint8_t *p,size_t n,FactoryRecord &out){
     wipe_secret(canonical,sizeof(canonical));wipe_secret(&tmp,sizeof(tmp));
     return good;
 }
+// Supplemental v2 fast verifier bound to the exact legacy admin record.
+// Keep factory_v1 readable by the previous OTA slot; a stale v2 record
+// cannot authenticate after a legacy password change.
+constexpr size_t admin_fast_size=4+admin_salt_bytes+2*admin_digest_bytes;
+inline bool encode_admin_fast(const FactoryRecord &f,const uint8_t (&digest)[admin_digest_bytes],
+                              uint8_t (&out)[admin_fast_size]){
+    wipe_secret(out,sizeof(out));
+    if(!valid_factory(f)||!f.admin_configured||!nonzero(digest,sizeof(digest)))return false;
+    out[0]='C';out[1]='3';out[2]='A';out[3]=2;
+    std::memcpy(out+4,f.salt,sizeof(f.salt));
+    std::memcpy(out+4+admin_salt_bytes,f.digest,sizeof(f.digest));
+    std::memcpy(out+4+admin_salt_bytes+admin_digest_bytes,digest,sizeof(digest));
+    return true;
+}
+inline bool decode_admin_fast(const uint8_t *p,size_t n,const FactoryRecord &f,
+                              uint8_t (&out)[admin_digest_bytes]){
+    wipe_secret(out,sizeof(out));
+    if(!p||n!=admin_fast_size||p[0]!='C'||p[1]!='3'||p[2]!='A'||p[3]!=2||
+       !valid_factory(f)||!f.admin_configured||
+       std::memcmp(p+4,f.salt,sizeof(f.salt))||
+       std::memcmp(p+4+admin_salt_bytes,f.digest,sizeof(f.digest)))return false;
+    const auto *digest=p+4+admin_salt_bytes+admin_digest_bytes;
+    if(!nonzero(digest,sizeof(out)))return false;
+    std::memcpy(out,digest,sizeof(out));return true;
+}
 // STA c3 uses a separate NVS key and distinct magic from c2.
 constexpr size_t sta_size=STA_RECORD_SIZE;
 inline bool encode_network(const StaProfile &p,uint8_t (&out)[sta_size]){
