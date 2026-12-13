@@ -291,7 +291,8 @@ const test=async function(csv,fieldMode){
       const otaCard=secureFirmwarePanel.closest(".card");
       assert(!$("#secure-ota-release").disabled,"C3 HOLD release available");
       assert(otaCard.scrollHeight<=otaCard.clientHeight+1,"C3 technical card must not shrink and clip its controls");
-      for(const id of ["secure-ota-release","secure-ota-ack","secure-ota-hint","c3-password-save"]){
+      assert($("#secure-ota-ack").hidden&&$("#secure-ota-reboot").hidden,"C3 hides unavailable OTA actions");
+      for(const id of ["secure-ota-release","secure-ota-hint","c3-password-save"]){
         const el=$("#"+id);el.scrollIntoView({block:"center"});
         const r=el.getBoundingClientRect(),c=otaContent.getBoundingClientRect(),card=otaCard.getBoundingClientRect();
         assert(r.height>0&&r.top>=Math.max(c.top,card.top)-2&&r.bottom<=Math.min(c.bottom,card.bottom)+2,"C3 control reachable by scrolling: "+id);

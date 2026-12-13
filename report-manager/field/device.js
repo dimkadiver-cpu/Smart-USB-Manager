@@ -627,7 +627,7 @@ settingsFields(reportSettings,["print-date","print-signature"]);
 reportSettings.append(analytic);
 print.remove();
 const archiveNotice=document.createElement("p");archiveNotice.id="field-archive-unavailable";archiveNotice.className="small muted";
-archiveNotice.textContent="Lettura archivio disponibile in consultazione PC; chiusura e backup operativi non ancora abilitati.";
+archiveNotice.textContent="Lettura archivio disponibile in consultazione PC; chiusura e backup limitati al collaudo, non alla produzione.";
 fieldArchive.after(archiveNotice);
 const localHeading=$("#csv-input").closest("section").querySelector("h3");localHeading.textContent="Importazione CSV da PC";
 analytic.querySelector("summary").textContent="Parametri analitici e QC — configurare i valori approvati";
@@ -714,10 +714,31 @@ function secureRender(){
   $("#secure-ota-state").textContent=o?o.state+" · "+o.phase:"—";
   $("#secure-ota-remaining").textContent=o?.timed_out?"Scaduta":o?.remaining_s?o.remaining_s+" s":"—";
   $("#secure-ota-digest").textContent=o?.sha256?o.bytes+" byte · SHA-256 "+o.sha256:"Nessuna immagine verificata";
+  // Guided C3 controls: the backend's can_* flags remain the only authority.
+  // Legacy profiles retain all their original diagnostic controls.
+  const guided=c3Mode();
+  for(const [id,show] of [
+    ["secure-ota-enter",o?.can_begin&&!secureOtaToken],
+    ["secure-ota-upload",o?.can_upload&&secureOtaToken],
+    ["secure-ota-reboot",o?.can_reboot&&secureOtaToken],
+    ["secure-ota-confirm",o?.can_confirm],
+    ["secure-ota-cancel",o?.can_cancel&&secureOtaToken],
+    ["secure-ota-ack",o?.can_ack],
+    ["secure-ota-release",o?.can_release]
+  ])$("#"+id).hidden=guided&&!show;
+  $("#secure-ota-file").closest("label").hidden=guided&&!(o?.state==="READY"&&(o?.can_begin||o?.can_upload));
+  $("#secure-ota-enter").textContent=guided&&o?.state==="READY"?"Prepara e verifica aggiornamento":"Attiva manutenzione";
+  if(guided&&o?.state==="READY"&&!$("#secure-ota-file").files?.[0])$("#secure-ota-enter").disabled=true;
   $("#secure-ota-hint").textContent=!o?"Stato OTA non verificabile.":o.lease&&!secureOtaToken?"Sessione già attiva. Uscire e autenticarsi nuovamente per annullare una sessione non più accessibile.":
     o.state==="BOOTSTRAP_REQUIRED"?"Prima convalidare A: manutenzione, riavvio, autenticazione STA e conferma.":
     o.state==="REBOOT_SELECTED"?"Slot già selezionato. Verificare lo stato prima di riavviare; non ripetere l'upload.":
-    o.phase==="IDLE"&&field.owner==="USB_HOST"?"OTA bloccato: USB assegnata all'host. Non forzare il rilascio del TL2310.":"Il ritorno in acquisizione richiede VALID, riconciliazione e rilascio esplicito.";
+    o.phase==="IDLE"&&field.owner==="USB_HOST"?"Per aggiornare: espellere la SD di prova da Windows e aprire Consulta misure. Non forzare il rilascio del TL2310.":
+    guided&&o.can_confirm?"Accedere dalla rete STA e confermare il firmware prima della scadenza.":
+    guided&&o.can_ack?"Verificare l'esito del boot e riconciliare il record.":
+    guided&&o.can_reboot&&secureOtaToken?"Immagine verificata: controllare SHA-256 e confermare il riavvio.":
+    guided&&o.can_begin&&o.state==="READY"?"Selezionare il BIN firmato per preparare l'aggiornamento; l'acquisizione si avvia solo con il pulsante dedicato.":
+    guided&&o.can_release?"Avviare l'acquisizione su PC e SD di prova solo dopo verifica del firmware.":
+    "Il ritorno in acquisizione richiede VALID, riconciliazione e rilascio esplicito.";
 }
 function secureUiSync(refresh=true){
   const secure=secureMode();
@@ -882,26 +903,48 @@ $("#c3-backup-now").addEventListener("click",()=>void secureExclusive(async()=>{
 $("#c3-recover-test").addEventListener("click",()=>void secureExclusive(async()=>{
   if(!c3Mode()||!field.status?.consultation_interrupted||!await appConfirm("Hai ispezionato la SD sacrificabile fuori dal dispositivo? Confermi il recupero del solo lavoro già preparato, senza dati produttivi?"))return;
   const r=await secureRequest("/api/admin/storage/recover-test","POST",undefined,undefined,{"X-C3-Recovery":"inspected-test-sd"},60000);
-  secureMessage(r.ok?"Controllo completato. HOLD mantenuto.":"Controllo non riuscito: "+await r.text());
+  const result=await r.text();
+  secureMessage(r.ok?(result==="RECOVERED_USB_RESTORED"?"Memoria recuperata; acquisizione ripristinata.":"Controllo completato. HOLD mantenuto."):"Controllo non riuscito: "+result);
 }));
 $("#secure-ota-file").addEventListener("change",secureRender);
+function validOtaFile(file){return !!file&&file.size>=8192&&file.size<=3145728&&file.size%4096===0;}
+async function uploadVerifiedOta(file){
+  if(!secureOtaToken||!secureFirmware?.can_upload||!validOtaFile(file))return false;
+  secureMessage("Invio e verifica in corso; nessuna percentuale server simulata.");
+  const r=await secureRequest("/api/admin/firmware/upload","POST",file,"application/octet-stream",{"X-OTA-Token":secureOtaToken},210000);
+  secureMessage(r.ok?"Immagine verificata. Controllare SHA-256 prima del riavvio.":"Immagine non confermata.");
+  return r.ok;
+}
 $("#secure-ota-enter").addEventListener("click",()=>void secureExclusive(async()=>{
   if(!secureFirmware?.can_begin)return;
   const pc=secureFirmware.phase==="IDLE";
-  if(pc&&!await appConfirm("Solo PC e SD di prova: espulsione sicura Windows già completata e consultazione aperta? Non usare sul TL2310."))return;
+  const combined=c3Mode()&&secureFirmware.state==="READY";
+  const file=$("#secure-ota-file").files?.[0];
+  if(combined&&!validOtaFile(file)){secureMessage("Selezionare un BIN firmato di dimensione valida.");return;}
+  if(combined){
+    if(!await appConfirm("Preparare e verificare "+file.name+" nello slot inattivo? "+(pc?"Confermare espulsione sicura Windows già eseguita e consultazione aperta. ":"")+"Solo PC e SD di prova. Il riavvio richiede conferma separata."))return;
+  }else if(pc&&!await appConfirm("Solo PC e SD di prova: espulsione sicura Windows già completata e consultazione aperta? Non usare sul TL2310."))return;
   const r=await secureRequest("/api/admin/firmware/maintenance","POST",undefined,undefined,pc?{"X-OTA-PC-Ejected":"yes"}:{},60000);
   if(!r.ok){secureMessage("Manutenzione non autorizzata.");return;}
   const j=await r.json();if(typeof j.token!=="string"||!/^[0-9a-f]{64}$/.test(j.token))throw Error("maintenance token");
   secureOtaToken=j.token;secureMessage("HOLD attivo; USB non esposta.");
+  if(combined){
+    // Re-read server permissions before upload. No optimistic state transition.
+    const status=await secureRequest("/api/admin/firmware");
+    if(!status.ok)throw Error("OTA state after maintenance");
+    secureFirmware=await status.json();
+    if(!secureFirmware.lease||!secureFirmware.can_upload){
+      secureMessage("Manutenzione avviata; caricamento non autorizzato. Verificare lo stato.");return;
+    }
+    await uploadVerifiedOta(file);
+  }
 }));
 $("#secure-ota-upload").addEventListener("click",()=>void secureExclusive(async()=>{
   const file=$("#secure-ota-file").files?.[0];
   if(!secureOtaToken||!secureFirmware?.can_upload||!file)return;
-  if(file.size<8192||file.size>3145728||file.size%4096!==0){secureMessage("Dimensione BIN non valida.");return;}
+  if(!validOtaFile(file)){secureMessage("Dimensione BIN non valida.");return;}
   if(!await appConfirm("Caricare e verificare il firmware nello slot inattivo? Il boot non cambia."))return;
-  secureMessage("Invio e verifica in corso; nessuna percentuale server simulata.");
-  const r=await secureRequest("/api/admin/firmware/upload","POST",file,"application/octet-stream",{"X-OTA-Token":secureOtaToken},210000);
-  secureMessage(r.ok?"Immagine verificata. Controllare SHA-256 prima del riavvio.":"Immagine non confermata.");
+  await uploadVerifiedOta(file);
 }));
 $("#secure-ota-reboot").addEventListener("click",()=>void secureExclusive(async()=>{
   if(!secureOtaToken||!secureFirmware?.can_reboot||!await appConfirm("Confermare selezione dello slot e riavvio?"))return;
@@ -912,7 +955,17 @@ $("#secure-ota-reboot").addEventListener("click",()=>void secureExclusive(async(
 $("#secure-ota-confirm").addEventListener("click",()=>void secureExclusive(async()=>{
   if(!secureFirmware?.can_confirm||!await appConfirm("Confermare il firmware in esecuzione come VALID?"))return;
   const r=await secureRequest("/api/admin/firmware/confirm","POST",undefined,undefined,{"X-OTA-Confirm":"confirm"},60000);
-  secureMessage(r.ok?"Firmware VALID; HOLD mantenuto.":"Conferma non verificata.");
+  if(!r.ok){secureMessage("Conferma non verificata.");return;}
+  secureMessage("Firmware VALID; HOLD mantenuto.");
+  if(c3Mode()){
+    const status=await secureRequest("/api/admin/firmware");
+    if(!status.ok)throw Error("OTA state after confirmation");
+    secureFirmware=await status.json();
+    if(secureFirmware.state==="CONFIRMED"&&secureFirmware.can_ack&&!secureFirmware.lease){
+      const ack=await secureRequest("/api/admin/firmware/acknowledge","POST",undefined,undefined,{"X-OTA-Confirm":"ack"},60000);
+      secureMessage(ack.ok?"Firmware confermato e record riconciliato. Avviare acquisizione separatamente.":"Firmware confermato; riconciliazione non verificata.");
+    }
+  }
 }));
 $("#secure-ota-cancel").addEventListener("click",()=>void secureExclusive(async()=>{
   if(!secureOtaToken||!secureFirmware?.can_cancel)return;
@@ -946,9 +999,9 @@ toolsBox.append(localImport,$("#field-export"),$("#field-originals"),$("#field-r
 const archiveLocal=$("#archive-folder").closest(".lab-files");toolsBox.append(archiveLocal);
 const safety=measurements.querySelector(".lab-notice"),archiveSafety=archiveView.querySelector(".lab-notice");
 safety.querySelector("strong").textContent="Consultazione solo PC";
-safety.querySelector("p").textContent="Non usare sul TL2310. Chiusura e backup operativi non ancora disponibili.";
+safety.querySelector("p").textContent="Non usare sul TL2310. Chiusura e backup disponibili esclusivamente per il collaudo PC autorizzato.";
 archiveSafety.querySelector("strong").textContent="Archivio in sola lettura";
-archiveSafety.querySelector("p").textContent="Consultazione solo PC. Chiusura e backup operativi non ancora disponibili.";
+archiveSafety.querySelector("p").textContent="Consultazione solo PC. Chiusura e backup non autorizzati per uso produttivo.";
 const reportHead=reportCard.querySelector(".card-head"),sectionTitle=reportHead.firstElementChild;
 sectionTitle.classList.add("section-title");
 const titleText=document.createElement("div");titleText.append(...sectionTitle.childNodes);
@@ -1119,7 +1172,7 @@ function fieldSyncView(auto){
   $("#field-gate-action").hidden=!acquiring;
   $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
   $("#field-gate-hint").textContent=status?.storage_recovery_required?(status.storage_recovery_result||"Verifica memoria richiesta"):acquiring?(status?.operator_pc_ready?"microSD di prova autorizzata. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Prima autorizzazione della microSD con amministratore. Non usare sul TL2310."):"";
-  const notices=[["alert","Consultazione TL2310 non validata","Usare esclusivamente PC e microSD di prova.","amber"],["cloud","Backup non operativo","Chiusura e backup non ancora abilitati.","neutral"]];
+  const notices=[["alert","Consultazione TL2310 non validata","Usare esclusivamente PC e microSD di prova.","amber"],["cloud","Backup di collaudo","Automazione SMB subordinata a NTP e alla consultazione PC.","neutral"]];
   if(owner===null)notices.unshift(["wifi","Dispositivo non raggiungibile","Verificare la connessione.","red"]);
   else if(owner==="ERROR")notices.unshift(["sd","Errore memoria","Controllare la microSD.","red"]);
   else if(!status?.sta_connected&&!status?.ap_active)notices.unshift(["wifi","Rete non confermata","Verificare lo stato di connessione.","amber"]);

@@ -58,6 +58,9 @@
 
 ## P3 — OTA e rete
 
+**Incremento:** P3 UI: flusso C3 guidato da can_* reali, mostra soltanto azioni applicabili. Selezione BIN + conferma unica prepara HOLD e carica/verifica solo dopo nuovo readback lease/can_upload. Riavvio e rilascio USB restano espliciti. Dopo conferma app VALID il client riconcilia automaticamente soltanto CONFIRMED con can_ack=true e lease=false; se esito ignoto non ripete. Legacy UI invariata. Corretto messaggio recovery split e avvisi obsoleti PC. Niente modifica firme, lease, scadenze, endpoint, layout, chiavi o rollback. Test browser aggiornato per visibilità. P3 rete: riconnessione/backoff, AP protetto e conferma STA già esistono; nessun nuovo accoppiamento USB. Prove reali OTA/rete ancora necessarie.
+
+
 - [ ] Separare fallimento/setup/riconnessione STA da stato memoria; AP fisico, PSK su LCD come SPEC 04, trial e persistenza già implementati. Test rete assente, perdita STA durante acquisizione/archiviazione, nuovo browser, DHCP, reboot senza rete. Nessun reset USB per rete.
 - [ ] Riordinare UI OTA in percorso guidato admin: ingresso manutenzione sicuro, BIN firmato, verifica, riavvio controllato, riconnessione e conferma, rilascio esplicito dove richiesto; non alterare firme, lease, scadenze, expected record, layout o rollback. Nessun nuovo endpoint alternativo di release.
 - [ ] Test A→B→A, mancata conferma, interruzione, rollback al firmware precedente, configurazione preservata, nessun USB con HOLD. Mantenere policy e test legacy.

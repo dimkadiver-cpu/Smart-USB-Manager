@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## SPEC 05 — OTA guidato (13/12/2026)
+
+P3 UI: flusso C3 guidato da can_* reali, mostra soltanto azioni applicabili. Selezione BIN + conferma unica prepara HOLD e carica/verifica solo dopo nuovo readback lease/can_upload. Riavvio e rilascio USB restano espliciti. Dopo conferma app VALID il client riconcilia automaticamente soltanto CONFIRMED con can_ack=true e lease=false; se esito ignoto non ripete. Legacy UI invariata. Corretto messaggio recovery split e avvisi obsoleti PC. Niente modifica firme, lease, scadenze, endpoint, layout, chiavi o rollback. Test browser aggiornato per visibilità. P3 rete: riconnessione/backoff, AP protetto e conferma STA già esistono; nessun nuovo accoppiamento USB. Prove reali OTA/rete ancora necessarie.
+
 ## SPEC 05 — Ripresa autonoma da checkpoint unmount (13/12/2026)
 
 P1: auto ripresa limitata al nuovo checkpoint durevole UNMOUNTED (solo dopo lavoro PC riconciliato e unmount FAT riuscito). Reset prima di CLEAN: verifica CID alla nuova init, guardia CLEAN readback e qualifica prima di MSC; non monta né modifica FAT. Cut prima di UNMOUNTED, CONSULTING con FAT potenzialmente interrotto, mismatch e HOLD restano guidati/bloccati. Assunzione: SD non modificata esternamente tra checkpoint e riavvio (come boot normale); non certifica integrità FAT dopo interruzione durante mount. PC DONE non ripulito ora blocca USB/SMB/OTA. Test matrice, record e filesystem aggiunti. CI precedente 9aeb01a entrambe success; CI nuovo commit non ancora verificata. Candidato PC non installato; gate fisici aperti.
