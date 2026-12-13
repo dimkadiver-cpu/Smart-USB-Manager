@@ -258,7 +258,7 @@ static esp_err_t c3_pc_close(httpd_req_t *req){
     if(!c3_storage_command_allowed(req)||!field_request(req)||!field_revision_matches(req)||
        !c3_header(req,"X-Field-Write","close-test")||!c3_header(req,"Content-Type","application/json"))
         {c3_close_result="ACCESS_OR_REVISION_REJECTED";return c3_reject(req,"403 Forbidden","Authorized current PC-test consultation required");}
-    if(!ownership.begin_io()){c3_close_result="FAT_UNAVAILABLE";return c3_reject(req,"409 Conflict","FAT unavailable");}
+    if(!fat_card||!ownership.begin_io()){c3_close_result="FAT_UNAVAILABLE";return c3_reject(req,"409 Conflict","FAT unavailable");}
     if(!test_marker("/sd",Mode::PC_WORKFLOW)||!safe_to_return("/sd/FieldTest/work")){
         c3_close_result="MARKER_OR_PENDING_WORK";ownership.end_io();return c3_reject(req,"409 Conflict","PC workflow marker or isolated work reconciliation required");
     }
@@ -311,7 +311,7 @@ static esp_err_t c3_pc_close(httpd_req_t *req){
         memcpy(outcome.job,job->valuestring,8);memcpy(outcome.month,month->valuestring,7);
         CloseOutcome previous;
         const auto previous_state=CloseOutcomeNvs::read(previous);
-        if(!existing_job&&previous_state==CloseLoad::VALID&&previous.same(outcome)&&
+        if(!existing_job&&previous_state==CloseLoad::VALID&&previous.same_job(outcome)&&
            unsigned(previous.phase)>=unsigned(ClosePhase::ARCHIVED))result="JOB_ALREADY_ARCHIVED";
         else if(!existing_job&&!pc_work_reconciled("/sd"))result="OTHER_JOB_PENDING";
         else if(!existing_job&&previous_state==CloseLoad::VALID&&previous.cid==outcome.cid&&

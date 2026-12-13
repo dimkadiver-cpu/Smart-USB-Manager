@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## SPEC 05 — Correzioni regressione e checkpoint
+
+CI 41d1e32/279d876/5935751: native test log mostra fallimento statico su vecchia dicitura `Backup non operativo`, non failure dei test NVS/filesystem; browser core 5935751 superato. Corrette asserzioni per nuovi contratti UI e firma callback; aggiunti test mancato commit di accettazione prima della pubblicazione e immutabilità mese per CID/job. CI del nuovo commit da verificare. Nessun flash.
+
 ## SPEC 05 — Esito durevole ultimo lavoro (13/12/2026)
 
 P2: esito ultimo lavoro persistente close_last_v1 vincolato a CID/job/mese: PREPARING non prova accettazione, READY solo dopo verifica staging e prima della pubblicazione, ARCHIVED prima cleanup dopo verifica, USB_RESTORED dopo owner USB confermato. Nessun payload/credenziale nel record; stesso job non regredisce, retry già archiviato con lavoro assente rifiutato, precedente READY irrisolto blocca nuova chiusura. Fallimento NVS prima cleanup conserva copie; recovery PC ri-verifica e registra ARCHIVED prima di pulire. Stato API/UI e test mock aggiunti. Record descrittivo, non prova dell'attuale integrità FAT e non autorizza storage. CI nuova da verificare, prova fisica ancora aperta.

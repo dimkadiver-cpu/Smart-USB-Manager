@@ -32,6 +32,7 @@ assert 'work.hidden=!consulting' in src
 assert 'field.auto[scope]=true;button.click()' in src
 assert 'field.owner!=="FIRMWARE"||field.status?.busy' in src
 assert 'field-months' in src and 'originalDrawArchive()' in src
-assert 'fieldNotices' in src and 'Backup non operativo' in src
+assert 'fieldNotices' in src and 'Backup di collaudo' in src
+assert 'Consultazione TL2310 non validata' in src
 assert 'toolsBox.append(localImport' in src
 print("PASS operator state/workspace and grouped archive contracts (static)")

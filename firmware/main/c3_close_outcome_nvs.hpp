@@ -15,8 +15,11 @@ struct CloseOutcome {
         for(unsigned i=0;i<8;++i)if(!((job[i]>='0'&&job[i]<='9')||(job[i]>='a'&&job[i]<='f')))return false;
         return true;
     }
+    bool same_job(const CloseOutcome &o)const{
+        return cid==o.cid&&!std::memcmp(job,o.job,sizeof(job));
+    }
     bool same(const CloseOutcome &o)const{
-        return cid==o.cid&&!std::memcmp(job,o.job,sizeof(job))&&!std::memcmp(month,o.month,sizeof(month));
+        return same_job(o)&&!std::memcmp(month,o.month,sizeof(month));
     }
 };
 using CloseBytes=std::array<uint8_t,52>;
@@ -66,7 +69,10 @@ public:
         CloseBytes b{};if(!encode_close_outcome(next,b))return false;
         CloseOutcome old;const auto state=read(old);
         if(state==CloseLoad::INVALID)return false;
-        if(state==CloseLoad::VALID&&old.same(next)&&unsigned(old.phase)>=unsigned(next.phase))return true;
+        if(state==CloseLoad::VALID&&old.same_job(next)){
+            if(!old.same(next))return false;
+            if(unsigned(old.phase)>=unsigned(next.phase))return true;
+        }
         nvs_handle_t h;auto e=nvs_open("c3_config",NVS_READWRITE,&h);
         if(e!=ESP_OK)return false;
         e=nvs_set_blob(h,"close_last_v1",b.data(),b.size());

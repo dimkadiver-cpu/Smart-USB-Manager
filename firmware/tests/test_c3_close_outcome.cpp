@@ -19,6 +19,8 @@ int main(){
     assert(CloseOutcomeNvs::save(previous)&&fake_nvs::writes==writes);
     assert(CloseOutcomeNvs::read(r)==CloseLoad::VALID&&r.phase==ClosePhase::ARCHIVED);
     o.phase=ClosePhase::USB_RESTORED;assert(CloseOutcomeNvs::save(o));
+    auto moved=o;std::memcpy(moved.month,"2027-01",7);
+    assert(moved.same_job(o)&&!moved.same(o)&&!CloseOutcomeNvs::save(moved));
     auto changed=o;changed.cid.fields[3]++;
     assert(!changed.same(o));
     changed=o;changed.job[0]='z';assert(!CloseOutcomeNvs::save(changed));

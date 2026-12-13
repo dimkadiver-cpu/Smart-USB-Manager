@@ -180,6 +180,12 @@ int main(){
     smartusb::c3::ClosureDate date,other_date,read_date;
     assert(smartusb::c3::resolve_closure_date(nullptr,"2026-12-13",date));
     assert(smartusb::c3::resolve_closure_date(nullptr,"2026-12-14",other_date));
+    // Failure to record durable acceptance must leave source and READY
+    // intact, without publishing an archive.
+    assert(!strcmp(run(dated,"a0000001","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits,nullptr,&date,
+        [](void *){return false;},nullptr),"CLOSURE_ACCEPTANCE_UNCERTAIN"));
+    assert(regular(dated+"/logger/Test.csv"));
+    assert(absent(dated+"/Backup/2026/12/2026-12.csv"));
     cut=1;
     assert(!strcmp(run(dated,"a0000001","2026-12",payload,interrupt,Mode::PC_WORKFLOW,edits,nullptr,&date),"INJECTED_STOP"));
     vector<Item> date_plan;bool old_date=false;
