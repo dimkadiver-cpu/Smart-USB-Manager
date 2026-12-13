@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## SPEC 05 — P1 preparazione test-first, senza attivazione (13/12/2026)
+
+P0 fisico ancora aperto: raccogliere /api/status e versione/slot del dispositivo prima di flash o modifiche al percorso reale. Per progredire senza hardware, aggiunta esclusivamente policy pura c3_storage_boot_policy.hpp e test nativi nella suite esistente: matrice 1152 combinazioni di interlock/guardia/OTA/commissioning/identità, più verifiche recovery per stati lavoro, evidenze, cut point logici e readback finale. HOLD legacy/OTA non si auto-rilascia; guardie legacy immutate; nessuna dipendenza rete/orologio. Policy non invocata dal runtime, non è implementazione driver né verifica FAT fisica. CI del nuovo commit da verificare. Nessuna modifica a NVS, route, UI, OTA, proprietà USB o archiviazione; nessun flash/merge/release Hach. Proseguire con P0 fisico come da piano, poi record CID e integrazione P1.
+
 ## SPEC 05 v0.2 — revisione e piano (13/12/2026)
 
 Direzione operativa confermata dall'utente. Revisionati sorgenti e contratti precedenti a `620a71c099cba1111ecd1e4d52edf0f182db1476`. [SPEC 05 v0.2](specs/05-operational-simplification.md) contiene inventario sostituzioni, matrice boot, compatibilità rollback, commissioning e data senza NTP, limite conservativo mesi SMB. [Piano P0–P4](plans/2026-12-13-operational-simplification-implementation.md) pronto. P0 remoto: CI Fix10b 49141362411 e 49141362464 verificate completed/success. P0 fisico BLOCCATO fino a readback versione/slot e riconciliazione dispositivo/SD; non conosciuta causa del secondo errore di chiusura. Raccogliere /api/status e versione/slot admin come da P0, non ripetere flash o release forzati. P1–P4 non implementati. Nessun cambio firmware, merge o autorizzazione Hach. Le decisioni tecniche nuove sono documentate in §8; la qualificazione PC non abilita lo strumento.

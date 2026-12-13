@@ -1,12 +1,76 @@
-#include "c3_storage_guard.hpp"
+#include "c3_storage_boot_policy.hpp"
 #include <cassert>
 #include <cstdio>
+using namespace smartusb;
 using namespace smartusb::c3;
+using A=StorageBootAction;
+using R=RecoveryAction;
+
+static void test_boot_matrix(){
+    const BootInterlock interlocks[]={BootInterlock::ABSENT,BootInterlock::RELEASED,BootInterlock::HOLD,BootInterlock::INVALID};
+    const StorageGuard guards[]={StorageGuard::ABSENT,StorageGuard::CLEAN,StorageGuard::CONSULTING,StorageGuard::INVALID};
+    const BootDisposition otas[]={BootDisposition::ERROR,BootDisposition::BOOTSTRAP_REQUIRED,
+        BootDisposition::READY,BootDisposition::REBOOT_SELECTED,BootDisposition::PENDING_BOOTSTRAP,
+        BootDisposition::PENDING_UPDATE,BootDisposition::CONFIRMED,BootDisposition::ROLLED_BACK,BootDisposition::INTERRUPTED};
+    unsigned cases=0;
+    for(auto interlock:interlocks)for(auto guard:guards)for(auto ota:otas)
+        for(unsigned bits=0;bits<8;++bits){
+            const StorageBootFacts f{interlock,guard,ota,bool(bits&1),bool(bits&2),bool(bits&4)};
+            const bool common=interlock==BootInterlock::RELEASED&&ota==BootDisposition::READY&&f.commissioned;
+            const auto result=storage_boot_action(f);
+            assert((result==A::START_ACQUISITION)==(common&&guard==StorageGuard::CLEAN&&f.acquisition_card_admitted));
+            assert((result==A::INSPECT_INTERRUPTED)==(common&&guard==StorageGuard::CONSULTING&&f.recovery_identity_available));
+            ++cases;
+        }
+    assert(cases==1152);
+    assert(storage_boot_action({})==A::BLOCK_RECORD);
+    assert(storage_boot_action({BootInterlock::HOLD,StorageGuard::CONSULTING,BootDisposition::READY,true,true,true})==A::BLOCK_HOLD);
+    assert(storage_boot_action({BootInterlock::RELEASED,StorageGuard::CLEAN,BootDisposition::PENDING_UPDATE,true,true,true})==A::BLOCK_OTA);
+    assert(storage_boot_action({BootInterlock::RELEASED,StorageGuard::CLEAN,BootDisposition::READY,false,true,true})==A::BLOCK_COMMISSIONING);
+    assert(storage_boot_action({BootInterlock::RELEASED,StorageGuard::CONSULTING,BootDisposition::READY,true,true,false})==A::BLOCK_IDENTITY);
+}
+
+static void test_recovery_matrix(){
+    const StorageBootFacts before{BootInterlock::RELEASED,StorageGuard::CONSULTING,BootDisposition::READY,true,false,true};
+    const StorageBootFacts after{BootInterlock::RELEASED,StorageGuard::CLEAN,BootDisposition::READY,true,true,true};
+    const RecoveryWork works[]={RecoveryWork::UNKNOWN,RecoveryWork::NO_PENDING,RecoveryWork::READY,
+        RecoveryWork::DONE,RecoveryWork::CLEANUP,RecoveryWork::AMBIGUOUS};
+    for(auto work:works)for(unsigned bits=0;bits<16;++bits){
+        const RecoveryInspection i{bool(bits&1),bool(bits&2),bool(bits&4),bool(bits&8),work};
+        const auto expected=bits!=15?R::BLOCK:work==RecoveryWork::NO_PENDING?R::VERIFY_NO_WORK:
+            (work==RecoveryWork::READY||work==RecoveryWork::DONE||work==RecoveryWork::CLEANUP)?R::RECONCILE:R::BLOCK;
+        assert(storage_recovery_action(before,i)==expected);
+        for(unsigned done=0;done<64;++done){
+            const RecoveryCompletion c{bool(done&1),bool(done&2),bool(done&4),bool(done&8),bool(done&16),bool(done&32)};
+            assert(recovery_may_start_acquisition(before,i,c,after)==(expected!=R::BLOCK&&done==63));
+        }
+    }
+    const RecoveryInspection i{true,true,true,true,RecoveryWork::READY};
+    const RecoveryCompletion c{true,true,true,true,true,true};
+    auto changed=before;changed.interlock=BootInterlock::HOLD;
+    assert(storage_recovery_action(changed,i)==R::BLOCK);
+    changed=after;changed.interlock=BootInterlock::HOLD;
+    assert(!recovery_may_start_acquisition(before,i,c,changed));
+    changed=after;changed.guard=StorageGuard::CONSULTING;
+    assert(!recovery_may_start_acquisition(before,i,c,changed));
+    changed=after;changed.ota=BootDisposition::ROLLED_BACK;
+    assert(!recovery_may_start_acquisition(before,i,c,changed));
+    changed=after;changed.acquisition_card_admitted=false;
+    assert(!recovery_may_start_acquisition(before,i,c,changed));
+    changed=after;changed.commissioned=false;
+    assert(!recovery_may_start_acquisition(before,i,c,changed));
+    // Legacy rollback sees the unchanged guard encoding and still blocks MSC
+    // during consultation. It cannot inherit a new recovery permission.
+    assert(!storage_boot_allowed(StorageGuard::CONSULTING));
+}
+
 int main(){
     assert(!storage_boot_allowed(StorageGuard::ABSENT));
     assert(storage_boot_allowed(decode_storage_guard(storage_clean)));
     assert(!storage_boot_allowed(decode_storage_guard(storage_consulting)));
     assert(!storage_boot_allowed(decode_storage_guard(0)));
     assert(!storage_boot_allowed(decode_storage_guard(0xffffffffu)));
-    std::puts("PASS C3 durable consultation guard model");
+    test_boot_matrix();
+    test_recovery_matrix();
+    std::puts("PASS C3 durable consultation guard and SPEC 05 pure boot/recovery matrix (not hardware)");
 }
