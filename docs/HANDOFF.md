@@ -1,5 +1,29 @@
 # Handoff — Smart USB Manager
 
+## PRIORITÀ SUCCESSIVO AGENTE — Monitor aggiornamento OTA su Web e LCD (13/12/2026)
+
+**Decisione utente:** prima di proseguire con la prima prova di download OTA da GitHub, sviluppare un'interfaccia dedicata per osservare l'aggiornamento sia nel browser sia sul display fisico della chiavetta. Questo punto sospende la precedente istruzione di pubblicare subito la release di prova. Leggere SPEC 06, nuova sezione «Monitor aggiornamento», e poi definire piano/revisione, implementare e verificare. Non confondere monitoraggio con installazione automatica.
+
+### Baseline verificata e dati mancanti
+
+- Branch di lavoro `feature/github-release-ota`. Ultimo commit codice `2fc0507ba75fd50d67c7fea09275c34aec030b4c`: cambia solo titolo "Aggiornamento firmware online" in "Aggiornamenti firmware · GitHub", con mockup e test. CI browser 49167994810 completed/success; CI firmware 49167994803 in_progress al controllo. Nessuna release pubblicata. Il successivo commit di questo handoff è solo documentale.
+- Installazione fisica certa precedente `da217f0749ddb27a8a8694b0c36178d8d79935c0` slot A, READY/IDLE, owner USB_HOST, STA 192.168.1.214, no error/hold/interrupted. La guardia NTP ha mostrato correttamente il messaggio TLS_CLOCK_REQUIRED (clock_ready=false).
+- Successivo candidato NTP `7617113de3f3973652b12661c06624b8bb8697c5`: CI firmware 49165487077 + browser 49165487110, 8/8 PASS. L'utente riferisce «ha funzionato ho aggiornato» dopo le istruzioni OTA manuale. Non sono ancora disponibili JSON post-OTA: non dare per confermati slot B, READY, rilascio, clock sincronizzato o NTP persistente. Acquisire /api/status, /api/admin/firmware, stato NTP dalla UI. IP da riconfermare se cambiato.
+- NTP manuale previsto: pool.ntp.org solo sulla rete domestica autorizzata; in laboratorio server IT. Il firmware deve riportare clock_ready=true e ora plausibile. Internet/DNS/TLS GitHub non ancora dimostrati. Nessun bypass CA/hostname/date. Non installare il candidato soltanto grafico ora; diventerà base della nuova implementazione monitor.
+- `feature/firmware-foundation` preservato a `44bb438fdf8598a23baa5fd7120f28d7b9a14268`; codice SPEC 05 cc26b9a CI verde. Nessun merge in main, nessun gate Hach superato.
+
+### Punto architetturale da risolvere prima del codice
+
+`c3_release_ota.inc:c3_release_ota_download` e `probe_ota.inc:probe_ota_upload` eseguono lo streaming sincrono dentro l'handler HTTP e sotto ProbeOtaLock. L'HTTP server serializza i propri handler; `c3_http_setup.inc:c3_tick_work` (rete, OTA tick, backup, LCD) è accodato allo stesso server. Aggiungere una progress bar o polling al JSON esistente NON rende il progresso osservabile mentre il server è occupato; anche l'LCD rischia di restare fermo. Studiare worker OTA dedicato per pull, stato snapshot atomico/lock breve, eventuale HTTP async request per upload, mantenendo proprietà esclusiva dello staging, lease, scadenze, timeout, auth, interlock, watchdog, esclusione storage/SMB/network e sicurezza dei buffer. Nessuna architettura definitiva approvata. Valutare dimensioni stack/heap e modalità di aggiornamento LCD senza accesso concorrente SPI. Non modificare la policy dei gate solo per rendere possibile la UI.
+
+### Consegna al nuovo agente
+
+1. Recuperare stato corrente e CI; leggere SPEC 06, OtaStage, probe_ota, c3_release_ota, field_lcd, c3_http_setup, device.js, mockup allineato e test. Definire spec/piano monitor condiviso Web/LCD per OTA manuale e pull, stati reali e azioni esplicite; proporre un layout leggibile prima del codice se necessario.
+2. Implementare monitor, test host/CI/browser e failure injection. Installare il firmware monitor una volta tramite OTA manuale sulla SD di prova (in questo update il monitor nuovo non è ancora in esecuzione). Verificare readback, NTP, visualizzazione web/LCD, non dichiarare collaudo effettuato sulla base della sola CI.
+3. Preparare una nuova versione distinguibile graficamente dopo la versione monitor, firmarla sul PC dell'utente con la chiave esistente e pubblicare soltanto BIN e manifest su GitHub Releases (tag c3-<12 SHA>, latest non prerelease, PC_TEST_ONLY). Usare firmware/tools/build_c3_package.py e prepare_c3_release.py; nessuna chiave privata, NVS o intero pacchetto da pubblicare. Prima prova pull osservando entrambe le UI; reboot, conferma, ack e rilascio restano espliciti. Verificare conservazione impostazioni/NTP, errori, rete interrotta e rollback. 
+4. Le prove sono PC/SD sacrificabile, non TL2310. Prima di ogni update consultazione qualificata e safe eject verificata oppure HOLD sicuro, nessun lavoro pendente; non scrivere slot attivo via seriale senza readback di running/selected e verifica hash/firma. Nessun flash, build firmata o release eseguiti da questo agente per la fase monitor.
+
+
 ## Prima OTA manuale e candidato pull
 
 CI NTP 7617113: firmware 49165487077 e Report Manager 49165487110, tutti gli 8 job completed/success. Utente riferisce che l'aggiornamento manuale ha funzionato; readback versione/slot e clock ancora da acquisire. Candidato successivo: solo titolo UI "Aggiornamento firmware online" → "Aggiornamenti firmware · GitHub", allineato al mockup e test browser. Dopo CI e conferma NTP (clock_ready=true), compilare/firma locale, preparare i due asset con prepare_c3_release.py, pubblicare tag c3-<12 SHA> come latest non prerelease (esplicitamente PC_TEST_ONLY). Non pubblicare chiavi o pacchetto completo. Prova pull da slot attivo corrente verso inattivo, safe eject PC e consultazione, verifica manifest/digest/versione, reboot esplicito, conferma e ack, ritorno esplicito; verifica titolo e NTP persistente. Nessuna release pubblicata in questa sessione. Gate TL2310 invariato.
