@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## P0 — Readback firmware fisico (13/12/2026)
+
+Readback utente: version ota-l1-c3-2026f95f785a (commit 2026f95f785a7601a671b76c1bbbb1fe0239c2f9, verificato antenato di Fix10b di due commit), running=selected=0, READY/HOLD, lease=false, can_release=true. Status owner NONE, busy/error false, STA/AP attivi, RECOVERY_AP, consultation_interrupted=false, clock_ready=false, backup DISABLED; assenti checkpoint Fix10b, coerenti con versione precedente. Il dispositivo riferisce guardia compatibile con rilascio, non prova integrità SD o hash BIN. Prima di aggiornare verificare SD sacrificabile, assenza lavoro pendente, backup e pacchetto privato firmato Fix10b con manifest; niente rilascio USB prima del test previsto. P0 chiusura fisica ancora aperto. Non usare il commit P1 non integrato come candidato P0. Nessuna autorizzazione TL2310.
+
 ## SPEC 05 — P1 preparazione test-first, senza attivazione (13/12/2026)
 
 P0 fisico ancora aperto: raccogliere /api/status e versione/slot del dispositivo prima di flash o modifiche al percorso reale. Per progredire senza hardware, aggiunta esclusivamente policy pura c3_storage_boot_policy.hpp e test nativi nella suite esistente: matrice 1152 combinazioni di interlock/guardia/OTA/commissioning/identità, più verifiche recovery per stati lavoro, evidenze, cut point logici e readback finale. HOLD legacy/OTA non si auto-rilascia; guardie legacy immutate; nessuna dipendenza rete/orologio. Policy non invocata dal runtime, non è implementazione driver né verifica FAT fisica. CI del nuovo commit da verificare. Nessuna modifica a NVS, route, UI, OTA, proprietà USB o archiviazione; nessun flash/merge/release Hach. Proseguire con P0 fisico come da piano, poi record CID e integrazione P1.

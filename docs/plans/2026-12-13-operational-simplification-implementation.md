@@ -12,6 +12,9 @@
 - [ ] Se HTTP fallisce, raccogliere stato rileggibile, fase browser e serial log; distinguere request non entrata, commit, cleanup, USB e risposta. Non ritentare mutazioni alla cieca; determinare se esiste lavoro persistito prima di qualunque retry. Correggere causa misurata, non presumere reset, heap o timeout. Test regressione mirato e CI.
 - [ ] Gate P0: installazione/slot e stato riconciliati, chiusura e ritorno PC dimostrati su dati non produttivi oppure anomalia riprodotta e risolta con evidenza. In assenza del dispositivo P0 è parziale: non dichiararlo completato. Nessuna abilitazione TL2310.
 
+
+**Evidenza P0 acquisita:** Readback utente: version ota-l1-c3-2026f95f785a (commit 2026f95f785a7601a671b76c1bbbb1fe0239c2f9, verificato antenato di Fix10b di due commit), running=selected=0, READY/HOLD, lease=false, can_release=true. Status owner NONE, busy/error false, STA/AP attivi, RECOVERY_AP, consultation_interrupted=false, clock_ready=false, backup DISABLED; assenti checkpoint Fix10b, coerenti con versione precedente. Il dispositivo riferisce guardia compatibile con rilascio, non prova integrità SD o hash BIN. Prima di aggiornare verificare SD sacrificabile, assenza lavoro pendente, backup e pacchetto privato firmato Fix10b con manifest; niente rilascio USB prima del test previsto. P0 chiusura fisica ancora aperto. Non usare il commit P1 non integrato come candidato P0. Nessuna autorizzazione TL2310.
+
 ## P1 — Stato e recupero
 
 - [ ] Test-first: matrice pura boot e recupero predisposta in c3_storage_boot_policy.hpp con test_c3_storage_guard.cpp (non integrata nel runtime; CI da verificare); test RELEASED/CLEAN, RELEASED/CONSULTING, HOLD legacy, native OTA non READY, record invalidi/assenti, reset e rollback. Niente dipendenza da Wi-Fi, NTP, SMB o browser.
