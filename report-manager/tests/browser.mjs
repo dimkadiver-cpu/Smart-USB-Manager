@@ -258,6 +258,16 @@ const test=async function(csv,fieldMode){
       $("#secure-login-form").requestSubmit();
       await until(()=>c3LoginObserved&&!secureBusy&&!secureRefreshing&&secureFirmware?.state==="READY");
       assert(c3Timeout===60000&&!secureLoginPending&&!settingsDialog.querySelector(".settings-grid").hidden,"C3 extended login timeout and unlocked settings");
+      categoryButtons[7].click();
+      const otaContent=settingsDialog.querySelector(".settings-form");
+      const otaCard=secureFirmwarePanel.closest(".card");
+      assert(!$("#secure-ota-release").disabled,"C3 HOLD release available");
+      assert(otaCard.scrollHeight<=otaCard.clientHeight+1,"C3 technical card must not shrink and clip its controls");
+      for(const id of ["secure-ota-release","secure-ota-ack","secure-ota-hint","c3-password-save"]){
+        const el=$("#"+id);el.scrollIntoView({block:"center"});
+        const r=el.getBoundingClientRect(),c=otaContent.getBoundingClientRect(),card=otaCard.getBoundingClientRect();
+        assert(r.height>0&&r.top>=Math.max(c.top,card.top)-2&&r.bottom<=Math.min(c.bottom,card.bottom)+2,"C3 control reachable by scrolling: "+id);
+      }
       $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
       $("#field-settings-close").click();
       remoteC3=false;remoteSecure=false;remoteOwner="USB_HOST";await fieldRefresh();
@@ -318,16 +328,19 @@ try{
         if(currentBounds.left< -1||currentBounds.right>innerWidth+1||currentBounds.top< -1||currentBounds.bottom>innerHeight+1)throw Error("Settings category outside viewport: "+button.textContent);
         const shown=[...content.children].filter(n=>!n.hidden);
         if(!shown.length||shown.some(n=>n.getBoundingClientRect().right>currentBounds.right+1))throw Error("Settings panel exceeds dialog: "+button.textContent);
+        for(const node of shown){
+          if(node.matches(".card")&&node.scrollHeight>node.clientHeight+1)throw Error("Settings card clipped: "+button.textContent);
+        }
       }
       document.querySelector("#field-settings-close").click();
       return true;
     };
-    for(const [width,height] of [[1280,800],[390,844]]){
+    for(const [width,height] of [[1280,800],[1024,600],[844,390],[390,844],[360,640]]){
       await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
       if(!await evaluate("("+inspect.toString()+")()"))throw Error("Settings responsive test failed");
     }
     await cdp("Emulation.clearDeviceMetricsOverride",{});
-    console.log("PASS Chromium settings responsive bounds and category navigation: 1280x800, 390x844");
+    console.log("PASS Chromium settings responsive bounds, scrolling and category navigation: desktop, small desktop, landscape, mobile");
   }
 }finally{
   ws?.close();

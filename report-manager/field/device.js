@@ -394,7 +394,43 @@ settingsDialog.setAttribute("aria-label","Impostazioni Smart USB Manager");
 settingsDialog.style.cssText="margin:auto;color:var(--text);padding:0;max-width:calc(100vw - 24px)";
 settingsDialog.innerHTML='<div class="dialog-head"><div><div class="eyebrow">AMMINISTRAZIONE</div><h2>Impostazioni</h2></div><button class="icon-btn neutral-btn" id="field-settings-close" type="button" aria-label="Chiudi">'+fieldIcon("close",23)+'</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot"><span class="small muted">Pre-rilascio: usare solo credenziali di prova. Salvataggi separati per report e display; nessun salvataggio globale.</span></div>';
 document.body.append(settingsDialog);
-const style=document.createElement("style");style.textContent="#field-settings-dialog:not([open]){display:none!important}#field-settings-dialog::backdrop{background:#192c40aa}#field-settings-dialog [hidden]{display:none!important}#field-settings-dialog .settings-grid{min-height:0}#field-settings-dialog .settings-form{min-width:0}#field-settings-dialog .field-settings-section{display:grid;gap:12px}#field-settings-dialog .lab-fields{grid-template-columns:repeat(2,minmax(0,1fr))}#field-settings-dialog .lab-fields input,#field-settings-dialog .lab-fields select{min-width:0;max-width:100%}#field-settings-dialog .lab-files{flex-wrap:wrap}#field-settings-dialog .display-preview{max-width:100%;overflow:hidden}#field-settings-dialog .dongle{max-width:100%}#field-settings-dialog .lcd{width:min(208px,48vw)}#field-settings-dialog .device-shell{min-width:0}@media(max-width:700px){#field-settings-dialog .settings-grid{display:block}#field-settings-dialog .settings-nav{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}}@media(max-width:480px){#field-settings-dialog .lab-fields{grid-template-columns:minmax(0,1fr)}}";
+const style=document.createElement("style");
+style.textContent=`
+#field-settings-dialog:not([open]){display:none!important}
+#field-settings-dialog::backdrop{background:#192c40aa}
+#field-settings-dialog [hidden]{display:none!important}
+#field-settings-dialog{max-height:calc(100dvh - 24px);overflow:auto}
+#field-settings-dialog>.dialog-head,#field-settings-dialog>.dialog-foot,#field-settings-dialog>.lab-fields{flex:0 0 auto;min-width:0}
+#field-settings-dialog .settings-grid{flex:1 1 auto;min-height:0;min-width:0;overflow:hidden;grid-template-rows:minmax(0,1fr)}
+#field-settings-dialog .settings-nav{min-height:0;min-width:0;overflow:auto}
+#field-settings-dialog .settings-form{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}
+#field-settings-dialog .settings-form>*{flex:0 0 auto;min-width:0;max-width:100%}
+#field-settings-dialog .field-settings-section{display:grid;gap:12px;min-width:0}
+#field-settings-dialog .lab-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+#field-settings-dialog .lab-fields>*{min-width:0}
+#field-settings-dialog .lab-fields input,#field-settings-dialog .lab-fields select{min-width:0;max-width:100%}
+#field-settings-dialog .lab-files{flex-wrap:wrap}
+#field-settings-dialog .lab-files>.btn{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+#field-settings-dialog #secure-ota-version{display:block;overflow-wrap:anywhere}
+#field-settings-dialog #secure-ota-slots,#field-settings-dialog #secure-ota-state,#field-settings-dialog #secure-ota-remaining{display:block}
+#field-settings-dialog .field-ota-panel{padding:14px;min-width:0}
+#field-settings-dialog .field-ota-release-row{padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:4px}
+#field-settings-dialog .display-preview{max-width:100%;overflow:hidden}
+#field-settings-dialog .dongle{max-width:100%}
+#field-settings-dialog .lcd{width:min(208px,48vw)}
+#field-settings-dialog .device-shell{min-width:0}
+@media(max-width:700px){
+ #field-settings-dialog .settings-grid{display:flex;flex-direction:column}
+ #field-settings-dialog .settings-nav{flex:0 0 auto;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}
+ #field-settings-dialog .settings-nav button{flex:0 0 auto;white-space:nowrap}
+ #field-settings-dialog .settings-form{flex:1 1 auto}
+}
+@media(max-width:480px){#field-settings-dialog .lab-fields{grid-template-columns:minmax(0,1fr)}}
+@media(max-height:460px){
+ #field-settings-dialog .settings-grid{flex:0 0 auto;overflow:visible}
+ #field-settings-dialog .settings-form,#field-settings-dialog .settings-nav{overflow-y:visible}
+}
+`;
 document.head.append(style);
 const analytic=$("#lab-settings").closest("details"),print=$("#print-company").closest("details");
 const devicePanel=document.createElement("section");devicePanel.className="field-settings-section";
@@ -479,8 +515,8 @@ const secureNetworkPanel=document.createElement("section");secureNetworkPanel.cl
 secureNetworkPanel.innerHTML='<p id="secure-network-status" class="small muted">Stato non verificato</p><form id="secure-network-form" autocomplete="off"><div class="lab-fields"><label>SSID Wi-Fi<input id="secure-ssid" maxlength="32" required></label><label>Password Wi-Fi<input id="secure-wifi-pass" type="password" minlength="8" maxlength="63" required autocomplete="off"></label><label>Hostname DHCP<input id="secure-host" maxlength="31" value="turb-01" readonly required></label></div><button id="secure-trial" class="btn primary" type="submit" disabled>Prova connessione</button></form><p id="secure-network-help" class="small muted">Dopo il collegamento alla rete di prova aprire https://turb-01.local, autenticarsi e confermare dalla STA entro il tempo indicato. Se mDNS non funziona, associare il nome all’IP mostrato sul display via DNS o file hosts. L’AP resta attivo a https://192.168.4.1.</p><div class="lab-files"><button id="secure-network-confirm" class="btn primary" type="button" disabled>Conferma e salva</button><button id="secure-network-cancel" class="btn secondary" type="button" disabled>Annulla prova</button><button id="c3-ap-off" class="btn secondary" type="button" hidden disabled>Disattiva Access Point</button></div>';
 secureNetworkPanel.insertAdjacentHTML("beforeend",'<div id="secure-tls-controls"><hr><h3>Certificato HTTPS</h3><p id="secure-tls-state" class="small muted" role="status">Stato non verificato</p><p class="small muted">Rinnovare con la stessa CA autorizzata e la stessa chiave TLS. Il certificato deve coprire turb-01.local e 192.168.4.1. Un SAN IP STA è facoltativo. Il nuovo certificato entra in prova al prossimo riavvio sicuro; se non confermato, al riavvio successivo viene ripristinato il precedente. Nessun riavvio automatico.</p><label>Certificato pubblico PEM<input id="secure-tls-file" type="file" accept=".pem,.crt,.cer"></label><div class="lab-files"><button id="secure-tls-stage" class="btn secondary" type="button" disabled>Prepara certificato</button><button id="secure-tls-confirm" class="btn primary" type="button" disabled>Conferma certificato</button><button id="secure-tls-cancel" class="btn secondary" type="button" disabled>Annulla preparazione</button></div></div>');
 networkNotice.append(secureNetworkPanel);
-const secureFirmwarePanel=document.createElement("section");secureFirmwarePanel.className="field-settings-section";secureFirmwarePanel.hidden=true;
-secureFirmwarePanel.innerHTML='<h3>Firmware — aggiornamento OTA</h3><p class="small muted">Solo firmware firmato compatibile. USB non disponibile durante HOLD. Le prove con il TL2310 non autorizzano la commutazione.</p><div class="lab-fields"><div><span class="muted small">Versione</span><strong id="secure-ota-version">—</strong></div><div><span class="muted small">Slot attivo / selezionato</span><strong id="secure-ota-slots">—</strong></div><div><span class="muted small">Stato</span><strong id="secure-ota-state">—</strong></div><div><span class="muted small">Conferma residua</span><strong id="secure-ota-remaining">—</strong></div></div><p id="secure-ota-digest" class="small muted" style="overflow-wrap:anywhere"></p><label>Firmware firmato (.bin)<input id="secure-ota-file" type="file" accept=".bin,application/octet-stream"></label><div class="lab-files"><button id="secure-ota-enter" class="btn secondary" type="button" disabled>Attiva manutenzione</button><button id="secure-ota-upload" class="btn primary" type="button" disabled>Carica e verifica BIN</button><button id="secure-ota-reboot" class="btn secondary" type="button" disabled>Seleziona e riavvia</button><button id="secure-ota-confirm" class="btn primary" type="button" disabled>Conferma firmware</button><button id="secure-ota-cancel" class="btn secondary" type="button" disabled>Annulla</button><button id="secure-ota-ack" class="btn secondary" type="button" disabled>Riconcilia esito</button><button id="secure-ota-release" class="btn primary" type="button" disabled>Avvia acquisizione</button></div><p id="secure-ota-hint" class="small muted" role="status"></p>';
+const secureFirmwarePanel=document.createElement("section");secureFirmwarePanel.className="field-settings-section field-ota-panel";secureFirmwarePanel.hidden=true;
+secureFirmwarePanel.innerHTML='<h3>Firmware — aggiornamento OTA</h3><p class="small muted">Solo firmware firmato compatibile. USB non disponibile durante HOLD. Le prove con il TL2310 non autorizzano la commutazione.</p><div class="lab-fields"><div><span class="muted small">Versione</span><strong id="secure-ota-version">—</strong></div><div><span class="muted small">Slot attivo / selezionato</span><strong id="secure-ota-slots">—</strong></div><div><span class="muted small">Stato</span><strong id="secure-ota-state">—</strong></div><div><span class="muted small">Conferma residua</span><strong id="secure-ota-remaining">—</strong></div></div><p id="secure-ota-digest" class="small muted" style="overflow-wrap:anywhere"></p><div class="lab-files field-ota-release-row"><button id="secure-ota-release" class="btn primary" type="button" disabled>Avvia acquisizione</button></div><label>Firmware firmato (.bin)<input id="secure-ota-file" type="file" accept=".bin,application/octet-stream"></label><div class="lab-files"><button id="secure-ota-enter" class="btn secondary" type="button" disabled>Attiva manutenzione</button><button id="secure-ota-upload" class="btn primary" type="button" disabled>Carica e verifica BIN</button><button id="secure-ota-reboot" class="btn secondary" type="button" disabled>Seleziona e riavvia</button><button id="secure-ota-confirm" class="btn primary" type="button" disabled>Conferma firmware</button><button id="secure-ota-cancel" class="btn secondary" type="button" disabled>Annulla</button><button id="secure-ota-ack" class="btn secondary" type="button" disabled>Riconcilia esito</button></div><p id="secure-ota-hint" class="small muted" role="status"></p>';
 technicalPanel.append(secureFirmwarePanel);
 const c3PasswordPanel=document.createElement("section");c3PasswordPanel.className="field-settings-section";
 c3PasswordPanel.innerHTML='<h3>Password amministratore</h3><p class="small muted">Cambio password solo da AP protetto. Se dimenticata, tenere premuto il pulsante fisico per almeno 15 s, rilasciare e aprire 192.168.4.1 dall’AP.</p><form id="c3-password-form" autocomplete="off"><div class="lab-fields"><label>Password attuale<input id="c3-current-pw" type="password" minlength="8" maxlength="63" required></label><label>Nuova password<input id="c3-new-pw" type="password" minlength="8" maxlength="63" required></label><label>Conferma nuova password<input id="c3-again-pw" type="password" minlength="8" maxlength="63" required></label></div><button id="c3-password-save" class="btn primary" type="submit" disabled>Cambia password</button></form>';
@@ -524,6 +560,7 @@ function category(index){
   categoryNodes.forEach(([, ,nodes],i)=>{for(const n of nodes)n.hidden=i!==index;categoryButtons[i].classList.toggle("active",i===index);categoryButtons[i].setAttribute("aria-current",i===index?"true":"false");});
   // One real report record spans these three categories; never imply an atomic save of unrelated APIs.
   draftPanel.hidden=![1,4,6].includes(index);
+  settingsDialog.querySelector(".settings-form").scrollTop=0;
 }
 for(const [index,[label,icon,nodes]] of categoryNodes.entries()){
   const b=document.createElement("button");b.type="button";b.innerHTML=fieldIcon(icon);
