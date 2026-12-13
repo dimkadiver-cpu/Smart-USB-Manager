@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## SPEC 05 — Esito durevole ultimo lavoro (13/12/2026)
+
+P2: esito ultimo lavoro persistente close_last_v1 vincolato a CID/job/mese: PREPARING non prova accettazione, READY solo dopo verifica staging e prima della pubblicazione, ARCHIVED prima cleanup dopo verifica, USB_RESTORED dopo owner USB confermato. Nessun payload/credenziale nel record; stesso job non regredisce, retry già archiviato con lavoro assente rifiutato, precedente READY irrisolto blocca nuova chiusura. Fallimento NVS prima cleanup conserva copie; recovery PC ri-verifica e registra ARCHIVED prima di pulire. Stato API/UI e test mock aggiunti. Record descrittivo, non prova dell'attuale integrità FAT e non autorizza storage. CI nuova da verificare, prova fisica ancora aperta.
+
 ## SPEC 05 — Protezione storia SMB durante OTA (13/12/2026)
 
 P3/P2 rollback SMB: prima della selezione di un BIN OTA su unità con profilo/ricevuta SMB già presente, persistito backup_review_v1 e readback; al rientro nel firmware nuovo blocca nuove chiusure/pubblicazioni finché admin riconcilia tutti i mesi/destinazioni (anche legacy parziali). Conserva watermark e non blocca acquisizione o ritorno. Unità senza SMB non richiede conferma aggiuntiva. Scelta prudente: ogni OTA con SMB preconfigurato richiede verifica una tantum, perché i BIN firmati precedenti non attestano supporto watermark; flash manuale o rollback da firmware legacy senza questo marker richiedono riconciliazione esplicita esterna, non garantiti. Test NVS aggiornato, gate fisico OTA resta aperto.

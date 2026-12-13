@@ -393,6 +393,11 @@ async function fieldRefresh(){
       fieldPill("backup",backup==="VERIFIED_TEST_COPY"?"Verificato (test)":backup==="DISABLED"?"In attesa":backup==="CLOCK_REQUIRED"?"Ora non sincronizzata":backup,backup==="VERIFIED_TEST_COPY"?"green":"neutral");
     }else fieldPill("backup","Non operativo","neutral");
     $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+(status.busy?" · Operazione in corso":"");
+    if(status.last_close_matches_card&&status.last_close_job){
+      const description={PREPARING:"accettazione non confermata",READY:"lavoro preparato, esito da verificare",ARCHIVED:"archivio verificato, ritorno USB da verificare",USB_RESTORED:"archivio verificato e USB ripristinata"}[status.last_close_phase]||"esito da verificare";
+      $("#field-status").textContent+=" · Ultima chiusura "+status.last_close_month+": "+description;
+    }
+    if(status.last_close_uncertain)$("#field-status").textContent+=" · Persistenza esito da verificare";
     $("#field-technical-status").textContent=(status.heap_free===undefined?"Rete: ":"Heap libero "+status.heap_free+" B · Rete: ")+(status.network_result||"—")+(status.button_ready?" · Pulsante: "+(status.button_result||"—"):"");
     $("#field-archive-unavailable").hidden=false;
     const ready=field.owner==="FIRMWARE"&&!status.busy&&!field.commanding;
@@ -1173,6 +1178,10 @@ function fieldSyncView(auto){
   $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
   $("#field-gate-hint").textContent=status?.storage_recovery_required?(status.storage_recovery_result||"Verifica memoria richiesta"):acquiring?(status?.operator_pc_ready?"microSD di prova autorizzata. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Prima autorizzazione della microSD con amministratore. Non usare sul TL2310."):"";
   const notices=[["alert","Consultazione TL2310 non validata","Usare esclusivamente PC e microSD di prova.","amber"],["cloud","Backup di collaudo","Automazione SMB subordinata a NTP e alla consultazione PC.","neutral"]];
+  if(status?.last_close_matches_card&&status.last_close_job){
+    const labels={PREPARING:"Accettazione non confermata",READY:"Lavoro preparato",ARCHIVED:"Archivio verificato",USB_RESTORED:"Ultima chiusura completata"};
+    notices.unshift(["file",labels[status.last_close_phase]||"Esito da verificare","Mese "+status.last_close_month+" · Lavoro "+status.last_close_job+(status.last_close_uncertain?" · Persistenza da verificare":""),"neutral"]);
+  }
   if(owner===null)notices.unshift(["wifi","Dispositivo non raggiungibile","Verificare la connessione.","red"]);
   else if(owner==="ERROR")notices.unshift(["sd","Errore memoria","Controllare la microSD.","red"]);
   else if(!status?.sta_connected&&!status?.ap_active)notices.unshift(["wifi","Rete non confermata","Verificare lo stato di connessione.","amber"]);

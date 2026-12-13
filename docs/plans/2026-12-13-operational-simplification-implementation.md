@@ -39,6 +39,9 @@
 
 ## P2 — Operatore, data e interfaccia
 
+**Incremento:** P2: esito ultimo lavoro persistente close_last_v1 vincolato a CID/job/mese: PREPARING non prova accettazione, READY solo dopo verifica staging e prima della pubblicazione, ARCHIVED prima cleanup dopo verifica, USB_RESTORED dopo owner USB confermato. Nessun payload/credenziale nel record; stesso job non regredisce, retry già archiviato con lavoro assente rifiutato, precedente READY irrisolto blocca nuova chiusura. Fallimento NVS prima cleanup conserva copie; recovery PC ri-verifica e registra ARCHIVED prima di pulire. Stato API/UI e test mock aggiunti. Record descrittivo, non prova dell'attuale integrità FAT e non autorizza storage. CI nuova da verificare, prova fisica ancora aperta.
+
+
 **Incremento:** P2 integrato: chiusura PC operatore senza NTP usa data civile esplicitamente confermata in unico dialogo; data NTP del server se disponibile, cambio data durante accettazione rifiutato, retry da piano persistito V1/V2 indipendente dall'ora. Mese verificato lato server, nuova chiusura oltre limite SMB coerente; storico ignoto blocca nuova chiusura ma non consultazione/ritorno. Migrazione: smb_v1 assente e ricevuta assente nel ciclo NVS gestito senza erase consentono inizializzazione vuota; configurazioni preesistenti richiedono conferma admin del massimo mese di tutte le destinazioni (anche tentativi parziali) nel pannello Backup SMB, mai diminuzione. UI e mockup aggiornati; nessuna modifica clock globale, scheduling ancora NTP. Rollback legacy non registra tentativi parziali: non validare questo percorso prima del gate rollback e riconciliazione. CI e prova PC ancora aperte. Corretto test di corruzione byte magic NVS. Non installare il candidato intermedio.
 
 

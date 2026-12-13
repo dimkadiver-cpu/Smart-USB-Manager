@@ -324,7 +324,8 @@ inline bool load_plan(const string &work,const string &month,vector<Item> &plan,
 inline const char *run(const string &root,const string &job,const string &month,const string &payload,
                        bool (*stop)(int)=nullptr,Mode mode=Mode::FIELD_TEST,
                        const Corrections &corrections={},void (*trace)(const char *)=nullptr,
-                       const c3::ClosureDate *accepted=nullptr){
+                       const c3::ClosureDate *accepted=nullptr,
+                       bool (*accepted_checkpoint)(void *)=nullptr,void *checkpoint_context=nullptr){
     if(trace)trace("VALIDATING_TRANSACTION");
     if(!test_marker(root,mode))return "TEST_MARKER_REQUIRED";
     if(mode==Mode::PC_WORKFLOW&&!absent(cleanup_marker(root)))return "CLEANUP_PENDING";
@@ -344,7 +345,7 @@ inline const char *run(const string &root,const string &job,const string &month,
     if(absent(work)){
         // Stop even for an incomplete staging job. No new closure until
         // all earlier work is reconciled.
-        if(!safe_to_return(jobs))return "OTHER_JOB_PENDING";
+        if(!(mode==Mode::PC_WORKFLOW?pc_work_reconciled(root):safe_to_return(jobs)))return "OTHER_JOB_PENDING";
         vector<string> list;if(!names(src,list,MAX_FILES,mode==Mode::PC_WORKFLOW)||list.empty())return "NO_OR_INVALID_CSV";
         for(const auto &file:corrections)
             if(std::find(list.begin(),list.end(),file.name)==list.end())return "EDIT_SOURCE_MISSING";
@@ -386,6 +387,9 @@ inline const char *run(const string &root,const string &job,const string &month,
         }
     }
     if(!staged_cumulative_matches(work,payload,had_old))return "STAGED_CUMULATIVE_CHANGED";
+    // Durable acceptance is recorded only after the prepared plan and
+    // cumulative have been validated, before the first publication.
+    if(accepted_checkpoint&&!accepted_checkpoint(checkpoint_context))return "CLOSURE_ACCEPTANCE_UNCERTAIN";
     if(!absent(work+"/done")){
         string done;if(!small(work+"/done",done,16)||done!="DONE\n")return "INVALID_DONE";
         if(!equal(cumulative,work+"/new"))return "DONE_CUMULATIVE_CHANGED";
@@ -583,7 +587,8 @@ inline bool cleanup_completed_pc(const string &root,const string &job,const stri
     if(!save(cleanup_marker(root),"C3CLEAN1\t"+job+"\n"))return false;
     return finish_pc_cleanup(root,stop);
 }
-inline const char *recover_pc_work(const string &root){
+inline const char *recover_pc_work(const string &root,
+    bool (*archive_checkpoint)(const string &,const string &,void *)=nullptr,void *context=nullptr){
     if(!test_marker(root,Mode::PC_WORKFLOW)&&!test_marker(root+"/FieldTest",Mode::FIELD_TEST))
         return "TEST_MARKER_REQUIRED";
     if(!finish_pc_cleanup(root))return "CLEANUP_RECOVERY_BLOCKED";
@@ -603,8 +608,10 @@ inline const char *recover_pc_work(const string &root){
         return "RECOVERY_PLAN_INVALID";
     const char *result=run(p.root,p.job,month,payload,nullptr,p.mode,corrections);
     if((!strcmp(result,"DONE")||!strcmp(result,"ALREADY_DONE"))&&all_work_safe(root)){
-        if(p.mode==Mode::PC_WORKFLOW&&!cleanup_completed_pc(p.root,p.job,month,payload,corrections))
-            return "ARCHIVE_DONE_CLEANUP_PENDING";
+        if(p.mode==Mode::PC_WORKFLOW){
+            if(archive_checkpoint&&!archive_checkpoint(p.job,month,context))return "ARCHIVE_OUTCOME_UNCERTAIN";
+            if(!cleanup_completed_pc(p.root,p.job,month,payload,corrections))return "ARCHIVE_DONE_CLEANUP_PENDING";
+        }
         return "RECOVERED";
     }
     return result;

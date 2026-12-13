@@ -11,6 +11,7 @@
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 #include "c3_storage_guard_nvs.hpp"
 #include "c3_pc_card_nvs.hpp"
+#include "c3_close_outcome_nvs.hpp"
 #include "c3_storage_boot_policy.hpp"
 #include "esp_app_desc.h"
 #endif
@@ -88,6 +89,7 @@ static tinyusb_msc_storage_handle_t storage = nullptr;
 // It is not proof of safe TL2310 cache release and never enables production.
 static bool c3_pc_qualified=false;
 static const char *c3_storage_recovery_result="NONE";
+static bool c3_close_outcome_warning=false;
 static bool c3_recovery_usb_check=false;
 static smartusb::c3::PcCardIdentity c3_recovery_usb_identity{};
 static sdmmc_cid_t c3_pc_cid{};
@@ -101,6 +103,22 @@ static smartusb::c3::PcCardIdentity c3_card_identity(const sdmmc_cid_t &c){
     id.fields={uint32_t(c.mfg_id),uint32_t(c.oem_id),uint32_t(c.revision),uint32_t(c.serial),uint32_t(c.date)};
     static_assert(sizeof(c.name)<=8,"CID name exceeds canonical record");
     memcpy(id.name.data(),c.name,sizeof(c.name));return id;
+}
+static bool c3_recovery_archive_checkpoint(const std::string &job,const std::string &month,void *context){
+    using namespace smartusb::c3;
+    if(!context||job.size()!=8||month.size()!=7)return false;
+    CloseOutcome outcome;outcome.phase=ClosePhase::ARCHIVED;
+    outcome.cid=*static_cast<const PcCardIdentity *>(context);
+    memcpy(outcome.job,job.data(),8);memcpy(outcome.month,month.data(),7);
+    const bool saved=CloseOutcomeNvs::save(outcome);c3_close_outcome_warning=!saved;return saved;
+}
+static void c3_record_usb_restored(){
+    using namespace smartusb::c3;
+    CloseOutcome o;const auto state=CloseOutcomeNvs::read(o);
+    if(state==CloseLoad::INVALID){c3_close_outcome_warning=true;return;}
+    if(state==CloseLoad::VALID&&o.phase==ClosePhase::ARCHIVED&&o.cid==c3_card_identity(usb_card.cid)){
+        o.phase=ClosePhase::USB_RESTORED;c3_close_outcome_warning=!CloseOutcomeNvs::save(o);
+    }
 }
 static smartusb::c3::PcImageId c3_pc_image(){
     smartusb::c3::PcImageId id{};
@@ -312,6 +330,9 @@ static bool runtime_start_released_storage(){
         if(!smartusb::InterlockNvs::enter_hold_from_released())
             ESP_LOGE(TAG,"Storage release failed; durable state uncertain, physical recovery required");
     }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(complete)c3_record_usb_restored();
+#endif
     refresh_field_led();return complete;
 }
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
@@ -349,7 +370,8 @@ static const char *c3_reconcile_inspected_storage(bool resume_acquisition){
            expected.matches(PcCardState::QUALIFIED,c3_pc_image(),c3_card_identity(cid))||
            expected.matches(PcCardState::UNMOUNTED,c3_pc_image(),c3_card_identity(cid))):
         pc_manual_recovery_identity_allowed(record,expected,c3_pc_image(),c3_card_identity(cid),marked);
-    const char *recovered=identity_ok?recover_pc_work(MOUNT):"PC_IDENTITY_OR_RECORD_MISMATCH";
+    auto identity=c3_card_identity(cid);
+    const char *recovered=identity_ok?recover_pc_work(MOUNT,c3_recovery_archive_checkpoint,&identity):"PC_IDENTITY_OR_RECORD_MISMATCH";
     const bool safe=(!strcmp(recovered,"RECOVERED")||!strcmp(recovered,"NO_PENDING_WORK"))&&pc_work_reconciled(MOUNT);
     if(esp_vfs_fat_sdcard_unmount(MOUNT,card)!=ESP_OK){
         fat_card=card;ownership.fault();refresh_field_led();
@@ -587,6 +609,9 @@ enum class FieldReturn { OK, ALREADY_USB, BLOCKED, FAILED };
 #endif
         return FieldReturn::FAILED;
     }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    c3_record_usb_restored();
+#endif
     field_revision=esp_random();
     return FieldReturn::OK;
 #endif
