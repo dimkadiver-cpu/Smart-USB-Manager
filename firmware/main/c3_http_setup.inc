@@ -628,7 +628,7 @@ static esp_err_t c3_monitor_dispatch(httpd_req_t *req){
         if(access==BusyRoute::CANCEL)return c3_monitor::cancel_active(req);
         // Keep the original single admin session: no new login/PBKDF2 while
         // a job is active. Explicit logout still revokes the existing lease.
-        if(access==BusyRoute::SESSION&&strcmp(route->path,"/api/admin/logout"))
+        if(!strcmp(route->path,"/api/admin/login"))
             return c3_reject(req,"409 Conflict","OTA active; wait before login");
         if(access!=BusyRoute::READ&&access!=BusyRoute::SESSION)
             return c3_reject(req,"409 Conflict","OTA active; operation blocked");

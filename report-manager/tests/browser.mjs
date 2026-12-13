@@ -479,7 +479,7 @@ const test=async function(csv,fieldMode){
  }catch(e){done.textContent="BROWSER_TEST_FAIL "+e.message;}
  finally{globalThis.fetch=startupFetch;}
 };
-const html=readFileSync(page,"utf8").replace("</script>",()=>"\nawait ("+test.toString()+")("+JSON.stringify(csv)+","+JSON.stringify(fieldMode)+");\n</script>");
+const html=readFileSync(page,"utf8").replace("</script>",()=>"\nawait ("+test.toString()+")("+JSON.stringify(csv)+","+JSON.stringify(fieldMode)+");\n</script>").replace('<script type="module">',()=>'<script>window.addEventListener("error",e=>{if(!document.querySelector("#browser-test-result"))window.__browserStartupError=e.message||"module startup error";});</script><script type="module">');
 writeFileSync(page,html);
 const browser=process.env.BROWSER||"google-chrome";
 // Real-time CDP polling: virtual-time dump-dom can finish before FileReader/image
@@ -511,7 +511,7 @@ try{
     });
   }
   const evaluate=async expression=>(await cdp("Runtime.evaluate",{expression,returnByValue:true})).result.value;
-  const status=await poll(()=>evaluate('document.querySelector("#browser-test-result")?.textContent || ""'));
+  const status=await poll(()=>evaluate('document.querySelector("#browser-test-result")?.textContent || (window.__browserStartupError ? "BROWSER_TEST_FAIL startup: "+window.__browserStartupError : "")'));
   if(status!=="BROWSER_TEST_PASS")throw Error("Browser test failed: "+status);
   if(fieldMode){
     const inspect=()=>{

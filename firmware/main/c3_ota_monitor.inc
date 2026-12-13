@@ -30,6 +30,12 @@ static portMUX_TYPE mux=portMUX_INITIALIZER_UNLOCKED;
 static Model model;
 static Job job;
 static Completion completion;
+struct Metrics {
+    uint64_t id=0;
+    uint32_t guards=0,guard_failures=0,max_guard_ms=0,samples=0;
+    uint32_t worker_hwm=0,heap_free_min=0,largest_internal_min=0;
+};
+static Metrics metrics;
 static GuardTicket ticket;
 static uint32_t guard_nonce=0;
 static bool guard_pending=false;
@@ -42,6 +48,30 @@ static Snapshot snapshot(){
     portENTER_CRITICAL(&mux);auto s=model.snapshot();portEXIT_CRITICAL(&mux);return s;
 }
 static bool active(){return snapshot().active;}
+static void sample_worker(const Job &j){
+    const auto hwm=uint32_t(uxTaskGetStackHighWaterMark(nullptr));
+    const auto heap=uint32_t(esp_get_free_heap_size());
+    const auto largest=uint32_t(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
+    portENTER_CRITICAL(&mux);
+    if(metrics.id==j.id){
+        metrics.worker_hwm=metrics.samples?std::min(metrics.worker_hwm,hwm):hwm;
+        metrics.heap_free_min=metrics.samples?std::min(metrics.heap_free_min,heap):heap;
+        metrics.largest_internal_min=metrics.samples?std::min(metrics.largest_internal_min,largest):largest;
+        ++metrics.samples;
+    }
+    portEXIT_CRITICAL(&mux);
+}
+static void guard_metric(const Job &j,uint64_t elapsed,bool ok){
+    bool sample=false;
+    portENTER_CRITICAL(&mux);
+    if(metrics.id==j.id){
+        ++metrics.guards;if(!ok)++metrics.guard_failures;
+        metrics.max_guard_ms=std::max(metrics.max_guard_ms,uint32_t(std::min(elapsed,uint64_t(UINT32_MAX))));
+        sample=metrics.guards%16==0||!ok;
+    }
+    portEXIT_CRITICAL(&mux);
+    if(sample)sample_worker(j);
+}
 static bool quiescent(const smartusb::MaintenanceFacts &f){
     return f.owner==Owner::NONE&&!f.busy&&!f.fault&&!f.unfinished_work&&f.host_release_verified&&f.msc_stopped&&f.fat_unmounted;
 }
@@ -97,7 +127,7 @@ static bool guard(const Job &j,smartusb::MaintenanceFacts &f){
         const auto now=probe_now();
         portENTER_CRITICAL(&mux);
         guard_pending=false;ticket.consume(j.id,nonce,now);
-        portEXIT_CRITICAL(&mux);return false;
+        portEXIT_CRITICAL(&mux);guard_metric(j,now-start,false);return false;
     }
     for(;;){
         const auto now=probe_now();
@@ -110,7 +140,7 @@ static bool guard(const Job &j,smartusb::MaintenanceFacts &f){
             guard_pending=false;
         }
         portEXIT_CRITICAL(&mux);
-        if(finished)return accepted;
+        if(finished){guard_metric(j,now-start,accepted);return accepted;}
         vTaskDelay(1);
     }
 }
@@ -177,6 +207,7 @@ static Error pull(const Job &j,char (&target)[32]){
     Response r;
     if(!asset_url(j.manifest,true,url,sizeof(url))||!open(url,r,probe_now()+20000,live)||
        r.length!=int64_t(j.total))return Error::TRANSPORT;
+    sample_worker(j); // sample while TLS is allocated
     auto buf=std::unique_ptr<uint8_t[]>(new(std::nothrow) uint8_t[smartusb::ota_chunk_bytes]);
     if(!buf)return Error::RESOURCE;
     if(!live()||!phase(j,Phase::TRANSFERRING))return Error::GUARD;
@@ -207,6 +238,7 @@ static void worker(void *){
     Job j{};
     portENTER_CRITICAL(&mux);j=job;portEXIT_CRITICAL(&mux);
     Completion done{};size_t consumed=0;
+    sample_worker(j);
     {
         ProbeOtaLock lock;
         if(!lock){done.error=Error::RESOURCE;}
@@ -225,6 +257,7 @@ static void worker(void *){
         if(httpd_req_async_handler_complete(j.upload)!=ESP_OK)done.clean=false;
         j.upload=nullptr; // complete frees even when its notification fails
     }
+    sample_worker(j);
     ESP_LOGI(TAG,"OTA monitor worker done stack=%u heap=%u min=%u largest=%u",
         unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(esp_get_free_heap_size()),
         unsigned(esp_get_minimum_free_heap_size()),unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)));
@@ -249,7 +282,9 @@ static void finish_if_ready(){
         const bool clean=discard_stage(j)&&done.clean;
         probe_ota_clear_lease();
         if(!clean)probe_ota_maintenance.fault();
+        const auto now=probe_now();
         const auto error=!clean?Error::CLEANUP:s.cancel_requested?Error::CANCELED:
+            now>=j.expiry||now-j.started>=smartusb::ota_total_ms?Error::TIMEOUT:
             done.error==Error::NONE?Error::GUARD:done.error;
         portENTER_CRITICAL(&mux);model.failed(j.id,error,true);portEXIT_CRITICAL(&mux);
     }
@@ -271,7 +306,7 @@ static bool start(httpd_req_t *req,Source src,uint32_t total,const Manifest &man
     portENTER_CRITICAL(&mux);
     const bool admitted=model.begin(j.id,src,total,desc->version,sizeof(desc->version),
         src==Source::GITHUB?manifest_value.version:nullptr,src==Source::GITHUB?sizeof(manifest_value.version):0);
-    if(admitted){completion={};job=j;}
+    if(admitted){completion={};job=j;metrics={};metrics.id=j.id;}
     portEXIT_CRITICAL(&mux);
     if(!admitted)return false;
     released=false;reconciled=Phase::IDLE;controller_error=Error::NONE;
@@ -375,13 +410,23 @@ static bool json(const Snapshot &s,char *out,size_t cap){
         snprintf(written,sizeof(written),"%u",unsigned(s.bytes_written));snprintf(total,sizeof(total),"%u",unsigned(s.bytes_total));
         if(s.percent()>=0)snprintf(pct,sizeof(pct),"%d",s.percent());
     }
-    const int n=snprintf(out,cap,"{\"schema\":1,\"op_id\":%s,\"seq\":%llu,\"active\":%s,\"source\":\"%s\",\"running_version\":\"%s\",\"target_version\":%s,\"phase\":\"%s\",\"bytes_written\":%s,\"bytes_total\":%s,\"percent\":%s,\"error\":\"%s\",\"cancel_requested\":%s}",
+    Metrics measured{};
+    portENTER_CRITICAL(&mux);if(s.op_id&&metrics.id==s.op_id)measured=metrics;portEXIT_CRITICAL(&mux);
+    char resources[320]="null";
+    if(measured.id){
+        const int rn=snprintf(resources,sizeof(resources),"{\"guard_calls\":%u,\"guard_failures\":%u,\"guard_max_ms\":%u,\"samples\":%u,\"worker_stack_hwm\":%u,\"heap_free_sample_min\":%u,\"largest_internal_sample_min\":%u,\"heap_min_boot\":%u,\"http_stack_hwm\":%u}",
+            unsigned(measured.guards),unsigned(measured.guard_failures),unsigned(measured.max_guard_ms),unsigned(measured.samples),
+            unsigned(measured.worker_hwm),unsigned(measured.heap_free_min),unsigned(measured.largest_internal_min),
+            unsigned(esp_get_minimum_free_heap_size()),unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+        if(rn<=0||size_t(rn)>=sizeof(resources))return false;
+    }
+    const int n=snprintf(out,cap,"{\"schema\":1,\"op_id\":%s,\"seq\":%llu,\"active\":%s,\"source\":\"%s\",\"running_version\":\"%s\",\"target_version\":%s,\"phase\":\"%s\",\"bytes_written\":%s,\"bytes_total\":%s,\"percent\":%s,\"error\":\"%s\",\"cancel_requested\":%s,\"metrics\":%s}",
         id,static_cast<unsigned long long>(s.seq),s.active?"true":"false",source_name(s.source),
-        s.running_version[0]?s.running_version:"unknown",target,phase_name(s.phase),written,total,pct,error_name(s.error),s.cancel_requested?"true":"false");
+        s.running_version[0]?s.running_version:"unknown",target,phase_name(s.phase),written,total,pct,error_name(s.error),s.cancel_requested?"true":"false",resources);
     return n>0&&size_t(n)<cap;
 }
 static esp_err_t status_with(httpd_req_t *req,const char *base,const Snapshot &s){
-    char mon[640]{},body[1536]{};
+    char mon[1024]{},body[2048]{};
     const size_t len=strlen(base);
     if(!len||base[len-1]!='}'||!json(s,mon,sizeof(mon)))return probe_reject(req,"503 Service Unavailable","Monitor unavailable");
     const int n=snprintf(body,sizeof(body),"%.*s,\"monitor\":%s}",int(len-1),base,mon);

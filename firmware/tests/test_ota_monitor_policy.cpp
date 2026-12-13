@@ -58,7 +58,7 @@ static void routes_and_guard(){
     for(const auto &r:routes){
         auto mode=busy_route(r.method,r.path);
         if(r.method==Method::POST){
-            bool allowed=!std::strcmp(r.path,"/api/admin/login")||!std::strcmp(r.path,"/api/admin/logout")||!std::strcmp(r.path,"/api/admin/firmware/cancel");
+            bool allowed=!std::strcmp(r.path,"/api/admin/logout")||!std::strcmp(r.path,"/api/admin/firmware/cancel");
             assert((mode!=BusyRoute::DENY)==allowed);
         }
     }
@@ -73,6 +73,20 @@ static void routes_and_guard(){
     assert(g.answer(2,1,142,false));assert(!g.consume(2,1,143));
     assert(!g.begin(2,2,UINT64_MAX-1,2));
 }
+static void failures(){
+    for(auto error:{Error::RESOURCE,Error::TRANSPORT,Error::CLOCK,Error::GUARD,
+                    Error::TIMEOUT,Error::MANIFEST,Error::WRITE,Error::VERIFY,Error::CLEANUP}){
+        Model m;assert(m.begin(1,Source::MANUAL,8192,running,sizeof(running)));
+        assert(m.receiving(1)&&m.wrote(1,4096));
+        assert(m.failed(1,error,true));
+        auto s=m.snapshot();assert(!s.active&&s.phase==Phase::FAILED&&s.error==error&&s.percent()==50);
+        assert(!m.verified(1,target,sizeof(target),true)&&!m.wrote(1,4096));
+        assert(m.begin(2,Source::MANUAL,8192,running,sizeof(running))&&m.snapshot().percent()==0);
+    }
+    GuardTicket g;assert(g.begin(1,1,100,10));assert(!g.consume(1,1,110));
+    assert(g.begin(2,2,111,10));assert(!g.answer(1,1,112,true));
+    assert(g.answer(2,2,113,true)&&g.consume(2,2,114));
+}
 static void lcd_layout(){
     for(unsigned i=0;i<=static_cast<unsigned>(Phase::ERROR);++i){
         auto p=static_cast<Phase>(i);
@@ -86,4 +100,4 @@ static void lcd_layout(){
     Snapshot s;s.phase=Phase::TRANSFERRING;s.progress_known=true;s.bytes_written=8192;s.bytes_total=8192;
     assert(lcd_progress(s)==100);s.phase=Phase::VERIFYING;assert(lcd_progress(s)==-1);
 }
-int main(){lcd_layout();static_assert(std::is_trivially_copyable<Snapshot>::value,"bounded POD snapshot");manual();pull_cancel();boot();routes_and_guard();std::cout<<"PASS OTA monitor policy: manual, pull/cancel, boot, routes, guard correlation\n";}
+int main(){failures();lcd_layout();static_assert(std::is_trivially_copyable<Snapshot>::value,"bounded POD snapshot");manual();pull_cancel();boot();routes_and_guard();std::cout<<"PASS OTA monitor policy: manual, pull/cancel, boot, routes, guard correlation\n";}

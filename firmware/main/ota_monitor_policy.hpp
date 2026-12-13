@@ -153,7 +153,7 @@ inline BusyRoute busy_route(Method method,const char *path){
         if(is("/api/admin/firmware")||is("/api/status"))return BusyRoute::FAST_READ;
         if(is("/")||is("/report")||is("/api/c3/challenge")||is("/api/admin/status"))return BusyRoute::READ;
     }else if(method==Method::POST){
-        if(is("/api/admin/login")||is("/api/admin/logout"))return BusyRoute::SESSION;
+        if(is("/api/admin/logout"))return BusyRoute::SESSION;
         if(is("/api/admin/firmware/cancel"))return BusyRoute::CANCEL;
     }
     return BusyRoute::DENY;

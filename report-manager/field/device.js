@@ -634,8 +634,8 @@ const otaMonitorPanel=document.createElement("section");otaMonitorPanel.id="ota-
 otaMonitorPanel.innerHTML='<div class="eyebrow">MONITOR OTA</div><h3>Aggiornamento firmware</h3><div class="ota-monitor-versions"><div><span class="small muted">In esecuzione</span><strong id="ota-monitor-running">—</strong></div><div><span class="small muted">Versione target</span><strong id="ota-monitor-target">—</strong></div></div><p class="small muted" id="ota-monitor-source">Sorgente: —</p><p id="ota-monitor-phase" role="status" aria-live="polite">Stato non verificato</p><div id="ota-monitor-progress" hidden><div class="lab-files"><strong id="ota-monitor-percent">—</strong><span class="small muted" id="ota-monitor-bytes"></span></div><progress id="ota-monitor-bar" max="100" aria-label="Byte firmware accettati"></progress></div><p id="ota-monitor-detail" class="small muted"></p><p id="ota-monitor-warning">Non scollegare la chiavetta.</p><p id="ota-monitor-connection" class="small muted"></p><div id="ota-monitor-actions" class="lab-files" hidden></div>';
 secureFirmwarePanel.prepend(otaMonitorPanel);
 const otaMonitorActionIds=["secure-ota-cancel","secure-ota-reboot","secure-ota-confirm","secure-ota-ack","secure-ota-release"];
-const otaMonitorActionHomes=new Map(otaMonitorActionIds.map(id=>[id,$("#"+id).parentElement]));
-const otaMonitorReleaseHome=$("#secure-ota-release").parentElement;
+const otaMonitorActionHomes=new Map(otaMonitorActionIds.map(id=>[id,secureFirmwarePanel.querySelector("#"+id).parentElement]));
+const otaMonitorReleaseHome=secureFirmwarePanel.querySelector("#secure-ota-release").parentElement;
 const otaMonitorButton=document.createElement("button");otaMonitorButton.id="ota-monitor-open";otaMonitorButton.type="button";otaMonitorButton.className="btn secondary";otaMonitorButton.textContent="Apri monitor aggiornamento";secureFirmwarePanel.insertBefore(otaMonitorButton,releaseOtaPanel);
 let otaWatch=false,otaAutoOpened=false,otaMonitorLast=null,otaMonitorStale=false,otaMonitorSupported=null;
 let otaMonitorFetching=false,otaMonitorNext=0,otaReadEpoch=0,otaTransferInFlight=false,otaCancelPending=false;
