@@ -39,6 +39,7 @@ int main(){
     AdminRecovery recovery;
     assert(!recovery.active(0)&&recovery.open(1000));
     assert(!recovery.active(999)&&recovery.active(300999)&&!recovery.active(301000));
+    assert(recovery.remaining(1000)==300000&&recovery.remaining(301000)==0);
     recovery.clear();assert(!recovery.active(1001));
     assert(!recovery.open(UINT64_MAX));
     char payload[]="old-pass\nnew-pass\nnew-pass";
@@ -48,4 +49,10 @@ int main(){
     char bad[]="new-pass\nwrong-pw";
     char *f2[3]{};size_t l2[3]{};
     assert(!password_fields(bad,sizeof(bad)-1,true,f2,l2));
+    char good[]="new-pass\nnew-pass";
+    char *f3[3]{};size_t l3[3]{};
+    assert(password_fields(good,sizeof(good)-1,true,f3,l3));
+    char control[]="new-pass\nnew-pass\n";
+    char *f4[3]{};size_t l4[3]{};
+    assert(!password_fields(control,sizeof(control)-1,true,f4,l4));
 }

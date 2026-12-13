@@ -2,7 +2,7 @@
 
 ## Fix7 — implementazione cambio/recupero admin e AP off (13/12/2026)
 
-Incremento C3.3a implementato sul branch feature/firmware-foundation: mappa pulsante c3 >=15 s apre finestra RAM 300 s, LCD RESET ADMIN e modulo recupero da AP protetto; cambio ordinario da Sistema e diagnostica; comando AP off da STA; record v1/v2 e revoca sessione, senza reset dati. Test automatici da completare/verificare e collaudo fisico da eseguire; nessun flash/merge. Le evidenze Fix6 sotto restano le ultime fisiche.
+Incremento C3.3a implementato sul branch feature/firmware-foundation: mappa pulsante c3 >=15 s apre finestra RAM 300 s, LCD RESET ADMIN e modulo recupero da AP protetto; cambio ordinario da Sistema e diagnostica; comando AP off da STA; record v1/v2 e revoca sessione, senza reset dati. Aggiunti annullamento esplicito, conto alla rovescia browser, test NVS cambio/rollback e preview riallineata al generatore. Prima CI native: tutti i test funzionali fino al confronto mockup PASS, fallita solo preview non rigenerata; corretto in questo incremento. Nuova CI completa da verificare e collaudo fisico da eseguire; nessun flash/merge. Le evidenze Fix6 sotto restano le ultime fisiche.
 
 ## Ripartenza corrente — Fix6, rete locale e recupero admin (13/12/2026)
 

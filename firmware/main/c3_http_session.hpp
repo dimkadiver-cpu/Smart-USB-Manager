@@ -43,6 +43,7 @@ public:
         until_=now+300000;opened_=now;return true;
     }
     bool active(uint64_t now)const{return until_&&now>=opened_&&now<until_;}
+    uint64_t remaining(uint64_t now)const{return active(now)?until_-now:0;}
     void clear(){until_=opened_=0;}
 private:
     uint64_t opened_=0,until_=0;

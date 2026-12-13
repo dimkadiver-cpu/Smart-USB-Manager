@@ -58,6 +58,8 @@ assert "c3_read_password(req,password,n)&&c3_verify_admin_login(password,n)" in 
 for path in ('/api/admin/password/change','/api/admin/network/ap-off'):
     assert f'"{path}"' in setup and f'"{path}"' in src
 assert '"/api/admin/password/recover"' in setup
+assert '"/api/admin/password/recovery-cancel"' in setup
+assert "recovery_remaining_ms" in setup
 assert "c3_admin_recovery.active(c3_now())" in setup
 assert "c3_setup_store.change_admin(next,true)" in setup
 assert "c3_admin_recovery.clear();c3_revoke();" in setup

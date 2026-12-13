@@ -56,6 +56,7 @@ int main(){
     assert(!allows(Access::ADMIN_RECOVERY,f));
     f.admin_session=false;f.admin_recovery=true;
     assert(allows(classify(Method::POST,"/api/admin/password/recover"),f));
+    assert(allows(classify(Method::POST,"/api/admin/password/recovery-cancel"),f));
     assert(!allows(Access::ADMIN_READ,f)&&!allows(Access::ADMIN_WRITE,f));
     f.interface=Interface::STA;
     assert(!allows(Access::ADMIN_RECOVERY,f));

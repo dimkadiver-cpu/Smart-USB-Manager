@@ -44,6 +44,7 @@ inline constexpr Route routes[] = {
     {Method::POST,"/api/admin/login",Access::ADMIN_LOGIN},
     {Method::POST,"/api/admin/password/change",Access::ADMIN_AP_WRITE},
     {Method::POST,"/api/admin/password/recover",Access::ADMIN_RECOVERY},
+    {Method::POST,"/api/admin/password/recovery-cancel",Access::ADMIN_RECOVERY},
     {Method::POST,"/api/admin/network/ap-off",Access::ADMIN_STA_WRITE},
     {Method::GET,"/api/admin/status",Access::ADMIN_READ},
     {Method::POST,"/api/admin/logout",Access::ADMIN_WRITE},
