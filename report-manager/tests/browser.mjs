@@ -126,7 +126,7 @@ const test=async function(csv,fieldMode){
   $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
   if(fieldMode){
     let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false,remoteC3=false,c3LoginObserved=false,c3Timeout=0;
-    let remoteQualified=false,closeRequests=0,otaFixture=null;
+    let remoteQualified=false,closeRequests=0,otaFixture=null,releaseClock=false;
     const otaCalls=[];
     let deviceRev="device-1",deviceValues={valid:true,lcd_pwm:true,auto_refresh:true,led_ready:true,lcd_ready:true,lcd_normal:100,lcd_dim:20,timeout_seconds:60,power_save:false,led_enabled:true,led_brightness:2,rotated:false};
     const archivePath="Backup/2026/01/2026-01.csv",loggerPath="logger/test.csv";
@@ -153,11 +153,26 @@ const test=async function(csv,fieldMode){
         }
         secureLogin=true;return json({csrf:"b".repeat(64)});
       }
-      if(url==="/api/admin/status")return secureLogin?json({ota:true,sta_ip:"192.168.10.2",result:"LOADED",trial:false,ap_retained:true}):new Response("",{status:403});
+      if(url==="/api/admin/status")return secureLogin?json({ota:true,sta_ip:"192.168.10.2",result:"LOADED",trial:false,ap_retained:true,via_sta:true}):new Response("",{status:403});
       if(url==="/api/admin/firmware")return secureLogin?json(otaFixture||{version:"ota-l1-c1-abcdef0",running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true}):new Response("",{status:403});
       if(url.startsWith("/api/admin/firmware/")){
         assert(otaFixture&&secureLogin&&options.method==="POST"&&headers.get("X-CSRF-Token")==="b".repeat(64),"OTA admin request");
         const action=url.split("/").at(-1);otaCalls.push(action);
+        if(action==="release-check"){
+          assert(!otaFixture.lease&&otaFixture.state==="READY","check before maintenance");
+          return releaseClock?json({version:"ota-l1-c3-0123456789ab",sha256:"c".repeat(64),bytes:8192,different:true}):new Response("TLS_CLOCK_REQUIRED",{status:409});
+        }
+        if(action==="release-download"){
+          assert(otaFixture.can_upload&&headers.get("X-OTA-Token")==="e".repeat(64)&&!options.body,"device pull no browser BIN");
+          assert(headers.get("X-OTA-Release-Version")==="ota-l1-c3-0123456789ab"&&headers.get("X-OTA-Release-SHA256")==="c".repeat(64)&&headers.get("X-OTA-Release-Bytes")==="8192","release manifest bound to confirmation");
+          Object.assign(otaFixture,{phase:"VERIFIED",can_upload:false,can_reboot:true,bytes:8192,sha256:"c".repeat(64)});
+          return new Response("Verified");
+        }
+        if(action==="cancel"){
+          assert(otaFixture.can_cancel&&headers.get("X-OTA-Token")==="e".repeat(64),"cancel verified download");
+          Object.assign(otaFixture,{state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true,can_upload:false,can_reboot:false,can_cancel:false});
+          return new Response("Canceled");
+        }
         if(action==="maintenance"){
           assert(otaFixture.can_begin,"OTA maintenance permission");
           Object.assign(otaFixture,{can_begin:false,can_release:false,lease:true,can_upload:true,can_cancel:true});
@@ -343,6 +358,18 @@ const test=async function(csv,fieldMode){
       $("#secure-ota-confirm").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
       await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_release);
       assert(otaCalls.join(",")==="maintenance,upload,reboot,confirm,acknowledge","guided OTA never releases USB automatically");
+      // GitHub pull: no local file required; unavailable clock does not enter HOLD.
+      otaCalls.length=0;
+      $("#release-ota-check").click();await until(()=>!secureBusy&&!secureRefreshing&&$("#release-ota-info").textContent.includes("NTP"));
+      assert(otaCalls.join(",")==="release-check"&&$("#release-ota-download").hidden&&otaFixture.can_release,"clock failure does not start maintenance");
+      releaseClock=true;
+      $("#release-ota-check").click();await until(()=>!secureBusy&&!secureRefreshing&&releaseOta?.different);
+      assert(!$("#release-ota-download").hidden&&!$("#release-ota-download").disabled,"download available after explicit check");
+      $("#release-ota-download").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_reboot);
+      assert(otaCalls.join(",")==="release-check,release-check,maintenance,release-download","pull stages only, no implicit boot or USB");
+      $("#secure-ota-cancel").click();await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_release);
+      assert(otaCalls.at(-1)==="cancel","download cancellation retains HOLD");
       $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
       $("#field-settings-close").click();
       otaFixture=null;

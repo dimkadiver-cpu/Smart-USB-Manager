@@ -95,3 +95,14 @@ assert 'result=fat32::verify' in main
 assert 'c3_reconcile_inspected_storage(true,&identity)' in main
 assert 'storage_recovery_action(c3_boot_facts(),inspection)' in main
 assert 'auto_recovery_outcome_allowed(work,plan.job.c_str(),outcome_state,outcome,identity)' in main
+
+# SPEC 06 remote pull is explicit, fixed-source, TLS-verified and reuses OtaStage.
+pull=Path("main/c3_release_ota.inc").read_text()
+for path in ('/api/admin/firmware/release-check','/api/admin/firmware/release-download'):
+    assert f'"{path}"' in setup and f'"{path}"' in src
+assert 'cfg.crt_bundle_attach=esp_crt_bundle_attach' in pull
+assert 'cfg.disable_auto_redirect=true' in pull and 'allowed_url(h->redirect)' in pull
+assert 'c3_local_date(date)' in pull and 'probe_ota_auth(req,true)' in pull
+assert 'same(expected,actual)' in pull and 'digest_matches(expected,verified->sha256)' in pull
+assert 'probe_ota_stage.begin' in pull and 'probe_ota_stage.finish' in pull
+assert 'esp_restart(' not in pull and 'ota_select_update(' not in pull

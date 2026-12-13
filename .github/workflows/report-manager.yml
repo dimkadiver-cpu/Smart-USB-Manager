@@ -1,7 +1,7 @@
 name: Report Manager core
 on:
   push:
-    branches: [feature/firmware-foundation]
+    branches: [feature/firmware-foundation, feature/github-release-ota]
     paths: ['report-manager/**', 'firmware/tools/build_field_report.py', 'docs/mockups/smart-usb-manager.html', '.github/workflows/report-manager.yml']
   workflow_dispatch:
 permissions:

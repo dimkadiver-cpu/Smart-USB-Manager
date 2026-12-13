@@ -21,7 +21,11 @@ int main(){
     assert(!allows(classify(Method::GET,"/diagnostics"),f));
     assert(!allows(classify(Method::POST,"/api/admin/firmware/release"),f));
     assert(!allows(classify(Method::POST,"/api/admin/storage/recover-test"),f));
+    assert(!allows(classify(Method::POST,"/api/admin/firmware/release-check"),f));
+    assert(!allows(classify(Method::POST,"/api/admin/firmware/release-download"),f));
     f.admin_session=true;
+    assert(allows(classify(Method::POST,"/api/admin/firmware/release-check"),f));
+    assert(allows(classify(Method::POST,"/api/admin/firmware/release-download"),f));
     assert(allows(classify(Method::POST,"/api/admin/firmware/release"),f));
     assert(!allows(classify(Method::POST,"/api/admin/network/trial"),f));
     assert(allows(classify(Method::POST,"/api/admin/storage/recover-test"),f)); // split storage, not legacy HOLD

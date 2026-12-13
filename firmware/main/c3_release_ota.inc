@@ -26,6 +26,8 @@ static esp_err_t event(esp_http_client_event_t *e){
 }
 struct Response {
     esp_http_client_handle_t client=nullptr;
+    std::unique_ptr<Headers> headers;
+    std::unique_ptr<char[]> url;
     int64_t length=0;
     ~Response(){close();}
     void close(){if(client){esp_http_client_close(client);esp_http_client_cleanup(client);client=nullptr;}}
@@ -33,8 +35,9 @@ struct Response {
     Response(const Response&)=delete;
 };
 static bool open(const char *initial,Response &r,uint64_t deadline){
-    auto h=std::unique_ptr<Headers>(new(std::nothrow) Headers);
-    auto url=std::unique_ptr<char[]>(new(std::nothrow) char[url_limit]);
+    r.headers.reset(new(std::nothrow) Headers);
+    r.url.reset(new(std::nothrow) char[url_limit]);
+    auto &h=r.headers;auto &url=r.url;
     if(!h||!url||!allowed_url(initial))return false;
     strcpy(url.get(),initial);
     for(unsigned hop=0;hop<=4&&probe_now()<deadline;++hop){
@@ -53,15 +56,13 @@ static bool open(const char *initial,Response &r,uint64_t deadline){
            esp_http_client_open(r.client,0)!=ESP_OK){r.close();return false;}
         const int64_t length=esp_http_client_fetch_headers(r.client);
         const int status=esp_http_client_get_status_code(r.client);
-        if(h->bad||probe_now()>=deadline){r.close();return false;}
+        if(h->bad||length<0||probe_now()>=deadline){r.close();return false;}
         if(status==301||status==302||status==303||status==307||status==308){
             if(!h->seen_location||!allowed_url(h->redirect)){r.close();return false;}
             strcpy(url.get(),h->redirect);r.close();continue;
         }
-        // Detach event state before reading body/closing. Do not retain
-        // a callback userdata pointer whose owning buffer is about to die.
-        if(status!=200||length<=0||esp_http_client_is_chunked_response(r.client)||
-           esp_http_client_set_user_data(r.client,nullptr)!=ESP_OK){r.close();return false;}
+        // Response owns callback userdata and URL until cleanup.
+        if(status!=200||length<=0||esp_http_client_is_chunked_response(r.client)){r.close();return false;}
         r.length=length;return true;
     }
     return false;
@@ -76,7 +77,7 @@ static bool manifest(const char *url,Manifest &m){
     char data[manifest_limit+1]{};size_t off=0;
     while(off<size_t(r.length)&&probe_now()<deadline&&probe_ota_sta_ready()){
         const int n=esp_http_client_read(r.client,data+off,int(size_t(r.length)-off));
-        if(n<=0)return false;
+        if(n<=0||size_t(n)>size_t(r.length)-off||r.headers->bad)return false;
         off+=size_t(n);
     }
     return off==size_t(r.length)&&esp_http_client_is_complete_data_received(r.client)&&parse(data,off,m);
@@ -97,7 +98,7 @@ static esp_err_t c3_release_ota_check(httpd_req_t *req){
     using namespace c3_release_pull;
     ProbeOtaLock lock;if(!lock)return probe_reject(req,"503 Service Unavailable","OTA busy");
     probe_ota_expire();
-    if(req->content_len||!probe_ota_auth(req,false))return probe_reject(req,"403 Forbidden","STA administration required");
+    if(req->content_len||httpd_req_get_hdr_value_len(req,"Transfer-Encoding")||!probe_ota_auth(req,false))return probe_reject(req,"403 Forbidden","STA administration required");
     if(probe_ota_token[0]||ownership.busy()||ownership.failed()||probe_ota_boot.disposition!=smartusb::BootDisposition::READY)
         return probe_reject(req,"409 Conflict","UPDATE_STATE_BLOCKED");
     char date[11]{};if(!c3_local_date(date))return probe_reject(req,"409 Conflict","TLS_CLOCK_REQUIRED");
@@ -114,7 +115,7 @@ static esp_err_t c3_release_ota_download(httpd_req_t *req){
     using M=smartusb::MaintenanceState;using D=smartusb::BootDisposition;
     ProbeOtaLock lock;if(!lock)return probe_reject(req,"503 Service Unavailable","OTA busy");
     probe_ota_expire();
-    if(req->content_len||!probe_ota_auth(req,true))return probe_reject(req,"403 Forbidden","Maintenance authentication required");
+    if(req->content_len||httpd_req_get_hdr_value_len(req,"Transfer-Encoding")||!probe_ota_auth(req,true))return probe_reject(req,"403 Forbidden","Maintenance authentication required");
     if(probe_ota_boot.disposition!=D::READY||probe_ota_maintenance.state()!=M::HOLD)
         return probe_reject(req,"409 Conflict","UPDATE_STATE_BLOCKED");
     Manifest expected,actual;
@@ -140,7 +141,7 @@ static esp_err_t c3_release_ota_download(httpd_req_t *req){
         if(!probe_ota_lease_alive()||probe_now()-start>=smartusb::ota_total_ms){ok=false;break;}
         const size_t want=std::min(smartusb::ota_chunk_bytes,expected.bytes-off);
         const int n=esp_http_client_read(r.client,reinterpret_cast<char *>(buf.get()),int(want));
-        if(n<=0||size_t(n)>want){ok=false;break;}
+        if(n<=0||size_t(n)>want||r.headers->bad){ok=false;break;}
         ok=probe_ota_lease_alive()&&probe_ota_stage.write(gen,probe_ota_facts(),buf.get(),size_t(n),probe_now());
         if(ok)off+=size_t(n);
     }

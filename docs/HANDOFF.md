@@ -1,5 +1,7 @@
 # Handoff — Smart USB Manager
 
+SPEC 06 follow-up: abilitati workflow push sul branch dedicato; test browser pull con NTP assente, manifest confermato, download senza BIN locale, annullamento senza reboot; controlli statici e access policy. Response possiede buffer TLS/redirect fino a cleanup. Il candidato SPEC 05 cc26b9a risulta CI firmware e Report Manager completed/success; non modificato da questa estensione. CI SPEC 06 da verificare.
+
 ## SPEC 06 — OTA pull GitHub (branch separato)
 
 Implementato candidato download diretto da release pubblica, check e download espliciti admin STA, TLS CA/clock, manifest tag e digest, riuso OtaStage/HOLD/lease/rollback. Nessuna pubblicazione o flash. Conservato feature/firmware-foundation per collaudo SPEC 05. CI e prova PC/HTTPS ancora aperte. Se NTP DHCP o Internet non disponibili, mantenere OTA manuale. [SPEC 06](specs/06-github-release-ota.md).
