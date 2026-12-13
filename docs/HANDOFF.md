@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## Prima OTA manuale e candidato pull
+
+CI NTP 7617113: firmware 49165487077 e Report Manager 49165487110, tutti gli 8 job completed/success. Utente riferisce che l'aggiornamento manuale ha funzionato; readback versione/slot e clock ancora da acquisire. Candidato successivo: solo titolo UI "Aggiornamento firmware online" → "Aggiornamenti firmware · GitHub", allineato al mockup e test browser. Dopo CI e conferma NTP (clock_ready=true), compilare/firma locale, preparare i due asset con prepare_c3_release.py, pubblicare tag c3-<12 SHA> come latest non prerelease (esplicitamente PC_TEST_ONLY). Non pubblicare chiavi o pacchetto completo. Prova pull da slot attivo corrente verso inattivo, safe eject PC e consultazione, verifica manifest/digest/versione, reboot esplicito, conferma e ack, ritorno esplicito; verifica titolo e NTP persistente. Nessuna release pubblicata in questa sessione. Gate TL2310 invariato.
+
 ## NTP configurabile — estensione SPEC 06
 
 Readback utente: «Ora NTP non confermata: download HTTPS non disponibile. Usare il BIN manuale.» Conferma guardia clock del check fisico, non prova accesso GitHub. Approvati DHCP default, server manuale persistente, sincronizzazione esplicita, stato. Implementazione ntp_host_v1 separata, nessun fallback pubblico implicito; manuale applicato in runtime, ritorno DHCP richiede nuovo lease se già connesso. CI/validazione fisica da verificare. Serve un ultimo aggiornamento manuale prima di test pull; successivo candidato deve avere una versione distinta per il test OTA. Nessuna release pubblicata.
