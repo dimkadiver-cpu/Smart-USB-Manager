@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## SPEC 05 — Recupero DONE e data durevole (13/12/2026)
+
+P1/P2: corretto recupero PC di DONE prima del marker cleanup: ora riconcilia e verifica il lavoro invece di classificarlo come nessun lavoro. FieldTest storico resta invariato; conflitti/multipli restano bloccati. P2 introdotto contratto data civile gregoriana e fonte DEVICE/MANUAL, piano transazionale V2 con data e mese immutabili, replay/cleanup senza NTP e compatibilità lettura V1. Test host aggiunti (DONE, data, bisestili, retry e recupero); route attuali ancora V1, niente abilitazione data manuale operatore finché non è integrato il limite SMB e il contratto HTTP/UI. Nessun recupero automatico FAT ancora attivo. CI da verificare; nessun flash.
+
 ## SPEC 05 — Record persistente PC e identità consultazione (13/12/2026)
 
 Correzione cut point: percorso manuale admin esplicitamente ispezionato accetta anche record QUALIFIED con guardia CONSULTING se CID, immagine e marker corrispondono (interruzione dopo unmount/commit record e prima di CLEAN). Non autorizza recupero automatico. Hint UI e mockup aggiornati per qualificazione persistente.

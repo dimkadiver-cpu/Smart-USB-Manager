@@ -108,6 +108,11 @@ int main(){
     assert(small(pc+"/Backup/2026/12/Originali/Other.csv",actual,10000)&&actual==h+reading("002"));
     assert(small(pc+"/Backup/2026/12/2026-12.csv",actual,10000)&&actual==payload);
     assert(!strcmp(run(pc,"12345678","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits),"ALREADY_DONE"));
+    // A cut after DONE and before cleanup marker must not silently skip
+    // reconciliation. The original verified output remains unchanged.
+    assert(!strcmp(recover_pc_work(pc),"RECOVERED"));
+    assert(absent(work_root(pc,Mode::PC_WORKFLOW)+"/12345678"));
+    assert(!strcmp(recover_pc_work(pc),"NO_PENDING_WORK"));
     // Recovery reconstructs the original job, month, payload and edits from
     // durable files, without browser state. Test all four cut points.
     for(int i=1;i<=4;++i){
@@ -162,6 +167,27 @@ int main(){
     assert(save(donework+"/unexpected","keep"));
     assert(!cleanup_completed_pc(clean,"12345678","2026-12",payload,edits));
     assert(regular(donework+"/unexpected")&&regular(donework+"/raw/Test.csv"));
+    assert(!strcmp(recover_pc_work(clean),"ARCHIVE_DONE_CLEANUP_PENDING"));
+    assert(regular(donework+"/unexpected")&&regular(donework+"/raw/Test.csv"));
+    // V2 immutable date: manual acceptance, retry on different date blocked,
+    // boot replay with no clock uses stored plan, without a second append.
+    const string dated=root+"/dated";
+    assert(mkdir_ok(dated)&&mkdir_ok(dated+"/logger"));
+    assert(save(dated+"/C3-PC-TEST.txt","SMARTUSB-C3-PC-TEST\n"));
+    assert(save(dated+"/logger/Test.csv",h+reading("old")));
+    smartusb::c3::ClosureDate date,other_date,read_date;
+    assert(smartusb::c3::resolve_closure_date(nullptr,"2026-12-13",date));
+    assert(smartusb::c3::resolve_closure_date(nullptr,"2026-12-14",other_date));
+    cut=1;
+    assert(!strcmp(run(dated,"a0000001","2026-12",payload,interrupt,Mode::PC_WORKFLOW,edits,nullptr,&date),"INJECTED_STOP"));
+    vector<Item> date_plan;bool old_date=false;
+    assert(load_plan(work_root(dated,Mode::PC_WORKFLOW)+"/a0000001","2026-12",date_plan,old_date,&read_date));
+    assert(smartusb::c3::same_closure_date(date,read_date));
+    assert(!strcmp(run(dated,"a0000001","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits,nullptr,&other_date),"CLOSURE_DATE_CONFLICT"));
+    assert(!strcmp(run(dated,"a0000001","2027-01",payload,nullptr,Mode::PC_WORKFLOW,edits,nullptr,&date),"INVALID_CLOSURE_DATE"));
+    assert(!strcmp(recover_pc_work(dated),"RECOVERED"));
+    assert(!strcmp(recover_pc_work(dated),"NO_PENDING_WORK"));
+    assert(small(dated+"/Backup/2026/12/2026-12.csv",actual,10000)&&actual==payload);
     const string monthly=root+"/monthly";
     assert(mkdir_ok(monthly));
     for(unsigned i=0;i<17;++i)assert(save(monthly+"/test"+std::to_string(i)+".csv","fixture"));

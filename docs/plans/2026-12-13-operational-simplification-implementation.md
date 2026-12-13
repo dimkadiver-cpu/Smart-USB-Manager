@@ -33,6 +33,9 @@
 
 ## P2 — Operatore, data e interfaccia
 
+**Incremento:** P1/P2: corretto recupero PC di DONE prima del marker cleanup: ora riconcilia e verifica il lavoro invece di classificarlo come nessun lavoro. FieldTest storico resta invariato; conflitti/multipli restano bloccati. P2 introdotto contratto data civile gregoriana e fonte DEVICE/MANUAL, piano transazionale V2 con data e mese immutabili, replay/cleanup senza NTP e compatibilità lettura V1. Test host aggiunti (DONE, data, bisestili, retry e recupero); route attuali ancora V1, niente abilitazione data manuale operatore finché non è integrato il limite SMB e il contratto HTTP/UI. Nessun recupero automatico FAT ancora attivo. CI da verificare; nessun flash.
+
+
 - [ ] Qualificazione PC una sola volta admin su SD identificata; usare record P1. Reboot e browser diversi accedono senza login; cambio SD invalida permesso; verificare marker al mount e mantenere safe eject Windows. Test CSRF/revisione/ownership e negazione endpoint Hach.
 - [ ] Inventariare c3_access_policy.hpp, c3_field_routes.inc, c3_http_setup.inc e route inventory. Conservare auth dei segreti/OTA, limitazioni input e località. Sostituire percorso UI AP→STA per recupero storage con procedura eccezionale sulla connessione disponibile; eccezioni admin, nessun bypass HOLD. Non creare nuovi ruoli.
 - [ ] Definire contratto date: test calendario e bisestili, timezone Europe/Rome, clock trusted vs manuale, cambio mese durante job, replay legacy/nuovo. Validazione server; NTP assente data proposta/editabile e confermata nel riepilogo; non impostare ora globale. Fissare mese/payload/manifest/sorgenti nel job; mismatch su retry rifiutato.

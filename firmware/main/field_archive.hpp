@@ -1,6 +1,7 @@
 #pragma once
 #include "field_paths.hpp"
 #include "c3_raw_patch.hpp"
+#include "c3_backup_policy.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
@@ -268,12 +269,33 @@ inline string collision(const string &dir,const string &name,const vector<Item> 
     }
     return {};
 }
-inline bool load_plan(const string &work,const string &month,vector<Item> &plan,bool &had_old){
+// V1 is historical. V2 stores the accepted civil date/source in the same
+// immutable plan, before READY. Older firmware rejects V2 rather than
+// accidentally replaying it with a different destination.
+inline bool load_plan(const string &work,const string &month,vector<Item> &plan,bool &had_old,
+                      c3::ClosureDate *accepted=nullptr){
+    if(accepted)*accepted={};
     string data;if(!small(work+"/plan",data,8192))return false;
-    string prefix="V1\t"+month+"\t";
+    const bool v2=data.compare(0,3,"V2\t")==0;
+    string prefix=(v2?"V2\t":"V1\t")+month+"\t";
     if(data.compare(0,prefix.size(),prefix)!=0||data.size()<=prefix.size()+1)return false;
-    char prior=data[prefix.size()];if((prior!='0'&&prior!='1')||data[prefix.size()+1]!='\n')return false;
-    had_old=prior=='1';size_t at=prefix.size()+2;plan.clear();
+    char prior=data[prefix.size()];if(prior!='0'&&prior!='1')return false;
+    had_old=prior=='1';size_t at=prefix.size()+1;
+    if(v2){
+        // TAB, date (10), TAB, origin (D/M), LF.
+        if(data.size()<at+15||data[at]!='\t'||data[at+11]!='\t'||
+           (data[at+12]!='D'&&data[at+12]!='M')||data[at+13]!='\n')return false;
+        c3::ClosureDate date;
+        std::memcpy(date.date,data.data()+at+1,10);
+        date.source=data[at+12]=='D'?c3::ClosureDateSource::DEVICE:c3::ClosureDateSource::MANUAL;
+        if(!c3::valid_closure_date(date,month.c_str()))return false;
+        if(accepted)*accepted=date;
+        at+=14;
+    }else{
+        if(data[at]!='\n')return false;
+        ++at;
+    }
+    plan.clear();
     while(at<data.size()){
         size_t end=data.find('\n',at),tab=data.find('\t',at);
         if(end==string::npos||tab==string::npos||tab>=end||plan.size()>=MAX_FILES)return false;
@@ -287,10 +309,13 @@ inline bool load_plan(const string &work,const string &month,vector<Item> &plan,
 // Returns a stable status string, never reports success after partial work.
 inline const char *run(const string &root,const string &job,const string &month,const string &payload,
                        bool (*stop)(int)=nullptr,Mode mode=Mode::FIELD_TEST,
-                       const Corrections &corrections={},void (*trace)(const char *)=nullptr){
+                       const Corrections &corrections={},void (*trace)(const char *)=nullptr,
+                       const c3::ClosureDate *accepted=nullptr){
     if(trace)trace("VALIDATING_TRANSACTION");
     if(!test_marker(root,mode))return "TEST_MARKER_REQUIRED";
     if(mode==Mode::PC_WORKFLOW&&!absent(cleanup_marker(root)))return "CLEANUP_PENDING";
+    if(accepted&&(mode!=Mode::PC_WORKFLOW||!c3::valid_closure_date(*accepted,month.c_str())))
+        return "INVALID_CLOSURE_DATE";
     string edits_manifest;
     if(!valid_job(job)||!valid_month(month)||!payload_ok(payload)||
        !corrections_manifest(corrections,edits_manifest)||
@@ -314,7 +339,10 @@ inline const char *run(const string &root,const string &job,const string &month,
         if(trace)trace("STAGING_FILES");
         if(!mkdir_ok(work)||!mkdir_ok(work+"/raw")||
            (!corrections.empty()&&!mkdir_ok(work+"/corrected")))return "WORK_ERROR";
-        string manifest="V1\t"+month+"\t"+(had_old?"1\n":"0\n");
+        string manifest=(accepted?"V2\t":"V1\t")+month+"\t"+(had_old?"1":"0");
+        if(accepted)manifest+="\t"+string(accepted->date)+"\t"+
+            (accepted->source==c3::ClosureDateSource::DEVICE?"D":"M");
+        manifest+="\n";
         for(const auto &name:list){
             string target=collision(raw,name,plan);if(target.empty())return "COLLISION";
             if(!copy_new(src+"/"+name,work+"/raw/"+name))return "STAGE_RAW_ERROR";
@@ -330,9 +358,10 @@ inline const char *run(const string &root,const string &job,const string &month,
         if(!close_write(f,good)||!header_ok(work+"/new")||!save(work+"/ready","READY\n"))return "STAGE_NEW_ERROR";
     }
     if(trace)trace("VERIFYING_STAGING");
-    string saved,ready;
+    string saved,ready;c3::ClosureDate stored_date;
     if(!small(work+"/ready",ready,16)||ready!="READY\n"||
-       !small(work+"/payload",saved,MAX_PAYLOAD)||saved!=payload||!load_plan(work,month,plan,had_old))return "INCOMPLETE_OR_CONFLICTING_JOB";
+       !small(work+"/payload",saved,MAX_PAYLOAD)||saved!=payload||!load_plan(work,month,plan,had_old,&stored_date))return "INCOMPLETE_OR_CONFLICTING_JOB";
+    if(accepted&&!c3::same_closure_date(*accepted,stored_date))return "CLOSURE_DATE_CONFLICT";
     if(mode==Mode::PC_WORKFLOW){
         string stored;
         if(!small(work+"/edits",stored,32768)||stored!=edits_manifest)return "EDIT_MANIFEST_CONFLICT";
@@ -455,10 +484,12 @@ inline bool find_pending(const string &root,Mode mode,vector<PendingJob> &out){
         if(!small(work+"/ready",ready,16)||ready!="READY\n"){good=false;break;}
         if(!absent(work+"/done")){
             if(!small(work+"/done",done,16)||done!="DONE\n"){good=false;break;}
-        }else{
-            if(!out.empty()||!test_marker(root,mode)){good=false;break;}
-            out.push_back({root,n,mode});
+            if(mode==Mode::FIELD_TEST)continue; // retained historical evidence
         }
+        // PC DONE before cleanup is not "no work": re-verify the published
+        // outputs against the staged plan before removing temporary copies.
+        if(!out.empty()||!test_marker(root,mode)){good=false;break;}
+        out.push_back({root,n,mode});
     }
     if(closedir(d)!=0)good=false;
     return good;
@@ -549,7 +580,8 @@ inline const char *recover_pc_work(const string &root){
     const auto &p=pending.front();
     const string work=work_root(p.root,p.mode)+"/"+p.job;
     string plan,payload;
-    if(!small(work+"/plan",plan,8192)||plan.size()<12||plan.compare(0,3,"V1\t")||
+    if(!small(work+"/plan",plan,8192)||plan.size()<12||
+       (plan.compare(0,3,"V1\t")&&plan.compare(0,3,"V2\t"))||
        !small(work+"/payload",payload,MAX_PAYLOAD))return "RECOVERY_PLAN_INVALID";
     const string month=plan.substr(3,7);
     Corrections corrections;

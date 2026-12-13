@@ -20,6 +20,40 @@ inline int month_index(const char *s){
     const int m=(s[5]-'0')*10+s[6]-'0';
     return y>=1&&m>=1&&m<=12?y*12+m-1:-1;
 }
+// SPEC 05 date contract. The source is assigned by the trusted server, not
+// chosen by a client. Civil date is independent of report/measurement dates.
+enum class ClosureDateSource { LEGACY, DEVICE, MANUAL };
+struct ClosureDate {
+    char date[11]{};
+    ClosureDateSource source=ClosureDateSource::LEGACY;
+};
+inline bool valid_civil_date(const char *s){
+    if(!s||std::strlen(s)!=10||s[4]!='-'||s[7]!='-')return false;
+    for(int i=0;i<10;++i)if(i!=4&&i!=7&&(s[i]<'0'||s[i]>'9'))return false;
+    const unsigned y=(s[0]-'0')*1000+(s[1]-'0')*100+(s[2]-'0')*10+s[3]-'0';
+    const unsigned m=(s[5]-'0')*10+s[6]-'0',d=(s[8]-'0')*10+s[9]-'0';
+    if(y==0||m<1||m>12||d<1)return false;
+    constexpr unsigned days[]={31,28,31,30,31,30,31,31,30,31,30,31};
+    return d<=days[m-1]+unsigned(m==2&&y%4==0&&(y%100!=0||y%400==0));
+}
+inline bool valid_closure_date(const ClosureDate &v,const char *month){
+    return (v.source==ClosureDateSource::DEVICE||v.source==ClosureDateSource::MANUAL)&&
+        v.date[10]==0&&valid_civil_date(v.date)&&month_index(month)>=0&&
+        std::strncmp(v.date,month,7)==0;
+}
+inline bool same_closure_date(const ClosureDate &a,const ClosureDate &b){
+    return a.source==b.source&&std::memcmp(a.date,b.date,sizeof(a.date))==0;
+}
+inline bool resolve_closure_date(const char *trusted,const char *confirmed_manual,
+                                ClosureDate &out){
+    out={};
+    const bool device=trusted&&*trusted;
+    const char *selected=device?trusted:confirmed_manual;
+    if(!valid_civil_date(selected))return false;
+    std::memcpy(out.date,selected,10);
+    out.source=device?ClosureDateSource::DEVICE:ClosureDateSource::MANUAL;
+    return true;
+}
 // Operator closure uses the current synchronized local month. A prepared
 // retry is checked against its durable plan by the archive engine instead.
 inline bool closure_month_allowed(const char *requested,const char *synced,bool retry,bool test_admin){
