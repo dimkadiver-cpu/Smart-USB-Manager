@@ -1,0 +1,279 @@
+#pragma once
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <memory>
+#include <new>
+
+// Conservative read-only FAT32 structural auditor for disposable PC media.
+// Not a filesystem repair utility or a proof of file content authenticity.
+// Unsupported layout, damaged/dirty flags, allocation ambiguity, IO/resource
+// limits all mean "no automatic recovery". Never format or write sectors.
+namespace smartusb::c3::fat32 {
+enum class Result { VERIFIED, UNSUPPORTED, INCONSISTENT, IO_ERROR, RESOURCE_LIMIT };
+struct Source {
+    uint64_t sectors=0; // 512-byte logical sectors only
+    bool (*read)(void *,uint32_t,uint8_t *)=nullptr;
+    void *context=nullptr;
+};
+constexpr uint32_t max_clusters=1048576, max_reads=65536;
+constexpr size_t name_slots=4096, max_names=name_slots/2, max_depth=12;
+inline uint16_t le16(const uint8_t *p){return uint16_t(p[0])|(uint16_t(p[1])<<8);}
+inline uint32_t le32(const uint8_t *p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);}
+inline bool signature(const uint8_t *p){return p[510]==0x55&&p[511]==0xaa;}
+inline bool eoc(uint32_t v){return v>=0x0ffffff8u&&v<=0x0fffffffu;}
+class Auditor {
+public:
+    explicit Auditor(Source s):source_(s){}
+    Result run(){
+        if(!source_.read||!source_.sectors||source_.sectors>0xffffffffull)return Result::UNSUPPORTED;
+        if(!geometry())return result_;
+        used_.reset(new(std::nothrow) uint8_t[(clusters_+7)/8]());
+        names_.reset(new(std::nothrow) uint64_t[name_slots]());
+        if(!used_||!names_)return Result::RESOURCE_LIMIT;
+        uint32_t first=0,second=0;
+        if(!fat(0,first)||!fat(1,second))return result_;
+        if(first!=(0x0fffff00u|media_)||second!=0x0fffffffu)
+            return Result::INCONSISTENT; // includes FAT dirty/hard-error flags
+        if(!walk())return result_;
+        // Every allocated cluster must be reachable exactly once; mirror
+        // equality is checked on every FAT sector used by this loop.
+        for(uint32_t c=2;c<=last_;++c){
+            uint32_t value=0;if(!fat(c,value))return result_;
+            if(value==0){if(marked(c))return Result::INCONSISTENT;}
+            else if(!(valid_cluster(value)||eoc(value))||!marked(c))return Result::INCONSISTENT;
+        }
+        return Result::VERIFIED;
+    }
+private:
+    struct Frame {
+        uint32_t start=0,parent=0,cluster=0,slot=0;
+        bool end=false,dot=false,dotdot=false,label=false;
+    };
+    Source source_;
+    Result result_=Result::INCONSISTENT;
+    uint32_t base_=0,reserved_=0,fat_sectors_=0,spc_=0,clusters_=0,last_=0,root_=0,media_=0;
+    uint64_t data_=0;
+    uint32_t reads_=0;
+    alignas(4) uint8_t sector_[512]{},mirror_[512]{},dir_[512]{},fat_[512]{};
+    uint32_t fat_cached_=0xffffffffu,dir_cached_=0xffffffffu;
+    std::unique_ptr<uint8_t[]> used_;
+    std::unique_ptr<uint64_t[]> names_;
+    size_t names_count_=0;
+    std::array<Frame,max_depth> frames_{};
+    std::array<uint16_t,260> lfn_{};
+    unsigned lfn_count_=0,lfn_next_=0;
+    uint8_t lfn_sum_=0;
+    bool fail(Result r=Result::INCONSISTENT){result_=r;return false;}
+    bool read(uint64_t lba,uint8_t *out){
+        if(lba>=source_.sectors||lba>0xffffffffull)return fail();
+        if(++reads_>max_reads)return fail(Result::RESOURCE_LIMIT);
+        return source_.read(source_.context,uint32_t(lba),out)||fail(Result::IO_ERROR);
+    }
+    static bool bpb_candidate(const uint8_t *p){
+        return signature(p)&&(p[0]==0xe9||(p[0]==0xeb&&p[2]==0x90))&&
+            le16(p+11)==512&&le16(p+17)==0&&le16(p+22)==0&&le32(p+36)!=0;
+    }
+    bool geometry(){
+        if(!read(0,sector_))return false;
+        uint64_t extent=source_.sectors;
+        if(!bpb_candidate(sector_)){
+            if(!signature(sector_))return fail(Result::UNSUPPORTED);
+            unsigned found=0;
+            for(unsigned i=0;i<4;++i){
+                const auto *p=sector_+446+16*i;
+                if(!p[4]){
+                    for(unsigned j=0;j<16;++j)if(p[j])return fail(Result::UNSUPPORTED);
+                    continue;
+                }
+                if(++found!=1||(p[0]!=0&&p[0]!=0x80)||(p[4]!=0x0b&&p[4]!=0x0c))
+                    return fail(Result::UNSUPPORTED);
+                base_=le32(p+8);extent=le32(p+12);
+                if(!base_||!extent||uint64_t(base_)+extent>source_.sectors)return fail();
+            }
+            if(found!=1)return fail(Result::UNSUPPORTED);
+            if(!read(base_,sector_))return false;
+            if(!bpb_candidate(sector_))return fail(Result::UNSUPPORTED);
+        }
+        spc_=sector_[13];reserved_=le16(sector_+14);fat_sectors_=le32(sector_+36);
+        const uint32_t total=le32(sector_+32);
+        root_=le32(sector_+44);media_=sector_[21];
+        const uint32_t fsinfo=le16(sector_+48),backup=le16(sector_+50);
+        if(!spc_||spc_>128||(spc_&(spc_-1))||reserved_<2||sector_[16]!=2||
+           le16(sector_+19)!=0||le16(sector_+40)!=0||le16(sector_+42)!=0||
+           le32(sector_+28)!=base_||media_<0xf0||
+           !fsinfo||fsinfo>=reserved_||!backup||backup>=reserved_||backup==fsinfo)
+            return fail(Result::UNSUPPORTED);
+        const uint64_t overhead=uint64_t(reserved_)+2ull*fat_sectors_;
+        if(total>extent||total<=overhead)return fail();
+        clusters_=uint32_t((total-overhead)/spc_);
+        if(clusters_<65525)return fail(Result::UNSUPPORTED);
+        if(clusters_>max_clusters)return fail(Result::RESOURCE_LIMIT);
+        last_=clusters_+1;data_=uint64_t(base_)+overhead;
+        if(!valid_cluster(root_)||uint64_t(fat_sectors_)*512<4ull*(clusters_+2))return fail();
+        // Backup BPB must agree. FSInfo hints are not trusted as allocation
+        // evidence, but its canonical signatures must be readable.
+        if(!read(uint64_t(base_)+backup,mirror_))return false;
+        if(!bpb_candidate(mirror_)||std::memcmp(sector_+11,mirror_+11,79))return fail();
+        if(!read(uint64_t(base_)+fsinfo,mirror_))return false;
+        if(le32(mirror_)!=0x41615252u||le32(mirror_+484)!=0x61417272u||
+           le32(mirror_+508)!=0xaa550000u)return fail();
+        return true;
+    }
+    bool valid_cluster(uint32_t c)const{return c>=2&&c<=last_;}
+    bool fat(uint32_t c,uint32_t &value){
+        if(c>last_)return fail();
+        const uint32_t i=c/128;
+        if(i>=fat_sectors_)return fail();
+        if(i!=fat_cached_){
+            if(!read(uint64_t(base_)+reserved_+i,fat_)||
+               !read(uint64_t(base_)+reserved_+fat_sectors_+i,mirror_))return false;
+            if(std::memcmp(fat_,mirror_,512))return fail();
+            fat_cached_=i;
+        }
+        value=le32(fat_+4*(c%128))&0x0fffffffu;return true;
+    }
+    bool marked(uint32_t c)const{return (used_[(c-2)/8]&(1u<<((c-2)%8)))!=0;}
+    bool mark(uint32_t c){
+        if(!valid_cluster(c)||marked(c))return fail();
+        used_[(c-2)/8]|=uint8_t(1u<<((c-2)%8));return true;
+    }
+    bool file(uint32_t c,uint32_t bytes){
+        if(!bytes)return c==0||fail();
+        const uint64_t cluster_bytes=uint64_t(spc_)*512;
+        const uint64_t count=(uint64_t(bytes)+cluster_bytes-1)/cluster_bytes;
+        if(count>clusters_)return fail();
+        for(uint64_t i=0;i<count;++i){
+            uint32_t next=0;if(!mark(c)||!fat(c,next))return false;
+            if(i+1==count)return eoc(next)||fail();
+            if(!valid_cluster(next))return fail();
+            c=next;
+        }
+        return fail();
+    }
+    static char upper(char c){return c>='a'&&c<='z'?char(c-'a'+'A'):c;}
+    static bool equal_fold(const char *a,const char *b){
+        while(*a&&*b&&upper(*a)==upper(*b)){++a;++b;}
+        return !*a&&!*b;
+    }
+    bool remember(uint32_t parent,const char *name){
+        if(names_count_>=max_names)return fail(Result::RESOURCE_LIMIT);
+        uint64_t h=14695981039346656037ull;
+        for(unsigned i=0;i<4;++i){h^=uint8_t(parent>>(8*i));h*=1099511628211ull;}
+        for(;*name;++name){h^=uint8_t(upper(*name));h*=1099511628211ull;}
+        if(!h)h=1;
+        size_t slot=size_t(h)&(name_slots-1);
+        for(size_t n=0;n<name_slots;++n,slot=(slot+1)&(name_slots-1)){
+            if(names_[slot]==h)return fail(); // collision is conservative
+            if(!names_[slot]){names_[slot]=h;++names_count_;return true;}
+        }
+        return fail(Result::RESOURCE_LIMIT);
+    }
+    static bool short_char(uint8_t c){
+        return c>=33&&c<=126&&!std::strchr("\"*+,./:;<=>?[\\]|",int(c));
+    }
+    bool short_name(const uint8_t *e,char (&out)[13]){
+        size_t n=0;
+        for(unsigned part=0;part<2;++part){
+            bool padded=false;const unsigned start=part?8:0,end=part?11:8;
+            size_t before=n;
+            for(unsigned i=start;i<end;++i){
+                if(e[i]==' '){padded=true;continue;}
+                if(padded||!short_char(e[i]))return fail(Result::UNSUPPORTED);
+                if(part&&n==before)out[n++]='.';
+                out[n++]=char(e[i]);
+            }
+            if(!part&&!n)return fail();
+        }
+        out[n]=0;return true;
+    }
+    static bool dot_name(const uint8_t *e,bool two){
+        if(e[0]!='.'||e[1]!=(two?'.':' '))return false;
+        for(unsigned i=2;i<11;++i)if(e[i]!=' ')return false;
+        return true;
+    }
+    bool long_entry(const uint8_t *e){
+        const unsigned ordinal=e[0]&31u;const bool first=(e[0]&0x40)!=0;
+        if((e[0]&0xa0)||!ordinal||ordinal>20||e[12]||le16(e+26))return fail();
+        if(first){
+            if(lfn_count_)return fail();
+            lfn_count_=lfn_next_=ordinal;lfn_sum_=e[13];lfn_.fill(0xffff);
+        }
+        if(!lfn_count_||ordinal!=lfn_next_||e[13]!=lfn_sum_)return fail();
+        constexpr unsigned offsets[]={1,3,5,7,9,14,16,18,20,22,24,28,30};
+        for(unsigned j=0;j<13;++j)lfn_[(ordinal-1)*13+j]=le16(e+offsets[j]);
+        --lfn_next_;return true;
+    }
+    bool consume_long(const uint8_t *e,char (&out)[256]){
+        out[0]=0;if(!lfn_count_)return true;
+        uint8_t sum=0;for(unsigned i=0;i<11;++i)sum=uint8_t((sum>>1)|((sum&1u)<<7))+e[i];
+        if(lfn_next_||sum!=lfn_sum_)return fail();
+        size_t n=0;bool end=false;
+        for(unsigned i=0;i<lfn_count_*13;++i){
+            const auto c=lfn_[i];
+            if(end){if(c!=0xffff)return fail();continue;}
+            if(!c){end=true;continue;}
+            if(c<32||c>126||std::strchr("\"*/:<>?\\|",int(c)))return fail(Result::UNSUPPORTED);
+            if(n>=255)return fail(Result::UNSUPPORTED);
+            out[n++]=char(c);
+        }
+        lfn_count_=lfn_next_=0;
+        if(!n||out[n-1]==' '||out[n-1]=='.')return fail();
+        out[n]=0;return true;
+    }
+    bool walk(){
+        size_t depth=1;frames_[0]={root_,0,root_,0,false,false,false,false};
+        if(!mark(root_))return false;
+        while(depth){
+            auto &f=frames_[depth-1];
+            if(f.end||f.slot>=spc_*16){
+                uint32_t next=0;if(!fat(f.cluster,next))return false;
+                if(eoc(next)){
+                    if(lfn_count_||(depth>1&&(!f.dot||!f.dotdot)))return fail();
+                    --depth;continue;
+                }
+                if(!mark(next))return false;
+                f.cluster=next;f.slot=0;continue;
+            }
+            const uint64_t lba=data_+uint64_t(f.cluster-2)*spc_+f.slot/16;
+            if(lba!=dir_cached_){
+                if(!read(lba,dir_))return false;
+                dir_cached_=uint32_t(lba);
+            }
+            const auto *e=dir_+(f.slot%16)*32;++f.slot;
+            if(e[0]==0){if(lfn_count_)return fail();f.end=true;continue;}
+            if(e[0]==0xe5){if(lfn_count_)return fail();continue;}
+            const uint8_t attr=e[11];
+            if(attr==0x0f){if(!long_entry(e))return false;continue;}
+            if(attr&0xc0)return fail();
+            const uint32_t first=(uint32_t(le16(e+20))<<16)|le16(e+26),size=le32(e+28);
+            if(attr&8){
+                if(attr!=8||depth!=1||f.label||first||size||lfn_count_)return fail();
+                f.label=true;continue;
+            }
+            const bool dot=dot_name(e,false),dotdot=dot_name(e,true);
+            if(dot||dotdot){
+                if(depth==1||lfn_count_||attr!=0x10||size)return fail();
+                if(dot){if(f.dot||f.dotdot||first!=f.start)return fail();f.dot=true;}
+                else{
+                    if(!f.dot||f.dotdot||(first!=f.parent&&!(f.parent==root_&&first==0)))return fail();
+                    f.dotdot=true;
+                }
+                continue;
+            }
+            if(depth>1&&(!f.dot||!f.dotdot))return fail();
+            char alias[13]{},longname[256]{};
+            if(!short_name(e,alias)||!consume_long(e,longname)||!remember(f.start,alias))return false;
+            if(longname[0]&&!equal_fold(alias,longname)&&!remember(f.start,longname))return false;
+            if(attr&0x10){
+                if(size||!mark(first))return fail();
+                if(depth>=max_depth)return fail(Result::RESOURCE_LIMIT);
+                frames_[depth++]={first,f.start,first,0,false,false,false,false};
+            }else if(!file(first,size))return false;
+        }
+        return true;
+    }
+};
+inline Result verify(Source s){Auditor auditor(s);return auditor.run();}
+}

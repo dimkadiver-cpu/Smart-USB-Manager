@@ -1,5 +1,9 @@
 # Handoff — Smart USB Manager
 
+## SPEC 05 — Audit FAT32 read-only (13/12/2026)
+
+Aggiunto auditor puro limitato a FAT32 standard, 512 byte, due FAT mirror, singola partizione MBR o superfloppy, BPB/backup/FSInfo, flag puliti, albero directory ASCII e LFN, catene/dimensioni, cross-link, cluster orfani, limiti memoria/letture. Nessuna scrittura o riparazione. Test sintetici positivi e negativi. Non ancora collegato al boot in questo commit; verifica strutturale non equivale a prova del contenuto di ogni CSV o collaudo SD reale. Formati/nomi/volumi non supportati restano recupero guidato.
+
 ## SPEC 05 — Correzioni regressione e checkpoint
 
 CI 41d1e32/279d876/5935751: native test log mostra fallimento statico su vecchia dicitura `Backup non operativo`, non failure dei test NVS/filesystem; browser core 5935751 superato. Corrette asserzioni per nuovi contratti UI e firma callback; aggiunti test mancato commit di accettazione prima della pubblicazione e immutabilità mese per CID/job. CI del nuovo commit da verificare. Nessun flash.
