@@ -29,6 +29,13 @@ public:
         if(state==BoundaryState::VALID&&next.through==old.through)return true;
         return write(next);
     }
+    static bool consistent(BackupBoundary &b){
+        if(read(b)!=BoundaryState::VALID)return false;
+        BackupReceipt receipt;
+        const auto state=ReceiptNvs::read(receipt);
+        return state!=ReceiptState::INVALID&&
+            (state!=ReceiptState::VALID||receipt.month<=b.through);
+    }
     // Serialized SMB coordinator. Commit AND read back BEFORE any remote
     // mutation, including a partial upload. Old-month repeat copy is allowed.
     static bool begin_publication(const char *month){

@@ -24,6 +24,16 @@ static void c3_backup_init(){
     if(e!=ESP_ERR_NVS_NOT_FOUND)c3_backup_config_valid=e==ESP_OK&&smartusb::c3::decode_schedule(word,c3_backup_schedule);
     if(!c3_backup_config_valid)c3_backup_result="CONFIG_INVALID";
     else c3_backup_result=c3_backup_schedule.enabled?"WAITING":"DISABLED";
+    // Managed C3 never deletes smb_v1. An absent profile AND absent
+    // receipt establish no legacy C3 PC publication under this lifecycle.
+    // Unknown/corrupt previously configured history needs admin review.
+    using namespace smartusb::c3;
+    BackupBoundary bound;BackupReceipt receipt;SmbProfile previous;
+    if(BoundaryNvs::read(bound)==BoundaryState::UNKNOWN&&
+       c3_setup_store.smb(previous)==LoadState::ABSENT&&
+       ReceiptNvs::read(receipt)==ReceiptState::ABSENT)
+        BoundaryNvs::reconcile({-1});
+    smartusb::wipe_secret(&previous,sizeof(previous));
     setenv("TZ","CET-1CEST,M3.5.0,M10.5.0/3",1);tzset();
     esp_sntp_config_t cfg=ESP_NETIF_SNTP_DEFAULT_CONFIG_MULTIPLE(0,{});
     cfg.start=false;cfg.server_from_dhcp=true;cfg.wait_for_sync=false;cfg.sync_cb=c3_time_synced;
@@ -41,8 +51,8 @@ static void c3_clock_tick(){
         if(!c3_clock_active)c3_clock_accept=false;
     }
 }
-static bool c3_local_month(char (&out)[8],unsigned &day){
-    out[0]=0;day=0;
+static bool c3_local_date(char (&out)[11]){
+    out[0]=0;
     const uint32_t sync=c3_sync_second.load();
     const auto now=static_cast<uint32_t>(esp_timer_get_time()/1000000)+1;
     if(!c3_clock_active||!c3_sta_ready()||c3_trial.active()||
@@ -50,8 +60,13 @@ static bool c3_local_month(char (&out)[8],unsigned &day){
     const time_t stamp=time(nullptr);struct tm t{};
     if(!localtime_r(&stamp,&t)||t.tm_year<120||t.tm_year>199||
        t.tm_mon<0||t.tm_mon>11||t.tm_mday<1||t.tm_mday>31)return false;
-    day=static_cast<unsigned>(t.tm_mday);
-    return strftime(out,sizeof(out),"%Y-%m",&t)==7;
+    return strftime(out,sizeof(out),"%Y-%m-%d",&t)==10&&smartusb::c3::valid_civil_date(out);
+}
+static bool c3_local_month(char (&out)[8],unsigned &day){
+    out[0]=0;day=0;char date[11]{};
+    if(!c3_local_date(date))return false;
+    memcpy(out,date,7);out[7]=0;
+    day=unsigned(date[8]-'0')*10+unsigned(date[9]-'0');return true;
 }
 // Only called after SMB readback success. The record is descriptive and is
 // never used to bypass re-verification of files or authorize local removal.
@@ -147,6 +162,23 @@ static esp_err_t c3_backup_settings_post(httpd_req_t *req){
     if(!c3_field_admin(req)||!c3_header(req,"Content-Type","application/json"))
         return c3_reject(req,"403 Forbidden","Admin required");
     cJSON *root=field_read_json(req,160);
+    // Exceptional one-time reconciliation, same protected settings route.
+    // Administrator must inspect ALL former destinations, not merely receipt.
+    const auto *history=cJSON_GetObjectItemCaseSensitive(root,"history_through");
+    const auto *confirmed=cJSON_GetObjectItemCaseSensitive(root,"history_confirmed");
+    if(history||confirmed){
+        using namespace smartusb::c3;
+        const bool valid=cJSON_IsObject(root)&&cJSON_GetArraySize(root)==2&&
+            cJSON_IsString(history)&&cJSON_IsTrue(confirmed)&&
+            (!*history->valuestring||month_index(history->valuestring)>=12);
+        const int through=valid&&*history->valuestring?month_index(history->valuestring):-1;
+        if(root)cJSON_Delete(root);
+        if(!valid||ownership.busy()||ownership.failed())
+            return c3_reject(req,"409 Conflict","Explicit inspected backup history required");
+        if(!BoundaryNvs::reconcile({through}))
+            return c3_reject(req,"409 Conflict","Backup history conflicts or NVS uncertain");
+        return c3_response(req,"200 OK","Backup history reconciled; boundary cannot decrease");
+    }
     const auto *enabled=cJSON_GetObjectItemCaseSensitive(root,"enabled");
     const auto *day=cJSON_GetObjectItemCaseSensitive(root,"day");
     const bool valid=cJSON_IsObject(root)&&cJSON_GetArraySize(root)==2&&cJSON_IsBool(enabled)&&

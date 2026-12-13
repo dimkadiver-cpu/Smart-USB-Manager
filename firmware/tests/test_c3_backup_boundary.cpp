@@ -34,7 +34,7 @@ int main(){
     assert(ReceiptNvs::save({jan,0})); // receipt from a later legacy publication
     assert(!BoundaryNvs::begin_publication("2027-02"));
     assert(BoundaryNvs::reconcile({jan}));
-    fake_nvs::values["backup_max_v1"][7]=0;
+    fake_nvs::values["backup_max_v1"][6]=0;
     assert(BoundaryNvs::read(b)==BoundaryState::INVALID);
     assert(!BoundaryNvs::begin_publication("2027-02")&&!BoundaryNvs::reconcile({jan}));
     assert(!decode_boundary(0,b)&&!encode_boundary({0}));

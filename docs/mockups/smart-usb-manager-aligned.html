@@ -930,18 +930,19 @@ operationDialog.addEventListener("cancel",e=>{e.preventDefault();finishOperation
 $("#field-operation-form").addEventListener("submit",e=>{
   e.preventDefault();
   const input=$("#field-operation-month"),month=!$("#field-operation-month-label").hidden;
-  if(month&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.value)){input.setCustomValidity("Selezionare un mese valido");input.reportValidity();return;}
+  if(month&&!(input.type==="date"?/^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/:/^\d{4}-(0[1-9]|1[0-2])$/).test(input.value)){input.setCustomValidity("Selezionare una data valida");input.reportValidity();return;}
   finishOperation(month?input.value:true);
 });
 $("#field-operation-month").addEventListener("input",e=>e.target.setCustomValidity(""));
-function operationAsk(message,{title="Conferma operazione",month=null,accept="Conferma",notice=false}={}){
+function operationAsk(message,{title="Conferma operazione",month=null,date=null,accept="Conferma",notice=false}={}){
   if(operationResolve)return Promise.resolve(null);
   $("#field-operation-title").textContent=title;$("#field-operation-text").textContent=message;
-  const input=$("#field-operation-month");input.setCustomValidity("");input.value=month??"";input.required=month!==null;
-  $("#field-operation-month-label").hidden=month===null;
+  const input=$("#field-operation-month");input.setCustomValidity("");input.type=date!==null?"date":"month";input.value=date??month??"";input.required=date!==null||month!==null;
+  $("#field-operation-month-label").firstChild.textContent=date!==null?"Data di chiusura ":"Mese ";
+  $("#field-operation-month-label").hidden=date===null&&month===null;
   $("#field-operation-accept").textContent=accept;$("#field-operation-cancel").hidden=notice;
   operationFocus=document.activeElement;
-  return new Promise(resolve=>{operationResolve=resolve;operationDialog.showModal();(month!==null?input:notice?$("#field-operation-accept"):$("#field-operation-cancel")).focus();});
+  return new Promise(resolve=>{operationResolve=resolve;operationDialog.showModal();(date!==null||month!==null?input:notice?$("#field-operation-accept"):$("#field-operation-cancel")).focus();});
 }
 async function appConfirm(message){return (await operationAsk(message))===true;}
 function appMonth(message,value){return operationAsk(message,{title:"Mese di archiviazione",month:value,accept:"Continua"});}
@@ -1527,6 +1528,9 @@ const backupSettings=settingsSection("Backup SMB mensile","Backup di collaudo: d
 const c3BackupPanel=document.createElement("div");c3BackupPanel.hidden=true;
 c3BackupPanel.innerHTML='<div class="lab-fields"><label class="check"><input id="c3-backup-enabled" type="checkbox"> Backup mensile automatico (PC test)</label><label>Giorno del mese<input id="c3-backup-day" type="number" min="1" max="28" value="5"></label><button id="c3-backup-load" type="button" class="btn quiet">Carica configurazione</button><button id="c3-backup-save" type="button" class="btn primary" disabled>Salva pianificazione</button></div><div class="lab-fields"><label>Mese di prova<input id="c3-backup-test-month" type="month"></label><button id="c3-backup-now" type="button" class="btn secondary" disabled>Verifica copia SMB (PC test)</button></div><p id="c3-backup-status" role="status" class="small muted"></p>';
 backupSettings.append(c3BackupPanel);let c3BackupLoaded=false;
+const historyPanel=document.createElement("div");historyPanel.className="lab-fields";historyPanel.hidden=true;
+historyPanel.innerHTML='<p class="small">Solo migrazione: verificare tutte le destinazioni SMB precedenti, anche copie parziali. Indicare il mese massimo interessato, oppure lasciare vuoto se nessuna pubblicazione è mai iniziata.</p><label>Ultimo mese interessato<input id="c3-history-through" type="month"></label><button id="c3-history-save" type="button" class="btn secondary">Conferma storico SMB</button>';
+c3BackupPanel.append(historyPanel);
 const reportSettings=settingsSection("Report Manager","Configurare soglie e valori approvati dal laboratorio. NTU fissa. Operatore e ordinamento corrente restano nella schermata Misurazioni; alias e titolo personalizzato non disponibili.");
 settingsFields(reportSettings,["print-date","print-signature"]);
 reportSettings.append(analytic);
@@ -1579,6 +1583,8 @@ function secureRender(){
   c3RecoveryPanel.hidden=!c3Mode()||field.status?.consultation_interrupted!==true;
   $("#c3-recover-test").disabled=!logged||!n||n.via_sta!==false||secureBusy||o?.lease===true;
   c3BackupPanel.hidden=!c3Mode();
+  historyPanel.hidden=field.status?.backup_history_known!==false;
+  $("#c3-history-save").disabled=!logged||secureBusy;
   $("#c3-backup-load").disabled=!logged||secureBusy;
   $("#c3-backup-save").disabled=!logged||secureBusy||!c3BackupLoaded;
   $("#c3-backup-now").disabled=!logged||secureBusy||!field.status?.pc_workflow||field.owner!=="FIRMWARE";
@@ -1755,6 +1761,12 @@ $("#secure-tls-cancel").addEventListener("click",()=>void secureExclusive(async(
   if(c3Mode())return;
   const r=await secureRequest("/api/admin/tls/cancel","POST");secureMessage(r.ok?"Preparazione annullata.":"Annullamento non verificato.");
 }));
+$("#c3-history-save").addEventListener("click",()=>void secureExclusive(async()=>{
+  const month=$("#c3-history-through").value;
+  if(!await appConfirm("Confermi di avere verificato tutte le destinazioni SMB precedenti, comprese copie parziali? "+(month?"Mese massimo: "+month:"Nessuna pubblicazione precedente.")+" Il limite non potrà diminuire."))return;
+  const r=await secureRequest("/api/admin/backup/settings","POST",JSON.stringify({history_through:month,history_confirmed:true}),"application/json");
+  secureMessage(r.status+" "+await r.text());void fieldRefresh();
+}));
 $("#c3-backup-load").addEventListener("click",()=>void secureExclusive(async()=>{
   const r=await secureRequest("/api/admin/backup/settings");if(!r.ok)throw Error("Configurazione backup");
   const v=await r.json();c3BackupLoaded=v.valid===true;
@@ -1860,12 +1872,23 @@ closeTest.addEventListener("click",async()=>{
     if(!closePending){
       if(!field.revision||!state.report||!state.files.length)throw Error("Caricare e confermare i CSV dal dispositivo.");
       const epoch=state.epoch,report=state.report,rev=field.revision;
-      const operator=c3Mode()&&field.status?.operator_pc_ready&&field.status?.clock_ready;
-      if(field.status?.operator_pc_ready&&!operator&&!secureCsrf)throw Error("Ora NTP non confermata: chiusura operatore sospesa. Per il solo collaudo con mese manuale accedere come amministratore.");
-      const month=operator?field.status.local_month:await appMonth("Mese di archiviazione (YYYY-MM) — solo prova amministratore",field.status?.local_month||$("#print-date").value.slice(0,7));
-      if(month===null)return;
+      const operator=c3Mode()&&field.status?.operator_pc_ready;
+      if(field.status?.backup_history_known!==true)throw Error("Storico SMB da verificare una sola volta nelle impostazioni Backup SMB.");
+      const summary="Archiviare "+state.files.length+" CSV della SD di prova, con i soli risultati selezionati ("+report.counts.included+") e "+report.corrections.length+" correzioni ID confermate? Non usare sul TL2310.";
+      let closureDate;
+      if(field.status?.clock_ready&&field.status?.local_date){
+        closureDate=field.status.local_date;
+        if(!await appConfirm(summary+"\nDestinazione: "+closureDate.slice(0,7)+" · Data dispositivo: "+closureDate))return;
+      }else{
+        const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+        const part=k=>parts.find(p=>p.type===k)?.value;
+        const proposed=part("year")+"-"+part("month")+"-"+part("day");
+        closureDate=await operationAsk(summary+"\nOra del dispositivo non verificata. Confermare la data di chiusura: il mese scelto determina la destinazione.",{title:"Archivia e torna in acquisizione",date:proposed,accept:"Conferma archiviazione"});
+        if(closureDate===null)return;
+      }
+      const month=closureDate.slice(0,7);
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error("Mese non valido");
-      if(!await appConfirm("Archiviare "+state.files.length+" CSV della SD di prova, con i soli risultati selezionati ("+report.counts.included+") e "+report.corrections.length+" correzioni ID confermate? Non usare sul TL2310."))return;
+      if(field.status?.backup_through&&month<=field.status.backup_through)throw Error("Mese già interessato da una pubblicazione SMB. CSV conservati.");
       if(field.commanding||field.loading||field.owner!=="FIRMWARE"||field.status?.revision!==rev||state.epoch!==epoch||state.report!==report)throw Error("Stato o report cambiato: ricontrollare prima di archiviare");
       field.commanding=true;++field.refreshSeq;fieldSyncView(false);
       phase="verifica elenco";fieldMsg("Verifica dei CSV in corso…");
@@ -1889,7 +1912,7 @@ closeTest.addEventListener("click",async()=>{
       const corrections=[...byFile].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,edits])=>({name,edits:edits.sort((a,b)=>a.recordIndex-b.recordIndex)}));
       const payload=serializeCumulative(report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:reportValue("print-site"),asset:reportValue("print-asset")});
       const job=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,"0")).join("");
-      const body=JSON.stringify({job,month,payload,sources,corrections});
+      const body=JSON.stringify({job,month,closureDate,dateConfirmed:true,payload,sources,corrections});
       if(new TextEncoder().encode(body).length>49152)throw Error("Chiusura oltre limite del collaudo");
       closePending={rev,body,operator};
     }else if(!await appConfirm("Ripetere esattamente il lavoro persistente precedente?"))return;

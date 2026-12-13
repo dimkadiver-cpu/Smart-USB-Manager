@@ -92,7 +92,18 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         pc_workflow=smartusb::archive_test::test_marker("/sd",smartusb::archive_test::Mode::PC_WORKFLOW);
         ownership.end_io();
     }
-    char current[8]{};unsigned day=0;const bool clock=c3_local_month(current,day);
+    char current[8]{},today[11]{};
+    const bool clock=c3_local_date(today);
+    if(clock)memcpy(current,today,7);
+    BackupBoundary boundary;
+    const bool history_known=BoundaryNvs::consistent(boundary);
+    char backup_through[8]{};
+    if(history_known&&boundary.through>=12){
+        const unsigned y=unsigned(boundary.through/12),m=unsigned(boundary.through%12+1);
+        backup_through[0]=char('0'+y/1000);backup_through[1]=char('0'+y/100%10);
+        backup_through[2]=char('0'+y/10%10);backup_through[3]=char('0'+y%10);
+        backup_through[4]='-';backup_through[5]=char('0'+m/10);backup_through[6]=char('0'+m%10);
+    }
     char last_verified[8]{};
     BackupReceipt receipt;
     const auto receipt_state=ReceiptNvs::read(receipt);
@@ -108,7 +119,7 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         last_verified[6]=char('0'+month%10);
     }
     char body[1500]{};
-    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u}",
+    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"local_date\":\"%s\",\"backup_history_known\":%s,\"backup_through\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u}",
         owner_name(),ownership.busy()?"true":"false",ownership.failed()?"true":"false",
         ip,sta?"true":"false",ap?"true":"false",c3_trial.active()?"true":"false",
         c3_net_result,runtime_storage_allowed?"true":"false",
@@ -121,7 +132,7 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         runtime_storage_allowed?"false":"true",c3_button_available?"true":"false",
         static_cast<unsigned long>(field_revision),
         !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false",pc_workflow?"true":"false",
-        c3_pc_operator_ready()?"true":"false",clock?"true":"false",current,c3_backup_result,c3_backup_month,last_verified,
+        c3_pc_operator_ready()?"true":"false",clock?"true":"false",current,today,history_known?"true":"false",backup_through,c3_backup_result,c3_backup_month,last_verified,
         static_cast<unsigned long>(receipt.epoch),receipt_state==ReceiptState::INVALID?"true":"false",
         c3_close_stage,c3_close_result,c3_close_attempts,int(esp_reset_reason()),
         unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(esp_get_free_heap_size()));
@@ -258,23 +269,46 @@ static esp_err_t c3_pc_close(httpd_req_t *req){
     const auto *payload=cJSON_GetObjectItemCaseSensitive(root,"payload");
     Corrections corrections;
     const char *result="INVALID_REQUEST";
-    char synced_month[8]{};unsigned synced_day=0;
-    c3_local_month(synced_month,synced_day);
+    using namespace smartusb::c3;
+    const auto *date=cJSON_GetObjectItemCaseSensitive(root,"closureDate");
+    const auto *confirmed=cJSON_GetObjectItemCaseSensitive(root,"dateConfirmed");
+    const bool dated=cJSON_IsString(date)&&cJSON_IsTrue(confirmed);
     const bool existing_job=cJSON_IsString(job)&&valid_job(job->valuestring)&&
         !absent(work_root("/sd",Mode::PC_WORKFLOW)+"/"+job->valuestring);
-    const bool month_ok=cJSON_IsString(month)&&smartusb::c3::closure_month_allowed(
-        month->valuestring,synced_month,existing_job,!c3_operator_command(req));
+    ClosureDate accepted;
+    const ClosureDate *persist_date=nullptr;
+    const char *date_error=nullptr;
+    if(!cJSON_IsString(month)||month_index(month->valuestring)<0)date_error="INVALID_MONTH";
+    else if(existing_job){
+        // Retry accepts only the original plan, independent of current NTP.
+        vector<Item> plan;bool old=false;
+        if(!load_plan(work_root("/sd",Mode::PC_WORKFLOW)+"/"+job->valuestring,
+                      month->valuestring,plan,old,&accepted))date_error="CLOSURE_PLAN_CONFLICT";
+        else if(accepted.source==ClosureDateSource::LEGACY){
+            if(date||confirmed)date_error="CLOSURE_DATE_CONFLICT";
+        }else if(!dated||strcmp(date->valuestring,accepted.date))date_error="CLOSURE_DATE_CONFLICT";
+        else persist_date=&accepted;
+    }else{
+        char trusted[11]{};c3_local_date(trusted);
+        BackupBoundary boundary;
+        if(!dated||!resolve_closure_date(trusted,date->valuestring,accepted)||
+           !valid_closure_date(accepted,month->valuestring)||
+           strcmp(date->valuestring,accepted.date))date_error="CLOSURE_DATE_REQUIRED_OR_CHANGED";
+        else if(!BoundaryNvs::consistent(boundary))date_error="BACKUP_HISTORY_REQUIRED";
+        else if(!new_closure_after_boundary(month->valuestring,boundary))date_error="BACKUP_MONTH_CONFLICT";
+        else persist_date=&accepted;
+    }
     c3_close_trace("VALIDATING_JSON");
-    if(!cJSON_IsObject(root)||cJSON_GetArraySize(root)!=5)result="INVALID_JSON_BODY";
+    if(!cJSON_IsObject(root)||cJSON_GetArraySize(root)!=(date||confirmed?7:5))result="INVALID_JSON_BODY";
     else if(!cJSON_IsString(job)||!valid_job(job->valuestring))result="INVALID_JOB";
-    else if(!month_ok)result="CLOCK_OR_MONTH_REQUIRED";
+    else if(date_error)result=date_error;
     else if(!cJSON_IsString(payload)||!cumulative_payload_ok(payload->valuestring))result="INVALID_CUMULATIVE_PAYLOAD";
     else if(!c3_pc_sources(cJSON_GetObjectItemCaseSensitive(root,"sources"),job->valuestring,month->valuestring))result="INVALID_SOURCE_LIST";
     else if(!c3_pc_edits(cJSON_GetObjectItemCaseSensitive(root,"corrections"),corrections))result="INVALID_ID_CORRECTIONS";
     else{
         panel_work=smartusb::PanelWork::ARCHIVE;
         refresh_field_led();
-        result=run("/sd",job->valuestring,month->valuestring,payload->valuestring,nullptr,Mode::PC_WORKFLOW,corrections,c3_close_trace);
+        result=run("/sd",job->valuestring,month->valuestring,payload->valuestring,nullptr,Mode::PC_WORKFLOW,corrections,c3_close_trace,persist_date);
         panel_work=smartusb::PanelWork::NONE;
     }
     const bool archived=!strcmp(result,"DONE")||!strcmp(result,"ALREADY_DONE");
