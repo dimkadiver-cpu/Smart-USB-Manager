@@ -110,21 +110,43 @@ static smartusb::c3::PcCardIdentity c3_card_identity(const sdmmc_cid_t &c){
     static_assert(sizeof(c.name)<=8,"CID name exceeds canonical record");
     memcpy(id.name.data(),c.name,sizeof(c.name));return id;
 }
-static bool c3_recovery_archive_checkpoint(const std::string &job,const std::string &month,void *context){
-    using namespace smartusb::c3;
-    if(!context||job.size()!=8||month.size()!=7)return false;
-    CloseOutcome outcome;outcome.phase=ClosePhase::ARCHIVED;
-    outcome.cid=*static_cast<const PcCardIdentity *>(context);
-    memcpy(outcome.job,job.data(),8);memcpy(outcome.month,month.data(),7);
-    const bool saved=CloseOutcomeNvs::save(outcome);c3_close_outcome_warning=!saved;return saved;
+// RAM-only display snapshot; disk receipt is the authority on the job.
+struct C3CloseSnapshot {
+    bool valid=false;
+    smartusb::c3::ClosePhase phase=smartusb::c3::ClosePhase::PREPARING;
+    std::string job,month;
+};
+static C3CloseSnapshot c3_close_snapshot;
+static void c3_note_close(const std::string &job,const std::string &month,smartusb::c3::ClosePhase phase){
+    c3_close_snapshot={true,phase,job,month};
+}
+static bool c3_recovery_archive_checkpoint(const std::string &job,const std::string &month,void *){
+    using namespace smartusb::archive_test;
+    namespace lr=smartusb::archive_test::local_receipt;
+    if(!lr::canonical_job(job)||!valid_month(month))return false;
+    const auto work=work_root(MOUNT,Mode::PC_WORKFLOW)+"/"+job;
+    std::string payload;Corrections edits;
+    const bool saved=small(work+"/payload",payload,MAX_PAYLOAD)&&load_corrections(work,edits)&&
+        lr::persist_verified(MOUNT,job,month,payload,edits,lr::sha256_file);
+    c3_close_outcome_warning=!saved;
+    if(saved)c3_note_close(job,month,smartusb::c3::ClosePhase::ARCHIVED);
+    return saved;
+}
+static bool c3_local_recovery_allowed(const smartusb::c3::PcRecoveryPlan &plan){
+    using smartusb::c3::RecoveryWork;
+    namespace lr=smartusb::archive_test::local_receipt;
+    if(plan.work==RecoveryWork::NO_PENDING)return true;
+    lr::Receipt receipt;
+    const auto state=lr::load(MOUNT,plan.job,receipt);
+    if(plan.work==RecoveryWork::READY)return state==lr::Load::ABSENT;
+    if(plan.work==RecoveryWork::DONE)return state!=lr::Load::INVALID;
+    if(plan.work==RecoveryWork::CLEANUP)return state==lr::Load::VALID&&
+        lr::verify_outputs(MOUNT,receipt,lr::sha256_file);
+    return false;
 }
 static void c3_record_usb_restored(){
-    using namespace smartusb::c3;
-    CloseOutcome o;const auto state=CloseOutcomeNvs::read(o);
-    if(state==CloseLoad::INVALID){c3_close_outcome_warning=true;return;}
-    if(state==CloseLoad::VALID&&o.phase==ClosePhase::ARCHIVED&&o.cid==c3_card_identity(usb_card.cid)){
-        o.phase=ClosePhase::USB_RESTORED;c3_close_outcome_warning=!CloseOutcomeNvs::save(o);
-    }
+    if(c3_close_snapshot.valid&&c3_close_snapshot.phase==smartusb::c3::ClosePhase::ARCHIVED)
+        c3_close_snapshot.phase=smartusb::c3::ClosePhase::USB_RESTORED;
 }
 static smartusb::c3::PcImageId c3_pc_image(){
     smartusb::c3::PcImageId id{};
@@ -374,21 +396,25 @@ static const char *c3_reconcile_inspected_storage(bool resume_acquisition,
            expected.matches(PcCardState::QUALIFIED,c3_pc_image(),c3_card_identity(cid))||
            expected.matches(PcCardState::UNMOUNTED,c3_pc_image(),c3_card_identity(cid))):
         pc_manual_recovery_identity_allowed(record,expected,c3_pc_image(),c3_card_identity(cid),marked);
-    auto identity=c3_card_identity(cid);
-    bool allowed=identity_ok;
+    const auto identity=c3_card_identity(cid);
+    const auto plan=inspect_pc_recovery(MOUNT);
+    bool allowed=identity_ok&&c3_local_recovery_allowed(plan);
     if(audited){
-        const auto plan=inspect_pc_recovery(MOUNT);
-        auto work=plan.work;
-        CloseOutcome outcome;
-        const auto outcome_state=CloseOutcomeNvs::read(outcome);
-        if(!auto_recovery_outcome_allowed(work,plan.job.c_str(),outcome_state,outcome,identity))
-            work=RecoveryWork::AMBIGUOUS;
-        const RecoveryInspection inspection{true,identity_ok&&*audited==identity,marked,true,work};
+        const RecoveryInspection inspection{true,identity_ok&&*audited==identity,marked,true,
+            allowed?plan.work:RecoveryWork::AMBIGUOUS};
         allowed=resume_acquisition&&storage_recovery_action(c3_boot_facts(),inspection)!=RecoveryAction::BLOCK;
     }
-    const char *recovered=allowed?recover_pc_work(MOUNT,c3_recovery_archive_checkpoint,&identity):
-        audited?"AUTO_RECOVERY_WORK_OR_IDENTITY_BLOCKED":"PC_IDENTITY_OR_RECORD_MISMATCH";
+    // A legacy cleanup marker without a local receipt is not sufficient.
+    // Leave staging and outputs untouched rather than trusting a stale NVS job.
+    if(allowed&&plan.work==RecoveryWork::CLEANUP){
+        local_receipt::Receipt receipt;
+        allowed=local_receipt::load(MOUNT,plan.job,receipt)==local_receipt::Load::VALID;
+        if(allowed)c3_note_close(receipt.job,receipt.month,ClosePhase::ARCHIVED);
+    }
+    const char *recovered=allowed?recover_pc_work(MOUNT,c3_recovery_archive_checkpoint,nullptr):
+        !identity_ok?"PC_IDENTITY_OR_RECORD_MISMATCH":"LOCAL_WORK_OR_RECEIPT_UNVERIFIED";
     const bool safe=(!strcmp(recovered,"RECOVERED")||!strcmp(recovered,"NO_PENDING_WORK"))&&pc_work_reconciled(MOUNT);
+    if(!safe)c3_close_outcome_warning=true;
     if(esp_vfs_fat_sdcard_unmount(MOUNT,card)!=ESP_OK){
         fat_card=card;ownership.fault();refresh_field_led();
         return c3_storage_recovery_result="RECOVERY_UNMOUNT_FAILED";
@@ -499,6 +525,9 @@ static bool runtime_unmount_for_hold(){
     storage = nullptr;
     if (!ok(tinyusb_msc_uninstall_driver(), "MSC uninstall")) return false;
     if (!ok(sdmmc_host_deinit(), "SD host deinit")) return false;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    c3_close_snapshot={};c3_close_outcome_warning=false;
+#endif
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     auto slot = slot_config();
     esp_vfs_fat_sdmmc_mount_config_t mount{};

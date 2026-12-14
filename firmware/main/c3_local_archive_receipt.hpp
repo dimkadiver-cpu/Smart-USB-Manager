@@ -158,7 +158,6 @@ inline bool make_verified(const string &root,const string &job,const string &mon
     if(date.source!=c3::ClosureDateSource::LEGACY){
         r.date=date.date;r.origin=date.source==c3::ClosureDateSource::DEVICE?'D':'M';
     }
-    const auto dest=month_dir(root,month);
     if(!stamp(work+"/plan",r.plan)||!stamp(work+"/payload",r.payload)||!stamp(work+"/edits",r.edits)||
        !stamp(work+"/new",r.cumulative))return false;
     for(const auto &item:plan){
@@ -168,5 +167,12 @@ inline bool make_verified(const string &root,const string &job,const string &mon
     }
     if(!verify_outputs(root,r,stamp))return false;
     out=std::move(r);return true;
+}
+inline bool persist_verified(const string &root,const string &job,const string &month,const string &payload,
+                             const Corrections &edits,StampFile stamp){
+    Receipt r;return make_verified(root,job,month,payload,edits,stamp,r)&&persist(root,r);
+}
+inline bool cleanup_verified(const string &root,const string &job,StampFile stamp){
+    Receipt r;return load(root,job,r)==Load::VALID&&verify_outputs(root,r,stamp);
 }
 }

@@ -80,9 +80,10 @@ assert 'const operator=c3Mode()&&field.status?.operator_pc_ready;' in src
 assert 'closureDate,dateConfirmed:true' in src
 assert 'BoundaryNvs::consistent(boundary)' in routes
 assert 'new_closure_after_boundary(month->valuestring,boundary)' in routes
-assert 'corrections,c3_close_trace,persist_date,c3_accept_close_checkpoint,&outcome)' in routes
+assert 'corrections,c3_close_trace,persist_date,c3_accept_close_checkpoint,&pending)' in routes
 assert 'last_close_matches_card' in routes and 'last_close_matches_card' in src
-assert 'ClosePhase::ARCHIVED' in routes and 'cleaned=recorded&&cleanup_completed_pc' in routes
+assert 'ClosePhase::ARCHIVED' in routes and 'lr::persist_verified' in routes and 'cleaned=cleanup_completed_pc' in routes
+assert 'CloseOutcomeNvs::save' not in routes
 assert 'secureFirmware.state==="CONFIRMED"&&secureFirmware.can_ack&&!secureFirmware.lease' in src
 smb = Path("main/field_smb.inc").read_text()
 assert smb.index('BoundaryNvs::begin_publication(month.c_str())') < smb.index('if(!dir(conn.ctx,base)')
@@ -94,7 +95,8 @@ assert 'sdmmc_read_sectors(r.card,out,sector,1)' in main
 assert 'result=fat32::verify' in main
 assert 'c3_reconcile_inspected_storage(true,&identity)' in main
 assert 'storage_recovery_action(c3_boot_facts(),inspection)' in main
-assert 'auto_recovery_outcome_allowed(work,plan.job.c_str(),outcome_state,outcome,identity)' in main
+assert 'c3_local_recovery_allowed(plan)' in main and 'lr::verify_outputs' in main
+assert 'CloseOutcomeNvs::save' not in main
 
 # SPEC 06 remote pull is explicit, fixed-source, TLS-verified and reuses OtaStage.
 pull=Path("main/c3_release_ota.inc").read_text()

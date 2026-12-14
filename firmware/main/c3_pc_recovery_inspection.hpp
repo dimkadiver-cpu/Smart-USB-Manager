@@ -39,7 +39,7 @@ inline PcRecoveryPlan inspect_pc_recovery(const std::string &root){
             if(!directory(work)||!cleanup_entries(work,files,dirs))return {};
             if(absent(work+"/done")&&(!files.empty()||!dirs.empty()||!absent(work+"/ready")))return {};
         }
-        // Caller additionally requires the CID-bound durable ARCHIVED receipt.
+        // Caller must independently verify a durable local receipt and outputs.
         return {RecoveryWork::CLEANUP,job};
     }
     std::vector<PendingJob> pending;

@@ -45,6 +45,15 @@ int main(){
     assert(save(lr::receipt_path(root,other),"partial"));
     assert(lr::load(root,other,check)==lr::Load::INVALID);
     conflict=r;conflict.job=other;assert(!lr::persist(root,conflict));
+    assert(unlink(original.c_str())==0&&save(original,"original"));
+    assert(lr::cleanup_verified(root,job,fixture_stamp));
+    assert(cleanup_completed_pc(root,job,month,payload,{},[](int cut){return cut==2;})==false);
+    assert(lr::cleanup_verified(root,job,fixture_stamp));
+    assert(unlink(original.c_str())==0&&save(original,"tampered"));
+    assert(!lr::cleanup_verified(root,job,fixture_stamp));
+    assert(unlink(original.c_str())==0&&save(original,"original"));
+    assert(lr::cleanup_verified(root,job,fixture_stamp)&&finish_pc_cleanup(root));
+    assert(lr::load(root,job,check)==lr::Load::VALID&&pc_work_reconciled(root));
     std::filesystem::remove_all(root);
     std::puts("PASS local archive receipt codec, immutable persistence, readback and output verification (fixture digest)");
 }

@@ -118,13 +118,10 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         last_verified[4]='-';last_verified[5]=char('0'+month/10);
         last_verified[6]=char('0'+month%10);
     }
-    CloseOutcome outcome;
-    const auto outcome_state=CloseOutcomeNvs::read(outcome);
-    const bool outcome_valid=outcome_state==CloseLoad::VALID;
-    const bool outcome_matches=outcome_valid&&
-        ((ownership.owner()==Owner::USB_HOST&&outcome.cid==c3_card_identity(usb_card.cid))||
-         (ownership.owner()==Owner::FIRMWARE&&fat_card&&outcome.cid==c3_card_identity(fat_card->cid)));
-    const auto close_diag=CloseOutcomeNvs::last_save_diagnostic();
+    const auto &outcome=c3_close_snapshot;
+    const bool outcome_valid=outcome.valid;
+    const bool outcome_matches=outcome_valid&&!ownership.failed()&&
+        (ownership.owner()==Owner::USB_HOST||ownership.owner()==Owner::FIRMWARE);
     const auto &gh=c3_release_pull::last_check;
     char body[2300]{};
     const int body_len=snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"storage_recovery_required\":%s,\"storage_recovery_result\":\"%s\",\"fat_audit_reads\":%u,\"fat_audit_ms\":%u,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"local_date\":\"%s\",\"backup_history_known\":%s,\"backup_through\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"last_close_job\":\"%s\",\"last_close_month\":\"%s\",\"last_close_phase\":\"%s\",\"last_close_matches_card\":%s,\"last_close_uncertain\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"close_nvs_reason\":\"%s\",\"close_nvs_error\":%d,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u,\"github_check\":{\"reason\":\"%s\",\"host\":\"%s\",\"redirects\":%u,\"http\":%d,\"length\":%lld,\"received\":%u,\"api_error\":%d,\"tls_error\":%d,\"tls_code\":%d,\"tls_flags\":%d,\"errno\":%d,\"heap_min\":%u,\"largest_min\":%u,\"elapsed_ms\":%u}}",
@@ -143,10 +140,10 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false",pc_workflow?"true":"false",
         c3_pc_operator_ready()?"true":"false",clock?"true":"false",current,today,history_known?"true":"false",backup_through,c3_backup_result,c3_backup_month,last_verified,
         static_cast<unsigned long>(receipt.epoch),receipt_state==ReceiptState::INVALID?"true":"false",
-        outcome_valid?outcome.job:"",outcome_valid?outcome.month:"",
+        outcome_valid?outcome.job.c_str():"",outcome_valid?outcome.month.c_str():"",
         outcome_valid?close_phase_name(outcome.phase):"NONE",outcome_matches?"true":"false",
-        outcome_state==CloseLoad::INVALID||c3_close_outcome_warning?"true":"false",
-        c3_close_stage,c3_close_result,c3_close_attempts,close_diag.reason,int(close_diag.error),int(esp_reset_reason()),
+        c3_close_outcome_warning?"true":"false",
+        c3_close_stage,c3_close_result,c3_close_attempts,"LOCAL_RECEIPT",0,int(esp_reset_reason()),
         unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(esp_get_free_heap_size()),
         gh.reason,gh.host,gh.redirects,gh.status,static_cast<long long>(gh.length),gh.received,
         gh.api_error,gh.tls_error,gh.tls_code,gh.tls_flags,gh.sys_errno,gh.heap_min,gh.largest_min,gh.elapsed_ms);
@@ -251,11 +248,34 @@ static bool c3_pc_edits(const cJSON *array,smartusb::archive_test::Corrections &
     return corrections_manifest(out,manifest);
 }
 static bool c3_accept_close_checkpoint(void *context){
-    using namespace smartusb::c3;
+    // run() has positively re-read the immutable READY staging before this
+    // callback. The SD, not this descriptive RAM snapshot, is authoritative.
     if(!context)return false;
-    auto &outcome=*static_cast<CloseOutcome *>(context);
-    outcome.phase=ClosePhase::READY;
-    const bool saved=CloseOutcomeNvs::save(outcome);c3_close_outcome_warning=!saved;return saved;
+    const auto &snapshot=*static_cast<const C3CloseSnapshot *>(context);
+    c3_note_close(snapshot.job,snapshot.month,smartusb::c3::ClosePhase::READY);
+    return true;
+}
+static bool c3_receipt_request_matches(const smartusb::archive_test::local_receipt::Receipt &r,
+    const cJSON *month,const cJSON *date,const cJSON *confirmed,const cJSON *payload,
+    const cJSON *sources,const smartusb::archive_test::Corrections &corrections){
+    using namespace smartusb::archive_test;
+    namespace lr=smartusb::archive_test::local_receipt;
+    if(!cJSON_IsString(month)||r.month!=month->valuestring||!cJSON_IsString(payload)||
+       !cJSON_IsArray(sources)||size_t(cJSON_GetArraySize(sources))!=r.originals.size())return false;
+    if(r.origin=='L'){if(date||confirmed)return false;}
+    else if(!cJSON_IsString(date)||!cJSON_IsTrue(confirmed)||r.date!=date->valuestring)return false;
+    lr::Stamp p,e;string manifest;
+    if(!lr::sha256_text(payload->valuestring,p)||!(p==r.payload)||
+       !corrections_manifest(corrections,manifest)||!lr::sha256_text(manifest,e)||!(e==r.edits))return false;
+    for(size_t i=0;i<r.originals.size();++i){
+        const auto *item=cJSON_GetArrayItem(sources,int(i));
+        const auto *name=cJSON_GetObjectItemCaseSensitive(item,"name");
+        const auto *size=cJSON_GetObjectItemCaseSensitive(item,"size");
+        if(!cJSON_IsObject(item)||cJSON_GetArraySize(item)!=2||!cJSON_IsString(name)||
+           !cJSON_IsNumber(size)||size->valuedouble!=double(r.originals[i].before.bytes)||
+           r.originals[i].source!=name->valuestring)return false;
+    }
+    return true;
 }
 static esp_err_t c3_pc_close(httpd_req_t *req){
     using namespace smartusb::archive_test;
@@ -278,11 +298,14 @@ static esp_err_t c3_pc_close(httpd_req_t *req){
     const auto *date=cJSON_GetObjectItemCaseSensitive(root,"closureDate");
     const auto *confirmed=cJSON_GetObjectItemCaseSensitive(root,"dateConfirmed");
     const bool dated=cJSON_IsString(date)&&cJSON_IsTrue(confirmed);
-    const bool existing_job=cJSON_IsString(job)&&valid_job(job->valuestring)&&
-        !absent(work_root("/sd",Mode::PC_WORKFLOW)+"/"+job->valuestring);
+    namespace lr=smartusb::archive_test::local_receipt;
+    const bool job_valid=cJSON_IsString(job)&&lr::canonical_job(job->valuestring);
+    const bool existing_job=job_valid&&!absent(work_root("/sd",Mode::PC_WORKFLOW)+"/"+job->valuestring);
+    lr::Receipt prior;
+    const auto prior_state=job_valid?lr::load("/sd",job->valuestring,prior):lr::Load::INVALID;
+    const bool completed_job=!existing_job&&prior_state==lr::Load::VALID;
     ClosureDate accepted;
     const ClosureDate *persist_date=nullptr;
-    CloseOutcome outcome;
     const char *date_error=nullptr;
     if(!cJSON_IsString(month)||month_index(month->valuestring)<0)date_error="INVALID_MONTH";
     else if(existing_job){
@@ -294,7 +317,7 @@ static esp_err_t c3_pc_close(httpd_req_t *req){
             if(date||confirmed)date_error="CLOSURE_DATE_CONFLICT";
         }else if(!dated||strcmp(date->valuestring,accepted.date))date_error="CLOSURE_DATE_CONFLICT";
         else persist_date=&accepted;
-    }else{
+    }else if(!completed_job){
         char trusted[11]{};c3_local_date(trusted);
         BackupBoundary boundary;
         if(!dated||!resolve_closure_date(trusted,date->valuestring,accepted)||
@@ -306,45 +329,58 @@ static esp_err_t c3_pc_close(httpd_req_t *req){
     }
     c3_close_trace("VALIDATING_JSON");
     if(!cJSON_IsObject(root)||cJSON_GetArraySize(root)!=(date||confirmed?7:5))result="INVALID_JSON_BODY";
-    else if(!cJSON_IsString(job)||!valid_job(job->valuestring))result="INVALID_JOB";
+    else if(!job_valid)result="INVALID_JOB";
+    else if(prior_state==lr::Load::INVALID)result="LOCAL_RECEIPT_INVALID";
     else if(date_error)result=date_error;
     else if(!cJSON_IsString(payload)||!cumulative_payload_ok(payload->valuestring))result="INVALID_CUMULATIVE_PAYLOAD";
-    else if(!c3_pc_sources(cJSON_GetObjectItemCaseSensitive(root,"sources"),job->valuestring,month->valuestring))result="INVALID_SOURCE_LIST";
     else if(!c3_pc_edits(cJSON_GetObjectItemCaseSensitive(root,"corrections"),corrections))result="INVALID_ID_CORRECTIONS";
+    else if(completed_job){
+        // No mutation or new append for a completed ID, even after cleanup.
+        const bool same=c3_receipt_request_matches(prior,month,date,confirmed,payload,
+            cJSON_GetObjectItemCaseSensitive(root,"sources"),corrections);
+        result=same?"JOB_ALREADY_ARCHIVED":"JOB_RECEIPT_CONFLICT";
+        if(same)c3_note_close(prior.job,prior.month,ClosePhase::ARCHIVED);
+    }
+    else if(!c3_pc_sources(cJSON_GetObjectItemCaseSensitive(root,"sources"),job->valuestring,month->valuestring))result="INVALID_SOURCE_LIST";
     else{
-        outcome.cid=c3_card_identity(fat_card->cid);
-        memcpy(outcome.job,job->valuestring,8);memcpy(outcome.month,month->valuestring,7);
-        CloseOutcome previous;
-        const auto previous_state=CloseOutcomeNvs::read(previous);
-        if(!existing_job&&previous_state==CloseLoad::VALID&&previous.same_job(outcome)&&
-           unsigned(previous.phase)>=unsigned(ClosePhase::ARCHIVED))result="JOB_ALREADY_ARCHIVED";
+        // A legacy record can conservatively reject reuse of its exact job
+        // ID, but never authorizes or blocks unrelated work by card identity.
+        CloseOutcome legacy;
+        const auto legacy_state=CloseOutcomeNvs::read(legacy);
+        if(!existing_job&&legacy_state==CloseLoad::VALID&&!strcmp(legacy.job,job->valuestring))
+            result="LEGACY_JOB_ID_RESERVED";
         else if(!existing_job&&!pc_work_reconciled("/sd"))result="OTHER_JOB_PENDING";
-        else if(!existing_job&&previous_state==CloseLoad::VALID&&previous.cid==outcome.cid&&
-                previous.phase==ClosePhase::READY)result="PREVIOUS_OUTCOME_UNRESOLVED";
-        else if(!CloseOutcomeNvs::save(outcome)){
-            c3_close_outcome_warning=true;result="CLOSURE_OUTCOME_UNCERTAIN";
-        }else{
+        else if(!mkdir_ok(lr::receipt_dir("/sd")))result="LOCAL_RECEIPT_DIRECTORY_ERROR";
+        else if(existing_job&&prior_state==lr::Load::VALID&&
+                !lr::cleanup_verified("/sd",job->valuestring,lr::sha256_file))result="LOCAL_RECEIPT_CONFLICT";
+        else{
             c3_close_outcome_warning=false;
+            C3CloseSnapshot pending{true,ClosePhase::PREPARING,job->valuestring,month->valuestring};
+            c3_note_close(pending.job,pending.month,pending.phase);
             panel_work=smartusb::PanelWork::ARCHIVE;
             refresh_field_led();
             result=run("/sd",job->valuestring,month->valuestring,payload->valuestring,nullptr,Mode::PC_WORKFLOW,
-                corrections,c3_close_trace,persist_date,c3_accept_close_checkpoint,&outcome);
+                corrections,c3_close_trace,persist_date,c3_accept_close_checkpoint,&pending);
             panel_work=smartusb::PanelWork::NONE;
+            if(strcmp(result,"DONE")&&strcmp(result,"ALREADY_DONE"))c3_close_outcome_warning=true;
         }
     }
     const bool archived=!strcmp(result,"DONE")||!strcmp(result,"ALREADY_DONE");
     bool cleaned=false;
     if(archived){
-        // No stale retry may create a new job after the completed temporary
-        // directory has been deleted. Keep HOLD on interrupted cleanup.
-        c3_close_trace("CLEANING_TRANSACTION");
+        c3_close_trace("VERIFYING_LOCAL_RECEIPT");
         field_revision=esp_random();
-        // Keep verified working copies if the last-job checkpoint cannot
-        // be persisted; recovery can re-verify before cleaning them.
-        outcome.phase=ClosePhase::ARCHIVED;
-        const bool recorded=CloseOutcomeNvs::save(outcome);
+        // Keep verified staging if the receipt cannot be persisted and
+        // re-read. Cleanup never depends on CID or an NVS write.
+        const bool recorded=lr::persist_verified("/sd",job->valuestring,month->valuestring,payload->valuestring,
+            corrections,lr::sha256_file);
         c3_close_outcome_warning=!recorded;
-        cleaned=recorded&&cleanup_completed_pc("/sd",job->valuestring,month->valuestring,payload->valuestring,corrections);
+        if(recorded){
+            c3_note_close(job->valuestring,month->valuestring,ClosePhase::ARCHIVED);
+            c3_close_trace("CLEANING_TRANSACTION");
+            cleaned=cleanup_completed_pc("/sd",job->valuestring,month->valuestring,payload->valuestring,corrections);
+            c3_close_outcome_warning=!cleaned;
+        }
     }
     if(root)cJSON_Delete(root);
     ownership.end_io();refresh_field_led();
