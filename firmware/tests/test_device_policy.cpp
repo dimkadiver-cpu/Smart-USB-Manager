@@ -28,11 +28,15 @@ int main(){
     DisplayPower p;
     p.activity(1000);
     assert(p.brightness(s,999999)==100);
+    assert(p.led_active(s,999999)&&!p.inactive(s,999999));
     s.power_save=true;
     assert(p.brightness(s,60999)==100);
     assert(p.brightness(s,61000)==20);
+    assert(p.led_active(s,60999)&&!p.led_active(s,61000)&&p.led_active(s,61000,true));
+    s.lcd_dim=0;assert(p.brightness(s,61000)==0);
+    s.led_enabled=false;assert(!p.led_active(s,61000,true));s.led_enabled=true;
     p.activity(62000);
-    assert(p.brightness(s,62000)==100);
+    assert(p.brightness(s,62000)==100&&p.led_active(s,62000));
     assert(p.brightness(s,10)==100);
     s.lcd_dim=101;assert(!s.valid());
     s.lcd_dim=20;s.led_brightness=32;assert(!s.valid());
