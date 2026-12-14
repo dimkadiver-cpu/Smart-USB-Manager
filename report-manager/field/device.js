@@ -640,7 +640,7 @@ devicePanel.querySelector("#device-form").addEventListener("submit",e=>{e.preven
 // Preserve existing listeners and backend guards; move engineering controls
 // out of operator pages. This is presentation separation, not authorization.
 const technicalPanel=document.createElement("section");technicalPanel.className="card lab-config";
-technicalPanel.innerHTML='<div style="padding:14px"><h3>Diagnostica e collaudo</h3><p class="small muted">Funzioni riservate alla verifica tecnica. Solo PC e dati sintetici. Nessuna autorizzazione produttiva.</p><p id="field-technical-status" role="status">Connessione…</p><div class="lab-files"><a class="btn secondary" href="/diagnostics">Diagnostica firmware</a></div></div>';
+technicalPanel.innerHTML='<div style="padding:14px"><h3>Diagnostica e collaudo</h3><p class="small muted">Consultazione TL2310 non validata. Backup di collaudo. Funzioni riservate alla verifica tecnica: solo PC e dati sintetici, nessuna autorizzazione produttiva.</p><p id="field-technical-status" role="status">Connessione…</p><div class="lab-files"><a class="btn secondary" href="/diagnostics">Diagnostica firmware</a></div></div>';
 technicalPanel.querySelector(".lab-files").append($("#test-settings"));
 const keyLabel=$("#field-admin-key").closest("label");
 const authBar=document.createElement("div");authBar.className="lab-fields";
