@@ -25,7 +25,6 @@ const test=async function(csv,fieldMode){
   if(fieldMode){
     globalThis.fetch=async (url,options={})=>{
       const json=v=>new Response(JSON.stringify(v),{headers:{"Content-Type":"application/json"}});
-      if(url==="/api/status"&&statusUnavailable)return new Response("",{status:503});
       if(url==="/api/status")return json({owner:"FIRMWARE",busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true});
       if(url==="/api/field/list?scope=logger"||url==="/api/field/list?scope=archive"){
         assert(new Headers(options.headers).get("X-Field-Read")==="yes","fixture read header");
@@ -156,6 +155,7 @@ const test=async function(csv,fieldMode){
     AbortSignal.timeout=function(ms){lastTimeout=ms;return originalTimeout.call(AbortSignal,ms);};
     globalThis.fetch=async (url,options={})=>{
       const headers=new Headers(options.headers);
+      if(url==="/api/status"&&statusUnavailable)return new Response("",{status:503});
       if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true,secure_admin:remoteSecure,c3_http:remoteC3,maintenance_hold:remoteSecure&&remoteOwner==="NONE",revision:remoteRev,operator_pc_ready:remoteQualified,pc_workflow:remoteQualified&&remoteOwner==="FIRMWARE",clock_ready:false,backup_history_known:true,backup_through:"2026-11"});
       if(url==="/api/c3/challenge"){
         assert(remoteC3&&headers.get("X-C3-Request")==="yes","C3 challenge");
