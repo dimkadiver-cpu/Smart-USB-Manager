@@ -41,6 +41,13 @@ const test=async function(csv,fieldMode){
   assert(state.report.counts.raw===5,"raw count");assert(state.report.counts.anomalies===2,"anomalies");
   assert(state.report.rows[0].display==="9.90","QC selected");assert(state.report.rows[1].display==="<0.10","LOQ");
   assert($("#report-body").rows.length===4,"DOM row count");
+  let sampleNumber=0;for(const [i,row] of state.report.rows.entries()){
+    const tr=$("#report-body").rows[i];assert(tr.cells.length===6,"separate N°, readings and notes columns");
+    const expected=row.kind==="sample"&&row.id?String(++sampleNumber):"";
+    assert(tr.cells[1].textContent===expected,"sample-only numbering; QC and missing ID blank");
+  }
+  const rowHeights=[...$("#report-body").rows].map(tr=>tr.getBoundingClientRect().height);
+  assert(Math.max(...rowHeights)-Math.min(...rowHeights)<=1,"uniform consultation row heights");
   const pick=$("#report-body [data-pick]");assert(pick.options[0].textContent==="9.5 · 01/01/2026 08:00:00","compact candidate label");assert(pick.options[0].title==="synthetic.csv:6","source tooltip retained");assert(!pick.parentElement.textContent.includes("synthetic.csv"),"source hidden from visible duplicate selector");pick.selectedIndex=0;pick.dispatchEvent(new Event("change",{bubbles:true}));assert(state.report.rows[0].display==="9.50","manual duplicate");
   const include=$("#report-body [data-include]");include.click();assert(state.report.counts.included===1,"exclusion");
   selectColumn(1);assert(rangeText().includes("<0.10"),"copy range");
@@ -118,7 +125,11 @@ const test=async function(csv,fieldMode){
   if(fieldMode)await until(()=>!field.loading&&!$("#field-archive").disabled&&field.archiveRevision==="startup-fixture");
   selectArchiveFiles([archivedFile("2026-01.csv","Backup/2026/01/2026-01.csv",archiveCsv),archivedFile("Report.csv","Backup/2026/01/Originali/Report.csv",csv)]);
   assert($("#archive-files").rows.length===2,"archive list");
+  assert($("#archive-results-wrap").hidden&&$("#archive-match-nav").hidden,"no empty search header");
   $("#archive-id").value="0001";await runArchiveSearch();assert($("#archive-results").rows.length===2,"all historic matches");assert($("#archive-results").rows[0].cells[3].textContent==="<0.100","historic precision retained");
+  const match=$("#archive-preview-body .archive-match");assert(match&&match.cells[1].textContent==="09:00:00"&&match.cells[4].textContent==="DN","direct highlighted preview with original time and operator");
+  await openArchiveMatch(1);assert($("#archive-preview-body .archive-match").cells[1].textContent==="09:01:00","next occurrence highlighted");
+  if(fieldMode)assert($("#field-months details[data-year='2026']").open&&$("#field-months details[data-month='2026-01']").open,"archive tree expanded");
   await openArchivePreview("Backup/2026/01/2026-01.csv");assert($("#archive-preview-body tbody").rows.length===2,"cumulative preview");
   await openArchivePreview("Backup/2026/01/Originali/Report.csv");assert($("#archive-preview-body tbody").rows.length===5,"raw preview");
   $("#archive-close").click();assert($("#archive-preview").hidden,"preview closed");
@@ -344,7 +355,7 @@ const test=async function(csv,fieldMode){
       const corrected=parseTl2310(new TextDecoder().decode(copies[0].bytes),"test.csv");assert(corrected.records[2].sampleId==="FIXED"&&corrected.records[2].resultRaw===record.resultRaw,"raw ID correction does not change NTU");
       resetEdits();render();
       const before=reads;$("#tab-archive").click();await until(()=>!field.loading&&!$("#field-archive").disabled);assert(reads===before&&archiveState.entries.length===1,"lazy archive listing");assert($("#field-months details.month-card")&&$("#field-months [data-archive-open]"),"grouped monthly archive");
-      $("#archive-id").value="0001";await runArchiveSearch();assert($("#archive-results").rows.length===2&&reads===before+1,"lazy archive search");
+      $("#archive-id").value="0001";await runArchiveSearch();assert($("#archive-results").rows.length===2&&reads===before+2,"lazy search plus direct preview read");
       remoteRev="changed";await openArchivePreview(archivePath);assert($("#archive-preview-meta").textContent.includes("409"),"stale revision shown");
       $("#tab-measurements").click();assert(!field.loading&&state.files[0].fileKey==="test.csv","tab switch does not reread measurements");$("#draft-load").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();await until(()=>!operationDialog.open&&!draftBusy);assert(!$("#draft-save").disabled,"draft loaded");
       $("#test-settings").click();$("#print-company").value="TEST DEVICE";$("#field-admin-key").value="test-password";
@@ -357,6 +368,7 @@ const test=async function(csv,fieldMode){
       $("#secure-login-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
       await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.state==="READY");
       assert(!settingsDialog.querySelector(".settings-grid").hidden&&testAdminHeaders()["X-CSRF-Token"]==="b".repeat(64),"secure session integrated");
+      assert($("#settings-session-footer").contains($("#secure-logout"))&&!$("#settings-session-footer").hidden,"session shown in footer");
       categoryButtons[firmwareCategory].click();
       assert(!firmwareSettings.hidden&&!secureFirmwarePanel.hidden&&!$("#secure-ota-release").disabled,"OTA controls in dedicated settings category");
       assert(!$("#field-ota-monitor")&&otaMonitorPanel.parentElement===firmwareSettings,"no monitor in operator workspace");
@@ -559,6 +571,7 @@ try{
         button.click();
         if(button.getAttribute("aria-current")!=="true"||content.clientWidth<=0||content.clientHeight<=0)throw Error("Unavailable settings category: "+button.textContent);
         const currentBounds=dialog.getBoundingClientRect();
+        if(Math.abs(currentBounds.width-bounds.width)>1||Math.abs(currentBounds.height-bounds.height)>1)throw Error("Settings modal changes size across tabs");
         if(currentBounds.left< -1||currentBounds.right>innerWidth+1||currentBounds.top< -1||currentBounds.bottom>innerHeight+1)throw Error("Settings category outside viewport: "+button.textContent);
         const shown=[...content.children].filter(n=>!n.hidden);
         if(!shown.length||shown.some(n=>n.getBoundingClientRect().right>currentBounds.right+1))throw Error("Settings panel exceeds dialog: "+button.textContent);
