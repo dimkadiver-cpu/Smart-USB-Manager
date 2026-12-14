@@ -219,7 +219,8 @@ const test=async function(csv,fieldMode){
         }
         if(action==="maintenance"){
           assert(otaFixture.can_begin,"OTA maintenance permission");
-          Object.assign(otaFixture,{can_begin:false,can_release:false,lease:true,can_upload:true,can_cancel:true});
+          if(otaFixture.offline_ota_entry)assert(!headers.has("X-OTA-PC-Ejected"),"offline OTA does not invent PC ejection");
+          Object.assign(otaFixture,{phase:"HOLD",offline_ota_entry:false,can_begin:false,can_release:false,lease:true,can_upload:true,can_cancel:true});
           return json({token:"e".repeat(64)});
         }
         if(action==="upload"){
@@ -417,7 +418,9 @@ const test=async function(csv,fieldMode){
       categoryButtons[firmwareCategory].click();
       // Guided update: one confirmation prepares+verifies, separate reboot,
       // fresh login confirms+acknowledges. Never release USB automatically.
-      otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true};
+      otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"IDLE",lease:false,can_begin:true,can_release:false,offline_ota_entry:true};
+      await secureAdminRefresh();
+      assert(secureFirmware.offline_ota_entry&&!$("#secure-ota-file").closest("label").hidden,"offline storage failure permits manual BIN selection");
       const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(8192)],"candidate.bin",{type:"application/octet-stream"}));
       $("#secure-ota-file").files=dt.files;$("#secure-ota-file").dispatchEvent(new Event("change"));
       $("#secure-ota-enter").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
