@@ -70,3 +70,6 @@ Record durevole, protezione slot, blocco OTA durante prova, self-test tecnico au
 
 
 Review successiva: commit `35087c3` e `fb092eb` (recovery VALID/ACK e prova coppia esatta). Vedere [checklist integrata PC_TEST_ONLY](2026-12-14-spec06-07-integrated-pc-validation.md). CI del precedente candidato 8f3760d 9/9 PASS; verificare nuove CI. Compatibilità legacy non attestata; A baseline nuova, B con predecessor esatto soltanto per collaudo controllato. Tutti i gate fisici NOT-RUN.
+
+
+Aggiornamento dopo prova fisica A: sostituita la strategia di collaudo precedente. Vedi ultima sezione [HANDOFF](../HANDOFF.md) e commit 1571bd6/4aa7893/38f2795. B corregge limite geometria e permette TRIAL_PC_ONLY pre-accettazione sul predecessore esatto A; nessun rollback applicativo verso A, dato difetto SD grande. Prova bidirezionale successiva B→C→B solo dopo collaudo e manifest B. Verifica fisica e CI ultimo commit ancora aperte. Non formattare SD 123 GB.

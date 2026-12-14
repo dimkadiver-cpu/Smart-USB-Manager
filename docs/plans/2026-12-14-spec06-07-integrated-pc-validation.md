@@ -59,3 +59,6 @@ Per B6/B7 ripetizioni controllate su hardware e scheda sacrificabili, osservare 
 ## 5. Gate conclusivo
 
 Tutti A/B fisici sono NOT-RUN. Prova su TL2310 e replica unità indipendente solo dopo approvazione dei risultati PC, verifiche cache/flush/rilascio/re-enumerazione, CSV reali, risorse e compatibilità A/B. Nessuna firma reale, installazione, release o merge effettuati dall'agente.
+
+
+Aggiornamento dopo prova fisica A: sostituita la strategia di collaudo precedente. Vedi ultima sezione [HANDOFF](../HANDOFF.md) e commit 1571bd6/4aa7893/38f2795. B corregge limite geometria e permette TRIAL_PC_ONLY pre-accettazione sul predecessore esatto A; nessun rollback applicativo verso A, dato difetto SD grande. Prova bidirezionale successiva B→C→B solo dopo collaudo e manifest B. Verifica fisica e CI ultimo commit ancora aperte. Non formattare SD 123 GB.
