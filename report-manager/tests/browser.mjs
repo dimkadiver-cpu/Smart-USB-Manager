@@ -17,7 +17,7 @@ const test=async function(csv,fieldMode){
  const assert=(cond,msg)=>{if(!cond)throw Error(msg);};
  const done=document.createElement("pre");done.id="browser-test-result";document.body.append(done);
  const startupFetch=globalThis.fetch;
- async function until(fn){for(let i=0;i<200;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error("field action timeout: "+fn.toString()+" | "+(typeof field!=="undefined"?JSON.stringify({owner:field.owner,status:!!field.status,secureBusy,secureRefreshing,secureCsrf:!!secureCsrf,phase:secureFirmware?.phase,can_begin:secureFirmware?.can_begin,category:activeSettingsCategory}):"standalone"));}
+ async function until(fn){for(let i=0;i<200;i++){if(fn())return;await new Promise(r=>setTimeout(r,10));}throw Error("field action timeout: "+fn.toString()+" | "+(typeof field!=="undefined"?JSON.stringify({owner:field.owner,status:!!field.status,lastRefreshError:field.lastRefreshError,secureBusy,secureRefreshing,secureCsrf:!!secureCsrf,phase:secureFirmware?.phase,can_begin:secureFirmware?.can_begin,category:activeSettingsCategory}):"standalone"));}
  try{
   // The field bundle now correctly hides the entire workspace until a
   // confirmed consultation. Exercise the visible DOM with a read-only
