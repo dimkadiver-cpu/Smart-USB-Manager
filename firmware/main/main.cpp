@@ -819,7 +819,8 @@ extern "C" void app_main() {
     const auto guard=smartusb::c3::StorageGuardNvs::read();
     const bool clean=smartusb::c3::storage_boot_allowed(guard);
     if(c3_hold==smartusb::BootInterlock::RELEASED&&
-       smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY){
+       (smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY||
+        !c3_trial_release_verified())){
         if(smartusb::InterlockNvs::enter_hold_from_released())c3_hold=smartusb::InterlockNvs::read();
         else c3_hold=smartusb::BootInterlock::INVALID;
     }

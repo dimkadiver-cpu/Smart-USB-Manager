@@ -5,6 +5,7 @@
 #include "esp_timer.h"
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 #include "c3_initial_ota.hpp"
+#include "c3_ota_trial_nvs.hpp"
 #include "esp_rom_crc.h"
 #endif
 namespace smartusb {
@@ -35,6 +36,49 @@ ExpectedImage expected_from(const VerifiedOtaImage &v,ExpectedKind kind){
 bool matches(const ExpectedImage &e,const VerifiedOtaImage &v){
     return e.slot==v.slot&&e.length==v.length&&std::memcmp(e.sha256.data(),v.sha256,32)==0;
 }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+bool trial_matches_partition(const ExpectedImage &e){
+    VerifiedOtaImage image;
+    const auto *partition=ota_partition(e.slot);
+    return native_state(partition)==NativeOtaState::VALID&&
+        ota_inspect_image(partition,e.length,image)&&matches(e,image);
+}
+bool prepare_trial(const ExpectedImage &candidate){
+    using namespace c3;
+    if(candidate.kind!=ExpectedKind::UPDATE||candidate.slot>1)return false;
+    VerifiedOtaImage prior;
+    const auto *previous=ota_partition(1-candidate.slot);
+    if(native_state(previous)!=NativeOtaState::VALID||!ota_inspect_image(previous,0,prior))return false;
+    TrialRecord next;next.previous=expected_from(prior,ExpectedKind::UPDATE);next.candidate=candidate;
+    return TrialNvs::save(next);
+}
+bool reconcile_trial_terminal(const OtaBootSnapshot &s){
+    using namespace c3;
+    if(s.expected.kind!=ExpectedKind::UPDATE)return true;
+    TrialRecord r;const auto load=TrialNvs::read(r);
+    // Native rollback before the incoming legacy update created a record.
+    if(load==TrialLoad::ABSENT)return s.disposition!=BootDisposition::CONFIRMED;
+    if(load!=TrialLoad::VALID)return false;
+    if(!(r.candidate==s.expected)){
+        return s.disposition!=BootDisposition::CONFIRMED&&r.terminal()&&
+            s.observed.running==r.terminal_image().slot&&s.observed.selected==s.observed.running&&
+            trial_matches_partition(r.terminal_image());
+    }
+    if(s.disposition==BootDisposition::CONFIRMED){
+        if(!trial_matches_partition(r.candidate)||!trial_matches_partition(r.previous))return false;
+        if(r.state==TrialState::OPEN)return true;
+        if(r.state!=TrialState::PREPARED)return false;
+        r.state=TrialState::OPEN;
+    }else{
+        if(s.observed.running!=r.previous.slot||s.observed.selected!=r.previous.slot||
+           !trial_matches_partition(r.previous))return false;
+        if(r.state==TrialState::ABORTED)return true;
+        if(r.state!=TrialState::PREPARED)return false;
+        r.state=TrialState::ABORTED;
+    }
+    return TrialNvs::save(r);
+}
+#endif
 }
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 bool c3_first_migration_ready(){
@@ -81,6 +125,12 @@ OtaBootSnapshot ota_boot_snapshot(){
     s.disposition=reconcile_boot(s.record_state,s.expected,s.observed);
     if(interlock==BootInterlock::RELEASED&&s.disposition!=BootDisposition::READY)
         s.disposition=BootDisposition::ERROR;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(interlock==BootInterlock::RELEASED){
+        c3::TrialRecord trial;const auto load=c3::TrialNvs::read(trial);
+        if(!c3::trial_terminal_slot(load,trial,s.observed.running))s.disposition=BootDisposition::ERROR;
+    }
+#endif
     return s;
 }
 bool ota_select_bootstrap(Maintenance &maintenance,uint32_t token,const MaintenanceFacts &facts){
@@ -103,14 +153,23 @@ bool ota_select_update(Maintenance &maintenance,const OtaStage &stage,uint32_t t
     const auto *target=ota_partition(v->slot);
     VerifiedOtaImage current;
     if(!ota_inspect_image(target,v->length,current)||!matches(expected,current)){maintenance.fault();return false;}
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    // Record the exact pair before selecting. A cut leaves HOLD and bars
+    // further staging, including a cut before expected_v1 is committed.
+    if(!prepare_trial(expected)){maintenance.fault();return false;}
+#endif
     const bool persisted=ExpectedImageNvs::write_new(expected);
     const bool selected=persisted&&esp_ota_set_boot_partition(target)==ESP_OK;
     return maintenance.commit(token,facts,persisted,selected);
 }
 bool ota_confirm_running(Maintenance &maintenance,const MaintenanceFacts &facts,bool self_tests_ok,bool authenticated_reconnect,uint64_t deadline_ms){
     if(!held(facts)||!self_tests_ok||!authenticated_reconnect||maintenance.state()!=MaintenanceState::PENDING_VERIFY)return false;
-    const auto d=ota_boot_snapshot().disposition;
+    const auto snapshot=ota_boot_snapshot();const auto d=snapshot.disposition;
     if(d!=BootDisposition::PENDING_BOOTSTRAP&&d!=BootDisposition::PENDING_UPDATE)return false;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    // Capture an incoming update selected by a legacy firmware as well.
+    if(d==BootDisposition::PENDING_UPDATE&&!prepare_trial(snapshot.expected))return false;
+#endif
     if(static_cast<uint64_t>(esp_timer_get_time()/1000)>=deadline_ms)return false;
     const bool native_ok=esp_ota_mark_app_valid_cancel_rollback()==ESP_OK&&
         ota_boot_snapshot().disposition==BootDisposition::CONFIRMED;
@@ -120,9 +179,26 @@ bool ota_acknowledge(Maintenance &maintenance,const MaintenanceFacts &facts){
     if(!held(facts)||(maintenance.state()!=MaintenanceState::HOLD&&maintenance.state()!=MaintenanceState::VALID&&
        maintenance.state()!=MaintenanceState::ROLLED_BACK))return false;
     const auto s=ota_boot_snapshot();
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    // Explicit recovery of the cut between trial PREPARED and expected_v1.
+    // No target was selected: previous must still be running, selected,
+    // native VALID, and match the stored signed image digest.
+    if(s.record_state==ExpectedState::ABSENT&&s.disposition==BootDisposition::READY){
+        c3::TrialRecord r;
+        if(c3::TrialNvs::read(r)!=c3::TrialLoad::VALID||r.state!=c3::TrialState::PREPARED||
+           s.observed.running!=r.previous.slot||s.observed.selected!=r.previous.slot||
+           !trial_matches_partition(r.previous))return false;
+        r.state=c3::TrialState::ABORTED;
+        if(!c3::TrialNvs::save(r)){maintenance.fault();return false;}
+        return maintenance.retain_hold_after_terminal(facts,true,true);
+    }
+#endif
     if(s.record_state!=ExpectedState::VALID||
        (s.disposition!=BootDisposition::CONFIRMED&&s.disposition!=BootDisposition::ROLLED_BACK&&
         s.disposition!=BootDisposition::INTERRUPTED))return false;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(!reconcile_trial_terminal(s)){maintenance.fault();return false;}
+#endif
     if(!ExpectedImageNvs::erase_matching(s.expected)){maintenance.fault();return false;}
     if(!maintenance.retain_hold_after_terminal(facts,InterlockNvs::read()==BootInterlock::HOLD,true)){
         maintenance.fault();return false;

@@ -5,6 +5,9 @@
 #include "esp_image_format.h"
 #include "esp_app_desc.h"
 #include "ota_expected_nvs.hpp"
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+#include "c3_ota_trial_nvs.hpp"
+#endif
 
 namespace smartusb {
 namespace {
@@ -93,7 +96,20 @@ bool OtaStage::begin(uint32_t token,const MaintenanceFacts &facts,size_t length,
     ExpectedImage previous;
     if(ExpectedImageNvs::read(previous)!=ExpectedState::ABSENT)return false;
     const auto *target=inactive();
-    if(!target||!maintenance_.start_receive(token,facts))return false;
+    if(!target)return false;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    // Last line of defense for both manual and GitHub worker paths.
+    c3::TrialRecord trial;const auto load=c3::TrialNvs::read(trial);
+    if(!c3::trial_terminal_slot(load,trial,ota_slot_index(esp_ota_get_running_partition())))return false;
+    if(load==c3::TrialLoad::VALID){
+        VerifiedOtaImage running;
+        if(!ota_inspect_image(esp_ota_get_running_partition(),trial.terminal_image().length,running))return false;
+        ExpectedImage actual;actual.slot=running.slot;actual.length=static_cast<uint32_t>(running.length);
+        for(unsigned i=0;i<32;++i)actual.sha256[i]=running.sha256[i];
+        if(!c3::trial_terminal_image(load,trial,actual))return false;
+    }
+#endif
+    if(!maintenance_.start_receive(token,facts))return false;
     token_=token;target_=target;
     if(!budget_.begin(length,now))return abort_receive();
     mbedtls_sha256_init(&hash_);hash_open_=true;

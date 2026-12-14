@@ -293,7 +293,7 @@ static void finish_if_ready(){
 // Called under coordinator lock after normal authentication and preconditions.
 static bool start(httpd_req_t *req,Source src,uint32_t total,const Manifest &manifest_value,uint64_t &id,bool &async_taken){
     const auto *desc=esp_app_get_description();
-    if(!desc||active()||!quiescent(probe_ota_facts())||
+    if(!desc||active()||!c3_trial_terminal_slot()||!quiescent(probe_ota_facts())||
        runtime_storage_allowed||smartusb::InterlockNvs::read()!=smartusb::BootInterlock::HOLD)return false;
     Job j{};esp_fill_random(&j.id,sizeof(j.id));
     if(!j.id)return false;
