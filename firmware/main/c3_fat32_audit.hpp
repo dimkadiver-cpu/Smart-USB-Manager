@@ -17,7 +17,11 @@ struct Source {
     bool (*read)(void *,uint32_t,uint8_t *)=nullptr;
     void *context=nullptr;
 };
-constexpr uint32_t max_clusters=1048576, max_reads=65536, max_probe_reads=4096;
+// FAT32 cluster numbers 0x0ffffff0 and above are reserved.
+constexpr uint32_t max_fat32_clusters=0x0fffffeeu;
+constexpr uint32_t max_probe_reads=4096, max_reads=UINT32_MAX;
+constexpr size_t audit_bitmap_bytes=32768;
+constexpr uint32_t audit_window_clusters=uint32_t(audit_bitmap_bytes*8);
 struct ProbeResult { Result result=Result::INCONSISTENT; bool pc_marker=false, work_pending=false; };
 constexpr size_t name_slots=4096, max_names=name_slots/2, max_depth=12;
 inline uint16_t le16(const uint8_t *p){return uint16_t(p[0])|(uint16_t(p[1])<<8);}
@@ -81,20 +85,30 @@ public:
     Result run(){
         if(!source_.read||!source_.sectors||source_.sectors>0xffffffffull)return Result::UNSUPPORTED;
         if(!geometry())return result_;
-        used_.reset(new(std::nothrow) uint8_t[(clusters_+7)/8]());
+        // A fixed bitmap covers one allocation window at a time. Rewalk
+        // directory/file chains for each window, then compare its FAT entries.
+        // Exact cross-link/orphan detection without capacity-sized RAM.
+        used_.reset(new(std::nothrow) uint8_t[audit_bitmap_bytes]());
         names_.reset(new(std::nothrow) uint64_t[name_slots]());
         if(!used_||!names_)return Result::RESOURCE_LIMIT;
         uint32_t first=0,second=0;
         if(!fat(0,first)||!fat(1,second))return result_;
         if(first!=(0x0fffff00u|media_)||second!=0x0fffffffu)
             return Result::INCONSISTENT; // includes FAT dirty/hard-error flags
-        if(!walk())return result_;
-        // Every allocated cluster must be reachable exactly once; mirror
-        // equality is checked on every FAT sector used by this loop.
-        for(uint32_t c=2;c<=last_;++c){
-            uint32_t value=0;if(!fat(c,value))return result_;
-            if(value==0){if(marked(c))return Result::INCONSISTENT;}
-            else if(!(valid_cluster(value)||eoc(value))||!marked(c))return Result::INCONSISTENT;
+        for(window_first_=2;window_first_<=last_;window_first_=window_end_){
+            window_end_=window_first_+audit_window_clusters;
+            if(window_end_>last_+1)window_end_=last_+1;
+            std::memset(used_.get(),0,audit_bitmap_bytes);
+            std::memset(names_.get(),0,name_slots*sizeof(uint64_t));
+            names_count_=0;lfn_count_=lfn_next_=0;dir_cached_=0xffffffffu;
+            if(!walk())return result_;
+            // Every allocated cluster in this window must be reachable once.
+            // Compare both FAT copies; no heuristic or probabilistic proof.
+            for(uint32_t c=window_first_;c<window_end_;++c){
+                uint32_t value=0;if(!fat(c,value))return result_;
+                if(value==0){if(marked(c))return Result::INCONSISTENT;}
+                else if(!(valid_cluster(value)||eoc(value))||!marked(c))return Result::INCONSISTENT;
+            }
         }
         return Result::VERIFIED;
     }
@@ -103,12 +117,14 @@ private:
     struct Frame {
         uint32_t start=0,parent=0,cluster=0,slot=0;
         bool end=false,dot=false,dotdot=false,label=false;
+        uint32_t chain_steps=1;
     };
     Source source_;
     Result result_=Result::INCONSISTENT;
     uint32_t base_=0,reserved_=0,fat_sectors_=0,spc_=0,clusters_=0,last_=0,root_=0,media_=0;
     uint64_t data_=0;
     uint32_t reads_=0,read_limit_=max_reads;
+    uint32_t window_first_=2,window_end_=2;
     alignas(4) uint8_t sector_[512]{},mirror_[512]{},dir_[512]{},fat_[512]{};
     uint32_t fat_cached_=0xffffffffu,dir_cached_=0xffffffffu;
     std::unique_ptr<uint8_t[]> used_;
@@ -121,7 +137,8 @@ private:
     bool fail(Result r=Result::INCONSISTENT){result_=r;return false;}
     bool read(uint64_t lba,uint8_t *out){
         if(lba>=source_.sectors||lba>0xffffffffull)return fail();
-        if(++reads_>read_limit_)return fail(Result::RESOURCE_LIMIT);
+        if(reads_>=read_limit_)return fail(Result::RESOURCE_LIMIT);
+        ++reads_;
         return source_.read(source_.context,uint32_t(lba),out)||fail(Result::IO_ERROR);
     }
     static bool bpb_candidate(const uint8_t *p){
@@ -162,7 +179,7 @@ private:
         if(total>extent||total<=overhead)return fail();
         clusters_=uint32_t((total-overhead)/spc_);
         if(clusters_<65525)return fail(Result::UNSUPPORTED);
-        if(clusters_>max_clusters)return fail(Result::RESOURCE_LIMIT);
+        if(clusters_>max_fat32_clusters)return fail(Result::UNSUPPORTED);
         last_=clusters_+1;data_=uint64_t(base_)+overhead;
         if(!valid_cluster(root_)||uint64_t(fat_sectors_)*512<4ull*(clusters_+2))return fail();
         // Backup BPB must agree. FSInfo hints are not trusted as allocation
@@ -187,10 +204,16 @@ private:
         }
         value=le32(fat_+4*(c%128))&0x0fffffffu;return true;
     }
-    bool marked(uint32_t c)const{return (used_[(c-2)/8]&(1u<<((c-2)%8)))!=0;}
+    bool marked(uint32_t c)const{
+        const auto i=c-window_first_;
+        return (used_[i/8]&(1u<<(i%8)))!=0;
+    }
     bool mark(uint32_t c){
-        if(!valid_cluster(c)||marked(c))return fail();
-        used_[(c-2)/8]|=uint8_t(1u<<((c-2)%8));return true;
+        if(!valid_cluster(c))return fail();
+        if(c<window_first_||c>=window_end_)return true;
+        if(marked(c))return fail();
+        const auto i=c-window_first_;
+        used_[i/8]|=uint8_t(1u<<(i%8));return true;
     }
     bool file(uint32_t c,uint32_t bytes){
         if(!bytes)return c==0||fail();
@@ -355,7 +378,8 @@ private:
                     if(lfn_count_||(depth>1&&(!f.dot||!f.dotdot)))return fail();
                     --depth;continue;
                 }
-                if(!mark(next))return false;
+                if(f.chain_steps>=clusters_||!mark(next))return fail();
+                ++f.chain_steps;
                 f.cluster=next;f.slot=0;continue;
             }
             const uint64_t lba=data_+uint64_t(f.cluster-2)*spc_+f.slot/16;

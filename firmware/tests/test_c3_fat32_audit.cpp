@@ -47,7 +47,49 @@ struct Image {
         }
     }
 };
+// Sparse logical volume: exercise real FAT32 geometry without allocating
+// a multi-GB image. FAT copies and directory entries are synthesized.
+struct Sparse {
+    uint32_t base=2048,spc=64,clusters,fatsz,total;
+    uint32_t orphan=0,crosslink=0;
+    bool mirror_bad=false;
+    explicit Sparse(uint32_t c):clusters(c),fatsz((c+2+127)/128),total(32+2*fatsz+c*spc){}
+    static bool reader(void *ctx,uint32_t n,uint8_t *o){
+        auto &s=*static_cast<Sparse*>(ctx);std::memset(o,0,512);
+        if(n==0){o[510]=0x55;o[511]=0xaa;o[450]=0x0c;w32(o+454,s.base);w32(o+458,s.total);return true;}
+        if(n<s.base||n>=uint64_t(s.base)+s.total)return false;
+        const auto i=n-s.base;
+        if(i==0||i==6){o[0]=0xeb;o[2]=0x90;w16(o+11,512);o[13]=uint8_t(s.spc);w16(o+14,32);o[16]=2;o[21]=0xf8;
+            w32(o+28,s.base);w32(o+32,s.total);w32(o+36,s.fatsz);w32(o+44,2);w16(o+48,1);w16(o+50,6);o[510]=0x55;o[511]=0xaa;return true;}
+        if(i==1){w32(o,0x41615252);w32(o+484,0x61417272);w32(o+508,0xaa550000);return true;}
+        if(i>=32&&i<32+2*s.fatsz){
+            const auto start=((i-32)%s.fatsz)*128;
+            const auto put=[&](uint32_t c,uint32_t v){if(c>=start&&c<start+128)w32(o+4*(c-start),v);};
+            put(0,0x0ffffff8);put(1,0x0fffffff);put(2,0x0fffffff);
+            put(s.clusters+1,0x0fffffff);
+            if(s.orphan)put(s.orphan,0x0fffffff);
+            if(s.mirror_bad&&i>=32+s.fatsz)put(s.clusters+1,0);
+            return true;
+        }
+        if(i==32+2*s.fatsz){
+            Image::entry(o,"LAST    CSV",0x20,s.clusters+1,17);
+            if(s.crosslink)Image::entry(o+32,"CROSS   CSV",0x20,s.clusters+1,17);
+        }
+        return true;
+    }
+    Source source(){return {uint64_t(base)+total,reader,this};}
+};
 int main(){
+    for(uint32_t gib:{32u,64u,128u,256u}){
+        Sparse large(gib*32768u-32768u);
+        assert(inspect_clean(large.source()).result==Result::VERIFIED);
+        assert(verify(large.source())==Result::VERIFIED);
+    }
+    Sparse distant(audit_window_clusters*2+17);
+    assert(verify(distant.source())==Result::VERIFIED);
+    distant.orphan=audit_window_clusters+7;assert(verify(distant.source())==Result::INCONSISTENT);distant.orphan=0;
+    distant.crosslink=1;assert(verify(distant.source())==Result::INCONSISTENT);distant.crosslink=0;
+    distant.mirror_bad=true;assert(verify(distant.source())==Result::INCONSISTENT);
     Image im;
     assert(im.check()==Result::VERIFIED);
     im.broken=Image::reserved+Image::fatsz;assert(im.check()==Result::IO_ERROR);im.broken=UINT32_MAX;

@@ -266,7 +266,9 @@ static bool c3_inspect_offline(bool full,smartusb::c3::fat32::ProbeResult &probe
     if(ready){
         if(full&&card.csd.sector_size==512){
             const auto started=esp_timer_get_time();
-            C3AuditReader reader{&card,started+20000000,0};
+            // Exact windowed recovery may read both FATs on large cards.
+            // Bounded time, not a capacity limit. No partial proof authorizes writes.
+            C3AuditReader reader{&card,started+120000000,0};
             const auto result=verify({uint64_t(card.csd.capacity),c3_audit_read,&reader});
             probe={result,false,false};
             c3_fat_audit_reads=reader.reads;c3_fat_audit_ms=unsigned((esp_timer_get_time()-started)/1000);
