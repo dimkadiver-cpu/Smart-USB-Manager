@@ -164,6 +164,11 @@ static bool c3_split_storage_pending(){
 static bool runtime_storage_allowed=false;
 static bool runtime_host_exposed=false;
 static bool runtime_pc_ejected=false;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+// RAM-only evidence from boot's read-only inspection; never from HTTP.
+static bool c3_offline_controller_quiescent=false;
+static bool c3_offline_ota_unavailable=false;
+#endif
 #endif
 static const char *owner_name() {
     switch (ownership.owner()) {
@@ -281,6 +286,8 @@ static smartusb::c3::fat32::ProbeResult c3_probe_card(sdmmc_card_t &card){
 // No MSC or mount while this reader owns the controller. No hot swap supported.
 static bool c3_inspect_offline(bool full,smartusb::c3::fat32::ProbeResult &probe){
     using namespace smartusb::c3::fat32;
+    c3_offline_controller_quiescent=false;
+    c3_offline_ota_unavailable=false;
     if(storage||fat_card||ownership.owner()!=Owner::NONE||ownership.busy()||ownership.failed())return false;
     sdmmc_host_t host=SDMMC_HOST_DEFAULT();auto slot=slot_config();sdmmc_card_t card{};
     if(sdmmc_host_init()!=ESP_OK){c3_storage_recovery_result="FAT32_AUDIT_HOST_INIT_FAILED";return false;}
@@ -292,6 +299,7 @@ static bool c3_inspect_offline(bool full,smartusb::c3::fat32::ProbeResult &probe
             if(probe.result!=Result::VERIFIED||!probe.pc_marker){
                 const bool deinit=sdmmc_host_deinit()==ESP_OK;
                 if(!deinit)ownership.fault();
+                c3_offline_controller_quiescent=deinit;
                 c3_storage_recovery_result=!deinit?"FAT32_AUDIT_DEINIT_FAILED":
                     probe.result!=Result::VERIFIED?c3_audit_reason(probe.result):"OTA_PC_TRIAL_MARKER_REQUIRED";
                 return false;
@@ -308,6 +316,7 @@ static bool c3_inspect_offline(bool full,smartusb::c3::fat32::ProbeResult &probe
         }else probe=c3_probe_card(card);
     }
     if(sdmmc_host_deinit()!=ESP_OK){c3_storage_recovery_result="FAT32_AUDIT_DEINIT_FAILED";ownership.fault();return false;}
+    c3_offline_controller_quiescent=true;
     if(!ready){c3_storage_recovery_result="FAT32_AUDIT_CARD_INIT_FAILED";return false;}
     c3_storage_recovery_result=c3_audit_reason(probe.result);
     return probe.result==Result::VERIFIED;
@@ -376,6 +385,8 @@ static bool runtime_start_released_storage(){
        ownership.owner()!=Owner::NONE||ownership.busy()||ownership.failed())return false;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     c3_clear_pc_ram();
+    c3_offline_ota_unavailable=false;
+    c3_offline_controller_quiescent=false;
 #endif
     runtime_storage_allowed=true;device_starting=true;panel_work=smartusb::PanelWork::NONE;
     const auto token=ownership.begin(Owner::USB_HOST);
@@ -881,6 +892,11 @@ extern "C" void app_main() {
                 if(smartusb::c3::StorageGuardNvs::begin())c3_auto_recover_interrupted();
                 else {ownership.fault();c3_storage_recovery_result="RECOVERY_GUARD_UNCERTAIN";}
             }else if(!runtime_start_released_storage())ownership.fault();
+        }else{
+            // No SD access is granted. The clean durable guard and a
+            // successful host deinit are independent of card readability.
+            c3_offline_ota_unavailable=c3_offline_controller_quiescent&&!probe.work_pending&&
+                !ownership.failed()&&!runtime_host_exposed;
         }
     }else{
         panel_work=smartusb::PanelWork::RECOVERY;
