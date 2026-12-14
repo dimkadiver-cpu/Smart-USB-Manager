@@ -1906,6 +1906,7 @@ function secureRender(){
     guided&&o.can_confirm?"Accedere dalla rete STA e confermare il firmware prima della scadenza.":
     guided&&o.can_ack?"Verificare l'esito del boot e riconciliare il record.":
     guided&&o.can_reboot&&secureOtaToken?"Immagine verificata: controllare SHA-256 e confermare il riavvio.":
+    guided&&o.offline_ota_entry===true?"Memoria non disponibile. È possibile aggiornare il firmware senza SD; l’acquisizione resta sospesa. Selezionare il BIN firmato.":
     guided&&o.can_begin&&o.state==="READY"?"Selezionare il BIN firmato per preparare l'aggiornamento; l'acquisizione si avvia solo con il pulsante dedicato.":
     guided&&o.can_release?"Avviare l'acquisizione su PC e SD di prova solo dopo verifica del firmware.":
     "Il ritorno in acquisizione richiede VALID, riconciliazione e rilascio esplicito.";
@@ -2119,8 +2120,9 @@ $("#release-ota-check").addEventListener("click",()=>void secureExclusive(async(
 $("#release-ota-download").addEventListener("click",()=>void secureExclusive(async()=>{
   const m=releaseOta;
   if(!m?.different||!secureFirmware?.can_begin||secureFirmware.state!=="READY"||secureOtaToken)return;
-  const pc=secureFirmware.phase==="IDLE";
-  if(!await appConfirm("Scaricare e verificare "+m.version+" da GitHub? "+(pc?"Confermare espulsione sicura Windows già eseguita e consultazione aperta. ":"")+"Solo PC e SD di prova. Il riavvio è separato."))return;
+  const offline=secureFirmware.offline_ota_entry===true;
+  const pc=secureFirmware.phase==="IDLE"&&!offline;
+  if(!await appConfirm("Scaricare e verificare "+m.version+" da GitHub? "+(offline?"Memoria non disponibile: acquisizione sospesa. ":pc?"Confermare espulsione sicura Windows già eseguita e consultazione aperta. ":"")+"Il riavvio è separato."))return;
   const r=await secureRequest("/api/admin/firmware/maintenance","POST",undefined,undefined,pc?{"X-OTA-PC-Ejected":"yes"}:{},60000);
   if(!r.ok){secureMessage("Manutenzione non autorizzata.");return;}
   const j=await r.json();if(typeof j.token!=="string"||!/^[0-9a-f]{64}$/.test(j.token))throw Error("maintenance token");
@@ -2152,12 +2154,13 @@ async function uploadVerifiedOta(file){
 }
 $("#secure-ota-enter").addEventListener("click",()=>void secureExclusive(async()=>{
   if(!secureFirmware?.can_begin)return;
-  const pc=secureFirmware.phase==="IDLE";
+  const offline=secureFirmware.offline_ota_entry===true;
+  const pc=secureFirmware.phase==="IDLE"&&!offline;
   const combined=c3Mode()&&secureFirmware.state==="READY";
   const file=$("#secure-ota-file").files?.[0];
   if(combined&&!validOtaFile(file)){secureMessage("Selezionare un BIN firmato di dimensione valida.");return;}
   if(combined){
-    if(!await appConfirm("Preparare e verificare "+file.name+" nello slot inattivo? "+(pc?"Confermare espulsione sicura Windows già eseguita e consultazione aperta. ":"")+"Solo PC e SD di prova. Il riavvio richiede conferma separata."))return;
+    if(!await appConfirm("Preparare e verificare "+file.name+" nello slot inattivo? "+(offline?"Memoria non disponibile: acquisizione sospesa. ":pc?"Confermare espulsione sicura Windows già eseguita e consultazione aperta. ":"")+"Il riavvio richiede conferma separata."))return;
   }else if(pc&&!await appConfirm("Solo PC e SD di prova: espulsione sicura Windows già completata e consultazione aperta? Non usare sul TL2310."))return;
   const r=await secureRequest("/api/admin/firmware/maintenance","POST",undefined,undefined,pc?{"X-OTA-PC-Ejected":"yes"}:{},60000);
   if(!r.ok){secureMessage("Manutenzione non autorizzata.");return;}
