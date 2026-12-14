@@ -87,6 +87,19 @@ static esp_netif_t *field_sta=nullptr;
 static esp_netif_t *field_ap=nullptr;
 static Ownership ownership; // app_main before server start, then single HTTP server task
 static sdmmc_card_t usb_card{};
+// Passive notification of successful SD sector writes to the MSC card only.
+// Never access FAT or the display, ownership or NVS from the USB task.
+static std::atomic<bool> usb_write_activity{false};
+extern "C" esp_err_t __real_sdmmc_write_sectors(sdmmc_card_t*,const void*,size_t,size_t);
+extern "C" esp_err_t __wrap_sdmmc_write_sectors(sdmmc_card_t *card,const void *src,size_t start,size_t count){
+    const esp_err_t result=__real_sdmmc_write_sectors(card,src,start,count);
+    if(result==ESP_OK&&count&&card==&usb_card)usb_write_activity.store(true,std::memory_order_relaxed);
+    return result;
+}
+static void consume_usb_write_activity(uint64_t now){
+    if(usb_write_activity.exchange(false,std::memory_order_relaxed)&&ownership.owner()==Owner::USB_HOST&&!ownership.busy()&&!ownership.failed())
+        display_power.activity(now);
+}
 static sdmmc_card_t *fat_card = nullptr;
 static tinyusb_msc_storage_handle_t storage = nullptr;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
@@ -201,8 +214,10 @@ static void refresh_field_led() {
     const char *sd=ownership.failed()?"SD ERR":ownership.owner()==Owner::USB_HOST?"SD HOST":ownership.owner()==Owner::FIRMWARE?"SD FAT":"SD ?";
     field_lcd.rotate(device_settings.rotated);
     field_lcd.show(mode,ip,sd,network);
-    if(field_lcd.pwm_ready())field_lcd.brightness(display_power.brightness(device_settings,now));
-    field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
+    consume_usb_write_activity(now);
+    const bool force=setup||ownership.failed();
+    if(field_lcd.pwm_ready())field_lcd.brightness(force?device_settings.lcd_normal:display_power.brightness(device_settings,now));
+    field_led.configure(display_power.led_active(device_settings,now,force),device_settings.led_brightness);
     field_led.color(style.r,style.g,style.b);
 }
 static bool ok(esp_err_t result, const char *step) {
