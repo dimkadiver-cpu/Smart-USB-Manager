@@ -641,6 +641,8 @@ let otaMonitorFetching=false,otaMonitorNext=0,otaReadEpoch=0,otaTransferInFlight
 let releaseOta=null;
 const firmwareSettings=document.createElement("section");firmwareSettings.className="card lab-config";
 firmwareSettings.append(otaMonitorPanel,secureFirmwarePanel);
+const firmwareUnavailable=document.createElement("p");firmwareUnavailable.className="small muted";firmwareUnavailable.textContent="Aggiornamento firmware non disponibile in questa modalità.";
+firmwareSettings.append(firmwareUnavailable);
 const c3PasswordPanel=document.createElement("section");c3PasswordPanel.className="field-settings-section";
 c3PasswordPanel.innerHTML='<h3>Password amministratore</h3><p class="small muted">Cambio password solo da AP protetto. Se dimenticata, tenere premuto il pulsante fisico per almeno 15 s, rilasciare e aprire 192.168.4.1 dall’AP.</p><form id="c3-password-form" autocomplete="off"><div class="lab-fields"><label>Password attuale<input id="c3-current-pw" type="password" minlength="8" maxlength="63" required></label><label>Nuova password<input id="c3-new-pw" type="password" minlength="8" maxlength="63" required></label><label>Conferma nuova password<input id="c3-again-pw" type="password" minlength="8" maxlength="63" required></label></div><button id="c3-password-save" class="btn primary" type="submit" disabled>Cambia password</button></form>';
 c3PasswordPanel.hidden=true;technicalPanel.append(c3PasswordPanel);
@@ -743,6 +745,7 @@ function settingsAccessSync(){
   settingsDialog.querySelector(".settings-grid").hidden=secure&&!secureCsrf&&!readOnly;
   for(const [i,button] of categoryButtons.entries())button.disabled=readOnly&&i!==firmwareCategory;
   secureFirmwarePanel.hidden=!secure||!secureCsrf;
+  firmwareUnavailable.hidden=secure;
 }
 function otaMonitorRender(){
   const m=otaMonitorLast,stale=otaMonitorStale;

@@ -27,9 +27,8 @@ constexpr Boot storage_decision(const StorageFacts &f){
 enum class Replay { BLOCK, NEW_JOB, RESUME_DISK, ALREADY_COMPLETE };
 enum class Receipt { ABSENT, MATCH, CONFLICT, INVALID };
 constexpr Replay replay_decision(Work work,Receipt receipt,bool disk_verified){
-    if(receipt==Receipt::INVALID||receipt==Receipt::CONFLICT)return Replay::BLOCK;
+    if(!disk_verified||receipt==Receipt::INVALID||receipt==Receipt::CONFLICT)return Replay::BLOCK;
     if(work==Work::NONE)return receipt==Receipt::MATCH?Replay::ALREADY_COMPLETE:Replay::NEW_JOB;
-    if(!disk_verified)return Replay::BLOCK;
     if(work==Work::READY&&receipt==Receipt::ABSENT)return Replay::RESUME_DISK;
     if(work==Work::DONE)return Replay::RESUME_DISK;
     if(work==Work::CLEANUP&&receipt==Receipt::MATCH)return Replay::RESUME_DISK;

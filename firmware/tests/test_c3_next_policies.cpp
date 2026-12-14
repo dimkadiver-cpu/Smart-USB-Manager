@@ -29,6 +29,8 @@ int main(){
     assert(storage_decision(f)==Boot::BLOCK_OTA);
     assert(replay_decision(Work::NONE,Receipt::MATCH,true)==Replay::ALREADY_COMPLETE);
     assert(replay_decision(Work::NONE,Receipt::ABSENT,true)==Replay::NEW_JOB);
+    assert(replay_decision(Work::NONE,Receipt::ABSENT,false)==Replay::BLOCK);
+    assert(replay_decision(Work::NONE,Receipt::MATCH,false)==Replay::BLOCK);
     assert(replay_decision(Work::READY,Receipt::ABSENT,true)==Replay::RESUME_DISK);
     assert(replay_decision(Work::CLEANUP,Receipt::ABSENT,true)==Replay::BLOCK);
     assert(replay_decision(Work::CLEANUP,Receipt::MATCH,true)==Replay::RESUME_DISK);

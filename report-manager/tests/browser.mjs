@@ -525,7 +525,7 @@ try{
       if(!dialog.open||bounds.left< -1||bounds.right>innerWidth+1||bounds.top< -1||bounds.bottom>innerHeight+1)throw Error("Settings dialog outside viewport");
       const nav=dialog.querySelector(".settings-nav"),content=dialog.querySelector(".settings-form");
       const buttons=[...nav.querySelectorAll("button")];
-      if(buttons.length!==8)throw Error("Settings navigation incomplete");
+      if(buttons.length!==9)throw Error("Settings navigation incomplete");
       for(const button of buttons){
         button.click();
         if(button.getAttribute("aria-current")!=="true"||content.clientWidth<=0||content.clientHeight<=0)throw Error("Unavailable settings category: "+button.textContent);
