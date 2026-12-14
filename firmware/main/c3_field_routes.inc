@@ -124,8 +124,9 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
     const bool outcome_matches=outcome_valid&&
         ((ownership.owner()==Owner::USB_HOST&&outcome.cid==c3_card_identity(usb_card.cid))||
          (ownership.owner()==Owner::FIRMWARE&&fat_card&&outcome.cid==c3_card_identity(fat_card->cid)));
+    const auto close_diag=CloseOutcomeNvs::last_save_diagnostic();
     char body[1800]{};
-    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"storage_recovery_required\":%s,\"storage_recovery_result\":\"%s\",\"fat_audit_reads\":%u,\"fat_audit_ms\":%u,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"local_date\":\"%s\",\"backup_history_known\":%s,\"backup_through\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"last_close_job\":\"%s\",\"last_close_month\":\"%s\",\"last_close_phase\":\"%s\",\"last_close_matches_card\":%s,\"last_close_uncertain\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u}",
+    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"storage_recovery_required\":%s,\"storage_recovery_result\":\"%s\",\"fat_audit_reads\":%u,\"fat_audit_ms\":%u,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"local_date\":\"%s\",\"backup_history_known\":%s,\"backup_through\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"last_close_job\":\"%s\",\"last_close_month\":\"%s\",\"last_close_phase\":\"%s\",\"last_close_matches_card\":%s,\"last_close_uncertain\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"close_nvs_reason\":\"%s\",\"close_nvs_error\":%d,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u}",
         owner_name(),ownership.busy()?"true":"false",ownership.failed()?"true":"false",
         ip,sta?"true":"false",ap?"true":"false",c3_trial.active()?"true":"false",
         c3_net_result,runtime_storage_allowed?"true":"false",
@@ -144,7 +145,7 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         outcome_valid?outcome.job:"",outcome_valid?outcome.month:"",
         outcome_valid?close_phase_name(outcome.phase):"NONE",outcome_matches?"true":"false",
         outcome_state==CloseLoad::INVALID||c3_close_outcome_warning?"true":"false",
-        c3_close_stage,c3_close_result,c3_close_attempts,int(esp_reset_reason()),
+        c3_close_stage,c3_close_result,c3_close_attempts,close_diag.reason,int(close_diag.error),int(esp_reset_reason()),
         unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(esp_get_free_heap_size()));
     return c3_response(req,"200 OK",body,"application/json");
 }

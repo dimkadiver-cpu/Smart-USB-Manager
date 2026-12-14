@@ -69,34 +69,55 @@ inline const char *close_phase_name(ClosePhase p){
     }
     return "UNKNOWN";
 }
+// RAM-only diagnostic for the last save; never used to authorize storage.
+struct CloseNvsDiagnostic {
+    const char *reason="NONE";
+    esp_err_t error=ESP_OK;
+};
 class CloseOutcomeNvs {
+    inline static CloseNvsDiagnostic last_{};
+    static bool fail(const char *reason,esp_err_t error=ESP_OK){
+        last_={reason,error};return false;
+    }
 public:
-    static CloseLoad read(CloseOutcome &out){
+    static CloseNvsDiagnostic last_save_diagnostic(){return last_;}
+    static CloseLoad read(CloseOutcome &out,CloseNvsDiagnostic *detail=nullptr){
+        if(detail)*detail={};
         out={};nvs_handle_t h;auto e=nvs_open("c3_config",NVS_READONLY,&h);
         if(e==ESP_ERR_NVS_NOT_FOUND)return CloseLoad::ABSENT;
-        if(e!=ESP_OK)return CloseLoad::INVALID;
+        if(e!=ESP_OK){if(detail)*detail={"READ_OPEN_FAILED",e};return CloseLoad::INVALID;}
         CloseBytes b{};size_t n=b.size();
         e=nvs_get_blob(h,"close_last_v1",b.data(),&n);nvs_close(h);
         if(e==ESP_ERR_NVS_NOT_FOUND)return CloseLoad::ABSENT;
-        return e==ESP_OK&&n==b.size()&&decode_close_outcome(b,out)?CloseLoad::VALID:CloseLoad::INVALID;
+        if(e!=ESP_OK){if(detail)*detail={"READ_BLOB_FAILED",e};return CloseLoad::INVALID;}
+        if(n!=b.size()){if(detail)*detail={"RECORD_LENGTH_INVALID",ESP_OK};return CloseLoad::INVALID;}
+        if(!decode_close_outcome(b,out)){if(detail)*detail={"RECORD_DECODE_INVALID",ESP_OK};return CloseLoad::INVALID;}
+        return CloseLoad::VALID;
     }
     // Only the archive coordinator calls this after verified checkpoints.
     // A replay of the same job must never lower its descriptive phase.
     static bool save(CloseOutcome next){
-        CloseBytes b{};if(!encode_close_outcome(next,b))return false;
-        CloseOutcome old;const auto state=read(old);
-        if(state==CloseLoad::INVALID)return false;
+        last_={};
+        if(!next.cid.valid())return fail("CARD_IDENTITY_INVALID");
+        CloseBytes b{};if(!encode_close_outcome(next,b))return fail("OUTCOME_INVALID");
+        CloseOutcome old;CloseNvsDiagnostic detail;
+        const auto state=read(old,&detail);
+        if(state==CloseLoad::INVALID)return fail(detail.reason,detail.error);
         if(state==CloseLoad::VALID&&old.same_job(next)){
-            if(!old.same(next))return false;
-            if(unsigned(old.phase)>=unsigned(next.phase))return true;
+            if(!old.same(next))return fail("JOB_MONTH_CONFLICT");
+            if(unsigned(old.phase)>=unsigned(next.phase)){last_={"OK",ESP_OK};return true;}
         }
         nvs_handle_t h;auto e=nvs_open("c3_config",NVS_READWRITE,&h);
-        if(e!=ESP_OK)return false;
+        if(e!=ESP_OK)return fail("WRITE_OPEN_FAILED",e);
         e=nvs_set_blob(h,"close_last_v1",b.data(),b.size());
-        if(e==ESP_OK)e=nvs_commit(h);
-        nvs_close(h);
+        if(e!=ESP_OK){nvs_close(h);return fail("WRITE_BLOB_FAILED",e);}
+        e=nvs_commit(h);nvs_close(h);
+        if(e!=ESP_OK)return fail("COMMIT_FAILED",e);
         CloseOutcome check;CloseBytes encoded{};
-        return e==ESP_OK&&read(check)==CloseLoad::VALID&&encode_close_outcome(check,encoded)&&encoded==b;
+        const auto verified=read(check,&detail);
+        if(verified!=CloseLoad::VALID)return fail("READBACK_INVALID",detail.error);
+        if(!encode_close_outcome(check,encoded)||encoded!=b)return fail("READBACK_MISMATCH");
+        last_={"OK",ESP_OK};return true;
     }
 };
 }
