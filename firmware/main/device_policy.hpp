@@ -87,11 +87,16 @@ private:
 class DisplayPower {
 public:
     void activity(uint64_t now_ms) { last_activity_=now_ms; }
+    bool inactive(const DeviceSettings &s, uint64_t now_ms) const {
+        return s.valid() && s.power_save && now_ms >= last_activity_ &&
+               now_ms-last_activity_ >= uint64_t(s.timeout_seconds)*1000;
+    }
     uint8_t brightness(const DeviceSettings &s, uint64_t now_ms) const {
         if (!s.valid()) return 100;
-        if (!s.power_save || now_ms < last_activity_) return s.lcd_normal;
-        return now_ms-last_activity_ >= uint64_t(s.timeout_seconds)*1000 ?
-               s.lcd_dim : s.lcd_normal;
+        return inactive(s,now_ms) ? s.lcd_dim : s.lcd_normal;
+    }
+    bool led_active(const DeviceSettings &s, uint64_t now_ms, bool force=false) const {
+        return s.led_enabled && (force || !inactive(s,now_ms));
     }
 private:
     uint64_t last_activity_=0;
