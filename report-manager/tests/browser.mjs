@@ -475,6 +475,9 @@ const test=async function(csv,fieldMode){
       await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.trial_phase==="TRIAL_RESTRICTED");
       assert(!$("#secure-ota-accept").hidden&&$("#secure-ota-accept").textContent.includes("senza rollback")&&$("#secure-ota-restore").hidden&&$("#secure-ota-release").hidden&&$("#secure-ota-enter").hidden,"restricted trial cannot silently release or stage");
       assert($("#secure-ota-digest").textContent.includes("precedente A")&&$("#secure-ota-digest").textContent.includes("d".repeat(64))&&$("#secure-ota-digest").textContent.includes("a".repeat(64)),"trial reports exact stored pair without treating it as compatibility proof");
+      Object.assign(otaFixture,{trial_phase:"TRIAL_PC_ONLY",trial_compatible:false,can_accept:true,can_restore:false,can_begin:false,can_release:true});
+      await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.trial_phase==="TRIAL_PC_ONLY");
+      assert(!$("#secure-ota-release").hidden&&!$("#secure-ota-release").disabled&&!$("#secure-ota-accept").hidden&&$("#secure-ota-restore").hidden&&$("#secure-ota-enter").hidden,"PC-only trial exposes release before accept, not rollback or staging");
       Object.assign(otaFixture,{trial_phase:"TRIAL",trial_compatible:true,can_accept:true,can_restore:false,can_begin:false,can_release:true});
       await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.trial_phase==="TRIAL");
       assert(!$("#secure-ota-accept").disabled&&$("#secure-ota-restore").disabled&&!$("#secure-ota-restore").hidden&&$("#secure-ota-enter").hidden,"compatible trial blocks new OTA and uses server restore guard");

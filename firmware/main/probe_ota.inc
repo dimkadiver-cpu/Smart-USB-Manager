@@ -62,16 +62,18 @@ static bool c3_trial_exact_running(const smartusb::ExpectedImage &expected){
 static bool c3_trial_release_slot(){
     using namespace smartusb::c3;
     TrialRecord r;const auto load=TrialNvs::read(r);
-    return trial_storage_slot(load,r,smartusb::ota_slot_index(esp_ota_get_running_partition()))&&
+    return trial_storage_slot(load,r,smartusb::ota_slot_index(esp_ota_get_running_partition()),pc_test_trial(r))&&
         (load!=TrialLoad::VALID||!r.compatible()||approved_trial_previous(r.previous));
 }
 static bool c3_trial_release_verified(){
     using namespace smartusb::c3;
     TrialRecord r;const auto load=TrialNvs::read(r);
-    if(!trial_storage_slot(load,r,smartusb::ota_slot_index(esp_ota_get_running_partition())))return false;
+    if(!trial_storage_slot(load,r,smartusb::ota_slot_index(esp_ota_get_running_partition()),pc_test_trial(r)))return false;
     if(load==TrialLoad::ABSENT)return true;
     if(r.compatible())return approved_trial_previous(r.previous)&&
         c3_trial_exact_running(r.candidate)&&smartusb::ota_trial_image_verified(r.previous);
+    if(pc_test_trial(r))return c3_trial_exact_running(r.candidate)&&
+        smartusb::ota_trial_image_verified(r.previous);
     return c3_trial_exact_running(r.terminal_image());
 }
 static bool c3_trial_ready(const smartusb::c3::TrialRecord &r){
@@ -87,8 +89,8 @@ static bool c3_trial_can_accept(const smartusb::c3::TrialRecord &r){
     using M=smartusb::MaintenanceState;
     if(!c3_trial_ready(r))return false;
     const auto f=probe_ota_facts();const auto m=probe_ota_maintenance.state();
-    if(r.compatible()&&smartusb::c3::approved_trial_previous(r.previous)&&
-       m==M::IDLE&&runtime_storage_allowed)return true;
+    if(((r.compatible()&&smartusb::c3::approved_trial_previous(r.previous))||
+        smartusb::c3::pc_test_trial(r))&&m==M::IDLE&&runtime_storage_allowed)return true;
     return m==M::HOLD&&smartusb::InterlockNvs::read()==smartusb::BootInterlock::HOLD&&
         f.owner==Owner::NONE&&f.host_release_verified&&f.msc_stopped&&f.fat_unmounted&&
         smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read());
@@ -335,7 +337,7 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     }
     const auto n=snprintf(body+used-1,sizeof(body)-used+1,
         ",\"trial_phase\":\"%s\",\"technical_check\":\"%s\",\"can_accept\":%s,\"can_restore\":%s,\"trial_compatible\":%s,\"trial_previous_slot\":%u,\"trial_previous_bytes\":%u,\"trial_previous_sha256\":\"%s\",\"trial_candidate_bytes\":%u,\"trial_candidate_sha256\":\"%s\"}",
-        smartusb::c3::trial_label(trial_load,trial),c3_technical_result,
+        pair&&smartusb::c3::pc_test_trial(trial)?"TRIAL_PC_ONLY":smartusb::c3::trial_label(trial_load,trial),c3_technical_result,
         sta&&trial_load==smartusb::c3::TrialLoad::VALID&&c3_trial_can_accept(trial)?"true":"false",
         sta&&trial_load==smartusb::c3::TrialLoad::VALID&&c3_trial_can_restore(trial)?"true":"false",
         pair&&trial.compatible()&&smartusb::c3::approved_trial_previous(trial.previous)?"true":"false",
@@ -591,7 +593,14 @@ static esp_err_t c3_ota_restore(httpd_req_t *req){
 static esp_err_t probe_ota_release(httpd_req_t *req){
     ProbeOtaLock lock;if(!lock)return probe_reject(req,"503 Service Unavailable","OTA busy");
     probe_ota_expire();
-    if(req->content_len||!probe_ota_auth(req,false)||!probe_header(req,"X-OTA-Confirm","release"))
+    if(req->content_len||!probe_ota_auth(req,false))
+        return probe_reject(req,"403 Forbidden","Explicit release confirmation required");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    const bool pc_trial=c3_trial_pc_only();
+    if(!probe_header(req,"X-OTA-Confirm",pc_trial?"release-test":"release"))
+#else
+    if(!probe_header(req,"X-OTA-Confirm","release"))
+#endif
         return probe_reject(req,"403 Forbidden","Explicit release confirmation required");
     using M=smartusb::MaintenanceState;using D=smartusb::BootDisposition;
     const auto facts=probe_ota_facts();
@@ -608,6 +617,11 @@ static esp_err_t probe_ota_release(httpd_req_t *req){
     if(!probe_header(req,"X-OTA-PC-Ejected","yes")||
        !smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read()))
         return probe_reject(req,"409 Conflict","Explicit disposable PC-test authorization and clean guard required");
+    if(pc_trial){
+        smartusb::c3::fat32::ProbeResult probe;
+        if(!c3_inspect_offline(false,probe)||!probe.pc_marker||probe.work_pending)
+            return probe_reject(req,"409 Conflict","Disposable PC marker and no pending work required; HOLD retained");
+    }
 #endif
     const bool durable=smartusb::InterlockNvs::release_from_hold();
     if(!durable||!probe_ota_maintenance.release(facts,true,durable)){

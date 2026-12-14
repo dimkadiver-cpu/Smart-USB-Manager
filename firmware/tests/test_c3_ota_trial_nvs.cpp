@@ -61,6 +61,18 @@ int main(){
     assert(trial_storage_slot(TrialLoad::VALID,trial,trial.candidate.slot));
     assert(!trial_storage_slot(TrialLoad::VALID,trial,trial.previous.slot));
     assert(!approved_trial_previous(trial.previous)); // no physical proof yet
+    assert(!pc_test_trial(trial));
+    auto pc=trial;pc.state=TrialState::OPEN;
+    pc.previous.length=pc_test_predecessors[0].length;
+    pc.previous.sha256=pc_test_predecessors[0].sha256;
+    assert(pc_test_trial(pc)&&!approved_trial_previous(pc.previous));
+    assert(!trial_storage_slot(TrialLoad::VALID,pc,pc.candidate.slot));
+    assert(trial_storage_slot(TrialLoad::VALID,pc,pc.candidate.slot,pc_test_trial(pc)));
+    assert(!trial_storage_slot(TrialLoad::VALID,pc,pc.previous.slot,pc_test_trial(pc)));
+    assert(!trial_terminal_slot(TrialLoad::VALID,pc,pc.candidate.slot));
+    auto no_restore=pc;no_restore.state=TrialState::RESTORE_REQUESTED;
+    assert(!trial_transition(TrialLoad::VALID,pc,no_restore));
+    pc.previous.sha256[0]^=1;assert(!pc_test_trial(pc));
     const std::array<CompatiblePredecessor,1> fixture{{{trial.previous.length,trial.previous.sha256}}};
     assert(compatible_predecessor(trial.previous,fixture));
     assert(!compatible_predecessor(trial.candidate,fixture));

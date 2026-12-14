@@ -881,9 +881,9 @@ function secureRender(){
   const trialPhase=o?.trial_phase;
   const trialText=$("#secure-ota-trial"),trialAccept=$("#secure-ota-accept"),trialRestore=$("#secure-ota-restore");
   trialText.hidden=!trialPhase||["LEGACY","ACCEPTED","ABORTED","RESTORED"].includes(trialPhase);
-  trialText.textContent=trialPhase==="TRIAL"?"Prova funzionale senza scadenza. Lo slot precedente è protetto. Per il ripristino, passare prima alla consultazione sicura su PC di prova.":trialPhase==="TRIAL_RESTRICTED"?"Verifica tecnica conclusa. Compatibilità non attestata: nessuna prova con scritture e nessun ripristino promesso.":trialPhase==="RESTORE_FAILED"?"Ripristino non confermato. HOLD mantenuto; verificare il firmware effettivo.":trialPhase==="PREPARED"||trialPhase==="RESTORE_REQUESTED"?"Transizione da riconciliare. Slot precedente protetto.":"Record prova non verificabile: HOLD mantenuto.";
+  trialText.textContent=trialPhase==="TRIAL_PC_ONLY"?"Prova operativa su PC e SD di prova prima dell’accettazione. Nessuna garanzia di rollback: il firmware precedente non gestisce la scheda grande.":trialPhase==="TRIAL"?"Prova funzionale senza scadenza. Lo slot precedente è protetto. Per il ripristino, passare prima alla consultazione sicura su PC di prova.":trialPhase==="TRIAL_RESTRICTED"?"Verifica tecnica conclusa. Compatibilità non attestata: nessuna prova con scritture e nessun ripristino promesso.":trialPhase==="RESTORE_FAILED"?"Ripristino non confermato. HOLD mantenuto; verificare il firmware effettivo.":trialPhase==="PREPARED"||trialPhase==="RESTORE_REQUESTED"?"Transizione da riconciliare. Slot precedente protetto.":"Record prova non verificabile: HOLD mantenuto.";
   trialAccept.hidden=!o?.can_accept;
-  trialAccept.textContent=o?.trial_compatible?"Accetta firmware":"Accetta senza rollback (solo ponte di prova)";
+  trialAccept.textContent=o?.trial_compatible?"Accetta firmware":trialPhase==="TRIAL_PC_ONLY"?"Accetta firmware (senza rollback)":"Accetta senza rollback (solo ponte di prova)";
   trialRestore.hidden=trialPhase!=="TRIAL";
   enable("secure-ota-accept",fresh&&!active&&o?.can_accept);
   enable("secure-ota-restore",fresh&&!active&&o?.can_restore);
@@ -1248,7 +1248,7 @@ $("#secure-ota-ack").addEventListener("click",()=>void secureExclusive(async()=>
 $("#secure-ota-accept").addEventListener("click",()=>void secureExclusive(async()=>{
   if(otaMonitorStale||!secureFirmware?.can_accept)return;
   const compatible=secureFirmware.trial_compatible===true;
-  if(!await appConfirm(compatible?"Concludere la prova funzionale e accettare il firmware?":"Accettare il solo firmware ponte senza prova funzionale completa e senza garanzia di rollback? Non usare su dati produttivi."))return;
+  if(!await appConfirm(compatible?"Concludere la prova funzionale e accettare il firmware?":secureFirmware.trial_phase==="TRIAL_PC_ONLY"?"Concludere la prova su PC e accettare il firmware senza garanzia di rollback?":"Accettare il solo firmware ponte senza prova funzionale completa e senza garanzia di rollback? Non usare su dati produttivi."))return;
   const r=await secureRequest("/api/admin/firmware/accept","POST",undefined,undefined,{"X-OTA-Confirm":compatible?"accept":"accept-no-rollback"},60000);
   secureMessage(await r.text());
 }));
@@ -1259,8 +1259,10 @@ $("#secure-ota-restore").addEventListener("click",()=>void secureExclusive(async
   else secureMessage("Ripristino non confermato; rileggere lo stato, non ripetere alla cieca.");
 }));
 $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async()=>{
-  if(otaMonitorStale||!secureFirmware?.can_release||!await appConfirm("Rilasciare HOLD e avviare USB su PC e SD di prova autorizzati?"))return;
-  const r=await secureRequest("/api/admin/firmware/release","POST",undefined,undefined,{"X-OTA-Confirm":"release",...(c3Mode()?{"X-OTA-PC-Ejected":"yes"}:{})},60000);
+  if(otaMonitorStale||!secureFirmware?.can_release)return;
+  const pcTrial=secureFirmware.trial_phase==="TRIAL_PC_ONLY";
+  if(!await appConfirm(pcTrial?"Avviare la prova prima dell’accettazione, esclusivamente su PC e SD di prova? Il rollback non è disponibile.":"Rilasciare HOLD e avviare USB su PC e SD di prova autorizzati?"))return;
+  const r=await secureRequest("/api/admin/firmware/release","POST",undefined,undefined,{"X-OTA-Confirm":pcTrial?"release-test":"release",...(c3Mode()?{"X-OTA-PC-Ejected":"yes"}:{})},60000);
   secureMessage(r.ok?"MSC disponibile; verificare sul PC.":"Rilascio non confermato.");
 }));
 gear.addEventListener("click",()=>{

@@ -13,6 +13,8 @@
 #include "c3_close_outcome_nvs.hpp"
 #include "c3_storage_boot_policy.hpp"
 #include "c3_fat32_audit.hpp"
+#include "c3_ota_trial_nvs.hpp"
+#include "c3_ota_trial_compat.hpp"
 #include "c3_pc_recovery_inspection.hpp"
 #endif
 #if defined(CONFIG_PARTITION_TABLE_CUSTOM) && !defined(CONFIG_SMART_USB_OTA_FOUNDATION)
@@ -91,6 +93,11 @@ static tinyusb_msc_storage_handle_t storage = nullptr;
 // The PC marker is inspected on the actual volume, never registered by CID.
 // This is disposable PC evidence only, not a TL2310 handoff certification.
 static bool c3_pc_qualified=false;
+static bool c3_trial_pc_only(){
+    using namespace smartusb::c3;
+    TrialRecord r;
+    return TrialNvs::read(r)==TrialLoad::VALID&&pc_test_trial(r);
+}
 static const char *c3_storage_recovery_result="NONE";
 static bool c3_close_outcome_warning=false;
 static unsigned c3_fat_audit_reads=0,c3_fat_audit_ms=0;
@@ -264,6 +271,17 @@ static bool c3_inspect_offline(bool full,smartusb::c3::fat32::ProbeResult &probe
     if(sdmmc_host_init()!=ESP_OK){c3_storage_recovery_result="FAT32_AUDIT_HOST_INIT_FAILED";return false;}
     const bool ready=sdmmc_host_init_slot(host.slot,&slot)==ESP_OK&&sdmmc_card_init(&host,&card)==ESP_OK;
     if(ready){
+        // No recovery mount or writes on an unmarked card in PC-only trial.
+        if(c3_trial_pc_only()){
+            probe=c3_probe_card(card);
+            if(probe.result!=Result::VERIFIED||!probe.pc_marker){
+                const bool deinit=sdmmc_host_deinit()==ESP_OK;
+                if(!deinit)ownership.fault();
+                c3_storage_recovery_result=!deinit?"FAT32_AUDIT_DEINIT_FAILED":
+                    probe.result!=Result::VERIFIED?c3_audit_reason(probe.result):"OTA_PC_TRIAL_MARKER_REQUIRED";
+                return false;
+            }
+        }
         if(full&&card.csd.sector_size==512){
             const auto started=esp_timer_get_time();
             // Exact windowed recovery may read both FATs on large cards.
@@ -307,10 +325,13 @@ static bool start_usb() {
     // consultation guard or expose a volume with pending/ambiguous work.
     const auto probe=c3_probe_card(usb_card);
     if(probe.result!=fat32::Result::VERIFIED||probe.work_pending||
+       (c3_trial_pc_only()&&!probe.pc_marker)||
        smartusb::InterlockNvs::read()!=smartusb::BootInterlock::RELEASED||
        smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY||
        (guard==StorageGuard::CONSULTING&&!StorageGuardNvs::finish())){
-        c3_storage_recovery_result=probe.work_pending?"LOCAL_WORK_PENDING":c3_audit_reason(probe.result);
+        c3_storage_recovery_result=probe.work_pending?"LOCAL_WORK_PENDING":
+            probe.result==fat32::Result::VERIFIED&&c3_trial_pc_only()&&!probe.pc_marker?
+            "OTA_PC_TRIAL_MARKER_REQUIRED":c3_audit_reason(probe.result);
         if(sdmmc_host_deinit()!=ESP_OK)ownership.fault();
         return false;
     }
@@ -384,7 +405,8 @@ static const char *c3_reconcile_inspected_storage(bool resume_acquisition,bool a
         return c3_storage_recovery_result="RECOVERY_MOUNT_FAILED";
     const bool marked=test_marker(MOUNT,Mode::PC_WORKFLOW);
     const auto plan=inspect_pc_recovery(MOUNT);
-    bool allowed=c3_local_recovery_allowed(plan)&&(marked||plan.work==RecoveryWork::NO_PENDING);
+    bool allowed=c3_local_recovery_allowed(plan)&&(marked||plan.work==RecoveryWork::NO_PENDING)&&
+        (!c3_trial_pc_only()||marked);
     // A legacy cleanup marker without a local receipt is not sufficient.
     // Leave staging and outputs untouched rather than trusting a stale NVS job.
     if(allowed&&plan.work==RecoveryWork::CLEANUP){

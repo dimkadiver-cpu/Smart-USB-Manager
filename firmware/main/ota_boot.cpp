@@ -155,7 +155,7 @@ OtaBootSnapshot ota_boot_snapshot(){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     if(interlock==BootInterlock::RELEASED){
         c3::TrialRecord trial;const auto load=c3::TrialNvs::read(trial);
-        if(!c3::trial_storage_slot(load,trial,s.observed.running)||
+        if(!c3::trial_storage_slot(load,trial,s.observed.running,c3::pc_test_trial(trial))||
            (load==c3::TrialLoad::VALID&&trial.compatible()&&!c3::approved_trial_previous(trial.previous)))
             s.disposition=BootDisposition::ERROR;
     }

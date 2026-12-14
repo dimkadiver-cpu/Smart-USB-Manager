@@ -52,9 +52,10 @@ inline bool trial_terminal_image(TrialLoad load,const TrialRecord &r,const Expec
 }
 // Storage and staging intentionally have different policies: an attested
 // open trial can use storage but must never overwrite the previous slot.
-inline bool trial_storage_slot(TrialLoad load,const TrialRecord &r,uint8_t running){
+inline bool trial_storage_slot(TrialLoad load,const TrialRecord &r,uint8_t running,bool pc_only=false){
     return trial_terminal_slot(load,r,running)||
-        (load==TrialLoad::VALID&&r.valid()&&r.compatible()&&r.candidate.slot==running);
+        (load==TrialLoad::VALID&&r.valid()&&r.candidate.slot==running&&
+         (r.compatible()||(pc_only&&r.state==TrialState::OPEN)));
 }
 // A legacy predecessor can reconcile expected_v1 without knowing ota_trial_v1.
 // A subsequent incoming, verified PENDING image may replace only a stale

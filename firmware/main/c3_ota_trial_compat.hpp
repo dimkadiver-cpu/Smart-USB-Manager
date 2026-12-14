@@ -21,4 +21,15 @@ inline constexpr std::array<CompatiblePredecessor,0> approved_trial_predecessors
 inline bool approved_trial_previous(const ExpectedImage &previous){
     return compatible_predecessor(previous,approved_trial_predecessors);
 }
+// Temporary PC_TEST_ONLY admission for the physically read-back A image.
+// A cannot handle the large FAT32 card; this is NOT rollback compatibility.
+// Only an explicit release-test action plus a verified disposable marker
+// can expose media. No legacy predecessor or arbitrary signed image qualifies.
+inline constexpr std::array<CompatiblePredecessor,1> pc_test_predecessors{{
+    {1511424,{{0x9b,0x9d,0x97,0xee,0x52,0xf2,0xc1,0xf5,0xcd,0xa4,0x3a,0x3b,0x17,0xb3,0x09,0xa8,0x9a,0x3e,0xfd,0x1b,0x57,0x92,0x19,0x01,0xde,0xa7,0x58,0x97,0x37,0x31,0xa7,0xd5}}}
+}};
+inline bool pc_test_trial(const TrialRecord &r){
+    return r.valid()&&r.state==TrialState::OPEN&&
+        compatible_predecessor(r.previous,pc_test_predecessors);
+}
 }
