@@ -53,6 +53,28 @@ static bool c3_trial_terminal_slot(){
     smartusb::c3::TrialRecord r;const auto load=smartusb::c3::TrialNvs::read(r);
     return smartusb::c3::trial_terminal_slot(load,r,smartusb::ota_slot_index(esp_ota_get_running_partition()));
 }
+static bool c3_can_enter_offline_ota(){
+    using namespace smartusb;
+    using namespace smartusb::c3;
+    OfflineOtaFacts f;
+    f.interlock=InterlockNvs::read();f.guard=StorageGuardNvs::read();
+    f.ota=probe_ota_boot.disposition;
+    ExpectedImage expected;
+    f.expected_absent=probe_ota_boot.record_state==ExpectedState::ABSENT&&
+        ExpectedImageNvs::read(expected)==ExpectedState::ABSENT;
+    f.terminal_trial=c3_trial_terminal_slot();
+    f.stage_idle=probe_ota_maintenance.state()==MaintenanceState::IDLE&&
+        !probe_ota_token[0]&&!probe_ota_stage.verified();
+    f.storage_unavailable=c3_offline_ota_unavailable;
+    f.controller_quiescent=c3_offline_controller_quiescent;
+    f.host_never_exposed=!runtime_host_exposed;
+    f.owner_none=ownership.owner()==Owner::NONE;
+    f.msc_absent=storage==nullptr;f.fat_unmounted=fat_card==nullptr;
+    f.no_known_work=c3_offline_ota_unavailable;
+    f.busy=ownership.busy();f.fault=ownership.failed();
+    f.storage_allowed=runtime_storage_allowed;
+    return offline_ota_entry(f);
+}
 static bool c3_trial_exact_running(const smartusb::ExpectedImage &expected){
     smartusb::VerifiedOtaImage image;
     return smartusb::ota_inspect_image(esp_ota_get_running_partition(),expected.length,image)&&
@@ -285,6 +307,8 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     release=release&&smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read())&&c3_trial_release_slot();
     // A prepared, already selected update can still be rebooted after a lost
     // response; it cannot start another stage.
+    const bool offline_begin=sta&&!lease&&c3_can_enter_offline_ota();
+    begin=begin||offline_begin;
     if(d!=D::REBOOT_SELECTED)begin=begin&&c3_trial_terminal_slot();
 #endif
 #endif
@@ -336,7 +360,8 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
         candidate_hash[2*i]=digits[b>>4];candidate_hash[2*i+1]=digits[b&15];
     }
     const auto n=snprintf(body+used-1,sizeof(body)-used+1,
-        ",\"trial_phase\":\"%s\",\"technical_check\":\"%s\",\"can_accept\":%s,\"can_restore\":%s,\"trial_compatible\":%s,\"trial_previous_slot\":%u,\"trial_previous_bytes\":%u,\"trial_previous_sha256\":\"%s\",\"trial_candidate_bytes\":%u,\"trial_candidate_sha256\":\"%s\"}",
+        ",\"offline_ota_entry\":%s,\"trial_phase\":\"%s\",\"technical_check\":\"%s\",\"can_accept\":%s,\"can_restore\":%s,\"trial_compatible\":%s,\"trial_previous_slot\":%u,\"trial_previous_bytes\":%u,\"trial_previous_sha256\":\"%s\",\"trial_candidate_bytes\":%u,\"trial_candidate_sha256\":\"%s\"}",
+        offline_begin?"true":"false",
         pair&&smartusb::c3::pc_test_trial(trial)?"TRIAL_PC_ONLY":smartusb::c3::trial_label(trial_load,trial),c3_technical_result,
         sta&&trial_load==smartusb::c3::TrialLoad::VALID&&c3_trial_can_accept(trial)?"true":"false",
         sta&&trial_load==smartusb::c3::TrialLoad::VALID&&c3_trial_can_restore(trial)?"true":"false",
@@ -363,6 +388,21 @@ static esp_err_t probe_ota_enter(httpd_req_t *req){
 #endif
 #ifdef SMARTUSB_STORAGE_COORDINATOR
     if(state==M::IDLE){
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+        if(c3_can_enter_offline_ota()){
+            const auto facts=probe_ota_facts();
+            const bool held=smartusb::InterlockNvs::enter_hold_from_released();
+            if(!held||!probe_ota_maintenance.enter(facts,held)){
+                ownership.fault();probe_ota_maintenance.fault();
+                return probe_reject(req,"503 Service Unavailable","Offline HOLD transition failed");
+            }
+            // No mount, fake ejection or unmount call: SD was never exposed.
+            c3_offline_ota_unavailable=false;
+            panel_work=smartusb::PanelWork::RECOVERY;refresh_field_led();
+            probe_ota_boot=smartusb::ota_boot_snapshot();
+        }else
+#endif
+        {
         if(d!=D::READY||!runtime_storage_allowed||!runtime_pc_ejected||
            ownership.owner()!=Owner::FIRMWARE||!probe_header(req,"X-OTA-PC-Ejected","yes")||
            !ownership.begin_io())return probe_reject(req,"409 Conflict","Only verified PC consultation can enter HOLD");
@@ -382,6 +422,7 @@ static esp_err_t probe_ota_enter(httpd_req_t *req){
         }
         panel_work=smartusb::PanelWork::RECOVERY;refresh_field_led();
         probe_ota_boot=smartusb::ota_boot_snapshot();
+        }
     }else
 #endif
     if(d==D::READY||d==D::BOOTSTRAP_REQUIRED){
@@ -617,10 +658,10 @@ static esp_err_t probe_ota_release(httpd_req_t *req){
     if(!probe_header(req,"X-OTA-PC-Ejected","yes")||
        !smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read()))
         return probe_reject(req,"409 Conflict","Explicit disposable PC-test authorization and clean guard required");
-    if(pc_trial){
-        smartusb::c3::fat32::ProbeResult probe;
-        if(!c3_inspect_offline(false,probe)||!probe.pc_marker||probe.work_pending)
-            return probe_reject(req,"409 Conflict","Disposable PC marker and no pending work required; HOLD retained");
+    {
+        smartusb::c3::fat32::ProbeResult probe{};
+        if(!c3_inspect_offline(false,probe)||probe.work_pending||(pc_trial&&!probe.pc_marker))
+            return probe_reject(req,"409 Conflict","SD unavailable or work unresolved; HOLD retained");
     }
 #endif
     const bool durable=smartusb::InterlockNvs::release_from_hold();
