@@ -57,3 +57,8 @@ API firmware: aggiungere fase prova, versione precedente, compatibilità/esito v
 - [ ] O5: aggiornare checklist monitor e PC integrato; release PC_TEST_ONLY soltanto su autorizzazione e tag coerente, manifest/hash verificati, pull HTTPS reale da ESP32 ancora aperta; produzione TL2310 solo dopo gate SPEC 07 P4 e approvazione esplicita.
 
 Ordine comune: SPEC 07 P1 schema e compatibilità ↔ O1 modello; P1/P2 priorità operativa, O2/O3 possono procedere sul branch con test coordinati, ma nessun candidato parziale installato senza guardie. O4 con P3 prima del gate Hach. Non pubblicare né fare merge main per questa fase documentale.
+
+
+## Stato implementativo candidato — 14/12/2026
+
+Monitor Web in Impostazioni → Firmware integrato e browser CI success. Policy pura trial/restore testata, ma record durevole, protezione slot precedente, decisione amministrativa distinta e rollback post-VALID non sono ancora integrati. Rimane il precedente percorso OTA tecnico con deadline 120 s. Matrice compatibilità/bridge e test fisici NOT-RUN. Il nuovo protocollo di ricevute locali SPEC 07 non autorizza il downgrade legacy: non rilasciare o installare prima del gate. Dettagli e CI nel HANDOFF.

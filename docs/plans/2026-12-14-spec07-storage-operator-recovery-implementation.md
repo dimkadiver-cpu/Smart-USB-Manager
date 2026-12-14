@@ -62,3 +62,8 @@ Draft: persistenza locale nel browser (proposta IndexedDB per origine, max 1 dra
 - [ ] P4 — Gate Hach separato: fine scritture/cache/detach/re-enumerazione, nuove misure, verifica CSV, timeout e reboot senza perdita; seconda unità configurata autonomamente, stessa build, nessuna copia credenziali/NVS; approvazione esplicita prima di produzione o merge main.
 
 Criterio di completamento: acquisizione e consultazione senza login su SD FAT32 compatibile anche cambiata, archiviazione idempotente e recovery dei soli casi positivamente verificati; nessuna perdita/duplicazione, USB e FAT mai concorrenti, nessun aggiramento HOLD o gate. Compatibilità OTA non presunta. Aggiornare SPEC 05 solo tramite rimandi (storico preservato); eliminare nel codice i controlli sostituiti, non stratificare.
+
+
+## Stato implementativo candidato — 14/12/2026
+
+Codice fino a `2f529aa40c7a6208bf3d503e1489a0c8d4810434`: P1/P2 parzialmente integrati (ricevuta locale, recovery e probe FAT32, accesso operatore PC senza CID, timer e bozza browser). Scelta localStorage con prova byte esatta per HTTP locale, limite 1 MiB/24 h; test dedicati e limiti hardware da verificare. CI e gate in HANDOFF. P0/P3/P4 fisici NOT-RUN; non spuntare le checklist complete. Compatibilità rollback ancora bloccante. Nessuna autorizzazione a flash/produzione.

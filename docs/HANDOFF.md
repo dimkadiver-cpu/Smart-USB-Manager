@@ -1,3 +1,26 @@
+## 14/12/2026 — Implementazione candidata SPEC 07 e monitor SPEC 06
+
+Branch `feature/github-release-ota`, ultimo commit di codice `2f529aa40c7a6208bf3d503e1489a0c8d4810434`. **NON installare sul TL2310 o su dati produttivi; nessuna release, firma con chiavi reali, flash o merge. Implementazione parziale del piano complessivo.**
+
+### Codice effettivamente committato
+
+| Commit | Intervento |
+|---|---|
+| `043fb5d`, `c7ff6b2` | Monitor esclusivamente Impostazioni → Firmware; stato/progresso derivato dal server, niente pulsante dedicato operativo. Modelli puri SPEC 06/07 e regressioni browser. |
+| `75f26f7`, `83b45a3` | Ricevuta locale C3RECEIPT1 con digest SHA-256, sorgenti/output, piano, payload, correzioni, data e mese; checkpoint close/recovery prima del cleanup, replay conflittuale bloccato, nessun CloseOutcomeNvs::save nel runtime. Il test digest host usa fixture deterministica, non sostituisce la verifica SHA-256 reale. |
+| `25c1c43`, `dd7d7a1` | Probe FAT32 raw read-only limitato a boot/ritorno, audit completo per guardia interrotta; nessuna qualifica persistente CID nel coordinatore, operatore PC derivato dal marker della scheda presente; guardia CONSULTING preservata finché work riconciliato e unmount/reinit/probe verificati. Niente hot swap, formattazione o bypass HOLD. |
+| `a8f55c7`, `57ffc1f` | Timeout firmware 0/5/10/15/30/60, default 15 min, avviso a 60 s; configurazione NVS admin, attività operatore con challenge/revisione/rate limit globale 10 s; ritorno serializzato senza archiviazione implicita. |
+| `2f529aa` | Bozza browser localStorage, limite 1 MiB con prova byte esatta delle sorgenti (compatibile con HTTP locale senza SubtleCrypto), scadenza logica 24 h; ripristino esplicito solo con sorgenti/configurazione/revisione attuali verificate; export modifiche per controllo manuale. Non promettere cancellazione automatica a browser chiuso; scadenza verificata alla lettura. |
+
+### Evidenze e limiti
+
+- CI firmware del commit `83b45a3`: run [49273149198](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49273149198) success. CI di `dd7d7a1`: [49274438099](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49274438099), tutti gli 8 job verificati success, incluso C3 integrato; browser [49274438192](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49274438192) success.
+- Ultimo codice `2f529aa`: browser [49275180155](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49275180155) success e native-tests success in [49275180118](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49275180118); workflow firmware completo non ancora concluso all'ultima lettura. Le regressioni browser generali non sono test dedicati completi della bozza o del timeout su dispositivo.
+- Test fisici P0/P3/P4 e O4/O5 NOT-RUN. Versione/slot installati, power cut, tempi di audit, heap, enumerazione USB, cache TL2310, SD reali e HTTPS ESP32 non verificati. Conservare il marker PC e safe eject Windows; non promuovere un marker a certificazione Hach. Supporto FAT32 entro i limiti strutturali/risorse del verificatore, non universale. Nessuna garanzia hot swap.
+- Verificare ancora in test parametrico i cut point, spazio libero necessario per ricevuta, casi di ricevuta parziale, boot con SD assente, errore di I/O, scadenza timer durante SMB, più browser e ripristino bozza. Record legacy CID rimangono nel codice di decodifica/test; non eliminare NVS alla cieca. Legacy cleanup senza prova locale resta bloccato. La bozza usa localStorage anziché IndexedDB: bound e fallback/export da validare sul carico reale.
+- SPEC 06 O1: modello puro testato, **record durevole trial e integrazione OTA runtime NON completati**. Un tentativo di patch non è stato applicato perché il controllo della baseline ha interrotto lo script prima della creazione del commit. Il firmware conserva il percorso tecnico nativo con deadline 120 s e la conferma/ack/rilascio preesistenti. Non dichiarare attiva prova funzionale senza scadenza, protezione slot precedente durante trial, accept/restore dopo VALID o bridge. Non installare il candidato finché è aperto il gate di compatibilità con il precedente.
+- Prossimo agente: prima completare CI ultimo SHA; rivedere e testare SPEC 07 end-to-end con fault injection, timer/draft reali, route inventory e legacy. Quindi implementare record trial durevole (slot/digest precedenti e candidati), protezione staging in OtaStage e server, conferma tecnica bounded distinta dalla decisione admin, blocco delle scritture incompatibili, bridge e matrice A→B→A→B con NVS/SD/SMB. Non usare native rollback_pending dopo VALID. Solo dopo passaggio gate e autorizzazione, preparare pacchetto PC_TEST_ONLY e collaudo fisico.
+
 # Handoff — Smart USB Manager
 
 ## PRIORITÀ — 14/12/2026: review integrata e piani SPEC 07 / SPEC 06
