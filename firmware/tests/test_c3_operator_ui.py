@@ -2,7 +2,9 @@ from pathlib import Path
 src = Path("../report-manager/field/device.js").read_text()
 routes = Path("main/c3_field_routes.inc").read_text()
 setup = Path("main/c3_http_setup.inc").read_text()
-assert 'const c3Mode=()=>field.status?.c3_http===true' in src
+assert 'const c3Mode=()=>c3Profile' in src
+assert 'c3Profile=status.c3_http===true' in src
+assert 'const statusFresh=()=>field.status!==null' in src
 assert '"X-C3-Challenge":data.challenge' in src
 assert '"/api/c3/challenge"' in src and '"X-C3-Request":"yes"' in src
 assert 'secure-tls-controls").hidden=c3Mode()' in src
