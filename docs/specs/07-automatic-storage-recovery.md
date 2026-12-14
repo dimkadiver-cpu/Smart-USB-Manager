@@ -1,6 +1,6 @@
 # SPEC 07 — Recupero automatico della memoria e ritorno in acquisizione
 
-Versione 0.2 — sostituibilità microSD senza CID obbligatorio, approvata il 14/12/2026; progetto da revisionare prima del piano implementativo. Baseline di riferimento: `f05ab76996a0cbfc4a7558fc586202b8c9b381b3`, branch `feature/github-release-ota`. Nessuna implementazione SPEC 07 in questa revisione.
+Versione 0.3 — microSD sostituibile, operatività senza login e timeout consultazione, approvata il 14/12/2026; progetto da revisionare prima del piano implementativo. Baseline di riferimento: `f05ab76996a0cbfc4a7558fc586202b8c9b381b3`, branch `feature/github-release-ota`. Nessuna implementazione SPEC 07 in questa revisione.
 
 Estensione di [SPEC 05](05-operational-simplification.md), non sostituzione del coordinatore, dell'audit FAT32 o del motore di archiviazione. [SPEC 06](06-github-release-ota.md) conserva i contratti OTA, firma, rollback e autorizzazione. Il collaudo produttivo TL2310 resta aperto: il candidato corrente è PC_TEST_ONLY.
 
@@ -73,3 +73,34 @@ La prova di integrità strutturale FAT32 non certifica ogni byte dei CSV, non di
 ## 7. Stato
 
 Specifica funzionale approvata come direzione; progetto tecnico, piano dettagliato, codice e test SPEC 07 non ancora eseguiti. Priorità immediata: progetto e piano integrato per rimuovere la dipendenza CID, ripristinare archiviazione e completare recovery autonomo. La causa immediata del blocco è accertata; la causa a monte del CID invalido e il nesso con HOLD restano ignoti. Diagnostica HTTPS SPEC 06 ancora aperta e indipendente. Le evidenze del 14/12 sono riportate nel [handoff](../HANDOFF.md).
+
+## 8. Operatività senza autenticazione amministrativa — requisito esplicito (14/12/2026)
+
+L'utente osserva: dopo consultazione → ritorno in acquisizione → refresh del browser, una nuova consultazione non parte fino al login admin. Analogamente, se si ricarica/riapre la pagina mentre il dispositivo è in consultazione, il pulsante di ritorno in acquisizione non risponde fino al login. Il significato di "riavvio" nel secondo caso non è stato isolato tra browser e dispositivo: riprodurre entrambi, distinguendo il normale refresh dal recupero dopo power cut. Readback in acquisizione: owner=USB_HOST, busy=false, error=false, maintenance_hold=false, consultation_interrupted=false, pc_workflow=false, operator_pc_ready=false, recovery=RECOVERED_HOLD_RETAINED (esito storico), reset_reason=1, revision=1ec7917f. Non dedurre la versione installata da questo JSON.
+
+Causa architetturale verificata: c3_pc_operator_ready() dipende da c3_pc_qualified e corrispondenza CID. c3_field_allowed()/c3_operator_challenge() vincolano le route operatore a tale stato; UI usa operator_pc_ready o secureCsrf. Il percorso amministrativo è distinto. L'errore esatto di ciascun comando non è stato catturato; non assumere che sia unicamente frontend. La rimozione CID è necessaria ma non sufficiente: verificare route, bootstrap pagina, autorizzazioni e readback dopo refresh.
+
+### Contratto ruoli e riconnessione
+
+| Funzione | Accesso target |
+|---|---|
+| Consultazione, lettura CSV e archivio, elaborazione, archiviazione locale, PDF, ritorno in acquisizione | Operatore LAN autorizzata, senza password admin |
+| Impostazioni, configurazione Wi-Fi/SMB, firmware, rollback manuale, reset e recupero non verificabile | Amministratore autenticato |
+
+La sessione operatore non dipende da login admin, cookie admin, CID, qualificazione permanente della scheda, browser o PC specifico. Dopo refresh, chiusura/riapertura pagina, browser nuovo o PC diverso, leggere lo stato effettivo e ottenere automaticamente eventuale challenge/token operatore necessario; nessuna ripetizione automatica di mutazioni. In acquisizione deve essere possibile entrare in consultazione; in consultazione deve essere possibile tornare in acquisizione e riprendere le attività disponibili, senza login. Il riavvio del dispositivo segue la matrice recovery, non ripristina ciecamente il vecchio stato del browser. Conservare limiti LAN/same-origin, protezioni CSRF, revisioni, controllo owner/busy/HOLD, serializzazione, validazione payload e autorizzazioni admin. La LAN autorizzata è un confine operativo, non autorizzazione universale da Internet. Non sbloccare route admin per correggere route operatore. I gate PC_TEST_ONLY restano fino al collaudo produttivo.
+
+### Criteri di accettazione aggiuntivi
+
+Test API/browser e fisici: profilo browser pulito senza cookie admin; consultazione → ritorno → refresh → consultazione; refresh in consultazione → ritorno; chiusura tab e riapertura, altro browser/PC sulla LAN, logout/scadenza admin durante flusso ordinario, reboot e recovery; archiviazione, lettura archivio e PDF senza login. Richieste duplicate, stato stale, accesso non autorizzato, operazione concorrente e route admin senza auth devono restare bloccati. UI deve mostrare motivo vero del rifiuto, non pulsante inerte. Non dichiarare PASS sulla sola presenza del pulsante.
+
+## 9. Ritorno automatico in acquisizione per inattività
+
+Requisito approvato come direzione: timer configurabile in Impostazioni → Gestione consultazione, applicato dal firmware e persistito. Proposta iniziale di configurazione: disattivato, 5/10/15/30/60 minuti; default 15 minuti e preavviso 60 secondi se il browser è collegato. Valori da confermare in review con test; non richiedere nuove conferme per il flusso normale.
+
+- Misurare inattività con tempo monotono lato firmware dall'ingresso in consultazione o dall'ultima attività operatore significativa. Polling /api/status, aggiornamento automatico e tab semplicemente aperta non azzerano il timer. Attività reali di modifica/elaborazione lato browser devono essere comunicate con un meccanismo leggero, bounded e autorizzato dal contesto operatore, senza richiedere login admin. Definire nel piano semantica multi-browser, rate limit, scadenza e gestione rete disconnessa; non mantenere consultazione infinita con heartbeat generico.
+- Scadenza: richiedere lo stesso ritorno sicuro già usato per il comando manuale, sotto coordinatore unico. Ricontrollare owner, busy, assenza transazioni pendenti, unmount e checkpoint; niente accessi concorrenti MSC/FAT. Non archiviare automaticamente, non cancellare originali, non interrompere archiviazione/SMB/OTA o recovery. Se lavoro non riconciliato, mantenere stato sicuro e mostrare motivo, non forzare ritorno. Rivalutare al termine di un'operazione sicura secondo il piano.
+- Modifiche non salvate: distinguere originali sulla SD da elaborazioni/draft nel browser. Avvisare prima della scadenza, permettere ripresa attività e definire recupero non distruttivo del draft locale (oppure esplicita decisione di scarto); non perdere silenziosamente correzioni quando un browser è chiuso o disconnesso. Un draft non può costituire blocco permanente di un dispositivo abbandonato: progettare persistenza locale e ripristino con verifica delle sorgenti/revisioni, senza auto-append né nuova copia server obbligatoria. Limiti e durata del draft da definire; nessun dato sensibile nei log.
+- UI: timer residuo solo durante consultazione e se attivo, preavviso e azione per continuare; aggiornamento stato quando ritorno completato, senza ripetere comando. LCD torna ad ACQUISIZIONE soltanto dopo evidenza USB. Browser chiuso, PC spento o Wi-Fi perso non impediscono il timer firmware.
+
+Test: timeout abilitato/disabilitato e persistenza, polling senza attività, modifica reale, preavviso, più client, browser chiuso/riaperto, perdita rete, lavoro in corso/ambiguo, scadenza concorrente con return/close, draft non salvato, reboot e ritorno effettivo USB. Valutare tempi reali e cache TL2310 prima di abilitare in produzione. Nessuna nuova implementazione in questa revisione.
+

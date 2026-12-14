@@ -2,7 +2,7 @@
 
 Versione 0.2 — revisione architetturale e decisioni implementative, 13/12/2026. Baseline codice `a3c5acbc8776e77c651438e57b1886b1a063c580` (Fix10b). Direzione operativa approvata dall'utente il 13/12/2026. Matrice e piano sottostanti precisano l'implementazione; P0 fisico resta condizione per attivare il nuovo percorso. Nessuna autorizzazione al rilascio TL2310. Questa revisione prevale sui soli contratti operativi incompatibili di SPEC 01 §§3–5, SPEC 03 §§6–8 e SPEC 04; SPEC 02 analitica e schema cumulativo invariati. SPEC e piani precedenti rimangono riferimenti storici per il collaudo.
 
-**Aggiornamento 14/12/2026:** [SPEC 07 — recupero automatico](07-automatic-storage-recovery.md) approfondisce il recovery ordinario e il ritorno in acquisizione dopo le anomalie osservate. Riusare questo progetto; nessun gate PC/TL2310 rimosso, HOLD OTA invariato. **Revisione SPEC 07 v0.2:** superati per il target operativo i vincoli CID/associazione scheda-immagine/riqualificazione della microSD descritti nelle sezioni storiche sotto. Recupero e ricevute basati sul contenuto della scheda presente; le restrizioni del candidato PC attuale rimangono fino a implementazione e collaudo della sostituzione.
+**Aggiornamento 14/12/2026:** [SPEC 07 — recupero automatico](07-automatic-storage-recovery.md) approfondisce il recovery ordinario e il ritorno in acquisizione dopo le anomalie osservate. Riusare questo progetto; nessun gate PC/TL2310 rimosso, HOLD OTA invariato. **Revisione SPEC 07 v0.3:** superati per il target operativo i vincoli CID/associazione scheda-immagine/riqualificazione della microSD descritti nelle sezioni storiche sotto. Recupero e ricevute basati sul contenuto della scheda presente; le restrizioni del candidato PC attuale rimangono fino a implementazione e collaudo della sostituzione.
 
 ## 1. Problema e cause osservate
 
@@ -137,3 +137,6 @@ Il backup corrente conserva una sola ricevuta descrittiva, non un registro stori
 Lo stato operativo deve distinguere: richiesta non accettata, lavoro durabilmente accettato/in corso, archivio verificato ma USB non ancora ripristinata, acquisizione ripristinata, errore con motivo. Un browser riconnesso deve poter rileggere l'esito senza ripetere una mutazione; eventuale piccolo record di esito necessario va vincolato a job/CID e non contenere payload o segreti. Nessuna promessa di successo prima del readback. Non introdurre un worker prima di evidenza di blocco/latenza; se serve, un solo lavoro limitato nel coordinatore già esistente.
 
 Piano esecutivo: [P0–P4](../plans/2026-12-13-operational-simplification-implementation.md). P0 distingue controllo remoto già completato (sorgenti/CI) e prova fisica ancora necessaria; non avanzare a flash sperimentali, gate Hach o merge produttivo con la situazione corrente non riconciliata.
+
+
+**Aggiornamento operativo 14/12/2026:** [SPEC 07 §§8–9](07-automatic-storage-recovery.md) precisa operatività senza login dopo refresh/riconnessione, indipendente da CID, e timeout consultazione gestito dal firmware. Le regole storiche di qualificazione non sono il contratto target; conservare gate PC/TL2310 e accesso amministrativo alle impostazioni.

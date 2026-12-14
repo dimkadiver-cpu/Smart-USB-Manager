@@ -46,3 +46,33 @@ Web: pannello dedicato riapribile dalla scheda Firmware e dalla schermata manute
 ## Follow-up collaudo 14/12/2026
 
 Candidato diagnostico `f05ab76996a0cbfc4a7558fc586202b8c9b381b3` (CI firmware 49259915664 8/8 PASS; browser 49257279324 PASS sul codice 68179d5). Archiviazione CLOSURE_OUTCOME_UNCERTAIN e check ESP32 RELEASE_UNAVAILABLE_OR_INVALID ancora senza causa accertata; aggiunti close_nvs_reason/error e github_check. Release PC_TEST_ONLY c3-2cbc9798160b pubblicata dall'utente, manifest verificato dal PC aziendale senza proxy (302/302/200, 138 B); tag punta a commit main errato, tracciabilità da correggere. Prima pull ESP32 ancora non riuscita. Non cambiare TLS o firma. Candidato diagnostico non ancora confermato installato. Blocco storage dopo power cycle: [SPEC 07](07-automatic-storage-recovery.md), recovery prima di eventuale OTA manuale. SPEC 07 non modifica HOLD/lease/rollback OTA. Leggere handoff 14/12 per evidenze e prossimi passi.
+
+
+## Evoluzione approvata 14/12/2026 — monitor nelle impostazioni e prova funzionale OTA
+
+### Monitor Web
+
+Il monitor OTA completo è visibile esclusivamente in Impostazioni → Firmware; rimuovere il pulsante dedicato dalla schermata operativa e non spostare il pannello nel layout generale o in Misurazioni/Archivio. Nello stato operativo è ammessa solo l'indicazione sintetica di aggiornamento/manutenzione, con accesso alle normali impostazioni. Conservare monitor LCD fisico, fasi reali, progressi, polling, riapertura, stale, autorizzazioni e azioni già previste; nessuna percentuale fittizia. Verificare CSS [hidden] e layout durante tutte le fasi, incluse sessione scaduta, login, refresh, riapertura e ritorno all'operatività. Non rimuovere i comandi necessari al recovery quando il pannello è nascosto; devono restare raggiungibili nelle impostazioni autorizzate.
+
+### Verifica tecnica distinta dall'accettazione funzionale
+
+Situazione attuale verificata nel codice: probe_ota_boot_init() e probe_ota_deadline_task() impongono 120000 ms (120 s) per la conferma nativa PENDING_VERIFY, con HOLD e chiamata ota_rollback_pending() alla scadenza. probe_ota_confirm() richiede auth STA, deadline valida e self-test minimo. Il rollback è possibile soltanto se esiste precedente immagine valida e avviabile; se fallisce, HOLD. Non si può eseguire un collaudo funzionale completo durante tale finestra.
+
+Target approvato: mantenere una finestra tecnica bounded e un rollback nativo in caso di avvio/self-test non riuscito; separare la marcatura tecnica VALID dall'accettazione esplicita dell'utente dopo utilizzo normale, senza scadenza di accettazione funzionale. Progettare i criteri reali di self-test, timeout tecnico e metodo di conferma (automatica dopo evidenza sufficiente o esplicita) in review: la marcatura VALID non deve dipendere dal completamento del collaudo di tutti i flussi, né essere un semplice bypass. Non rimuovere il watchdog/rollback nativo o lasciare PENDING_VERIFY indefinitamente. Nessun uso ordinario con slot nativo ancora pending.
+
+| Fase | Comportamento |
+|---|---|
+| Installazione/verifica | Firma, hash, immagine e slot inattivo, HOLD/lease, conferma reboot secondo contratto esistente |
+| Primo boot tecnico | Self-test bounded, verifica stato/compatibilità, conferma nativa VALID solo con evidenza positiva; al fallimento rollback nativo se disponibile |
+| Prova funzionale | Stato durevole distinto, precedente slot protetto, normale operatività consentita solo dopo guardie storage/OTA e rilascio verificato; nessun limite temporale per l'accettazione, persiste attraverso reboot |
+| Accetta firmware | Azione admin esplicita, chiude la prova e libera la possibilità di un successivo aggiornamento; non modifica dati |
+| Ripristina firmware precedente | Azione admin esplicita, verifica che slot precedente sia firmato/valido/compatibile, HOLD e quiescenza storage, selezione sicura, reboot e readback; se non verificabile, bloccare e spiegare |
+
+Il ripristino dopo VALID è una nuova funzione di rollback applicativo controllato, non il rollback automatico nativo PENDING_VERIFY. Conservare in modo verificabile l'identità/digest e stato dello slot precedente, il target e la fase di prova prima delle transizioni; proteggere lo slot precedente da qualsiasi ulteriore OTA (manuale e GitHub, non solo UI) finché prova aperta. Mai selezionare slot arbitrario o BIN non valido. Definire transizioni crash-safe, gestione rollback interrotto, riconciliazione record legacy e disponibilità del precedente; evitare retry/reboot loop. Un errore applicativo dopo VALID non implica automaticamente rollback: esplicitare trigger, recupero e limiti nel piano.
+
+### Compatibilità dei dati durante prova
+
+L'operatore deve poter collaudare acquisizione, consultazione, archiviazione e backup per un tempo indefinito, ma il ritorno allo slot precedente non ripristina NVS, file o remoto SMB. Prima di abilitare il periodo di prova con scritture, dimostrare compatibilità bidirezionale dei record, manifest, filesystem, configurazioni, guardie storage, watermark e transazioni. Usare migrazione reversibile/compatibile o differire operazioni incompatibili fino ad accettazione; se impossibile, dichiarare rollback non sicuro e non consentire una prova che prometta il ritorno senza averlo garantito. Non effettuare ripristino distruttivo o downgrade cieco. Coordinare con SPEC 07 (rimozione CID e checkpoint sulla scheda): un vecchio firmware può non riconoscere il nuovo formato; definire esplicitamente matrice versione/rollback e gate, nessuna compatibilità presunta. Prima di ritorno slot precedente, chiudere/riprendere in sicurezza i lavori e preservare dati e storico SMB.
+
+Test host/CI/browser e fisici su PC/SD sacrificabile: self-test positivo/negativo, timeout, rollback automatico e indisponibile, reboot durante prova, durata superiore a 120 s e a più riavvii, accettazione, blocco nuovo OTA in prova, rollback manuale dopo VALID, fallimento/secondo reset durante rollback, compatibilità NVS/CSV/archivio/SMB in entrambe direzioni, assenza slot valido, auth e HOLD, UI solo impostazioni/LCD. Aggiornare checklist e piani SPEC 06 prima del codice. Nessuna modifica firmware o nuova autorizzazione produttiva con questo aggiornamento documentale.
+
