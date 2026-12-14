@@ -56,6 +56,8 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
 
 #archive-view[hidden],#measurements-view[hidden],#archive-preview[hidden]{display:none!important}
 #archive-files td,#archive-results td{overflow-wrap:anywhere}
+#report-grid{table-layout:fixed;min-width:680px}#report-grid tbody tr{height:36px}#report-grid tbody td{height:36px;padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;vertical-align:middle}#report-grid tbody tr:last-child td{border-bottom:1px solid transparent}#report-grid tbody td:first-child,#report-grid .sample-number{text-align:center}#report-grid .reading-choice{display:flex;align-items:center;gap:6px;min-width:0}#report-grid .reading-count{flex:0 0 auto;color:var(--muted);font-variant-numeric:tabular-nums}#report-grid .choice{flex:1 1 0}#report-grid .choice,#report-grid .cell-editor{display:block;height:28px;min-height:28px;max-height:28px;max-width:100%;min-width:0;width:100%;padding:2px 6px;box-sizing:border-box}#report-grid .report-note span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#report-grid .sample-number{font-variant-numeric:tabular-nums;color:var(--muted)}
+#archive-results-wrap[hidden],#archive-match-nav[hidden]{display:none!important}#archive-preview-body tr.archive-match{background:#fff1b8;outline:2px solid #b68b19;outline-offset:-2px}#archive-match-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
 .print-preview[hidden]{display:none}
 .print-preview{position:fixed;inset:0;z-index:100;background:#192c40d9;display:flex;flex-direction:column;overflow:hidden}
 .print-toolbar{background:var(--surface);color:var(--text);padding:10px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -113,14 +115,14 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
 <section class="card lab-card"><div class="card-head"><div><h3>Risultati elaborati</h3><p id="file-summary" class="muted small"></p></div><button id="print-report" class="btn secondary" disabled>Stampa / PDF</button></div>
 <div class="report-tools"><label class="grow">File da elaborare<select id="scope"><option value="all">Tutti i CSV</option></select></label><label>Ordinamento<select id="report-order"><option value="original">Ordine originale</option><option value="id">ID crescente</option></select></label><label>Operatore report<input id="report-operator" placeholder="Indicare operatore"></label></div>
 <div id="issues" role="alert" class="lab-error" hidden></div>
-<div class="table-wrap"><table class="report-grid" id="report-grid" aria-label="Risultati elaborati"><colgroup><col style="width:48px"><col style="width:30%"><col style="width:27%"><col></colgroup><thead><tr><th><input type="checkbox" id="include-all" aria-label="Includi tutti i validi"></th><th data-col="0" tabindex="0">ID campione</th><th data-col="1" tabindex="0">Risultato (NTU)</th><th>Misure / note</th></tr></thead><tbody id="report-body"></tbody></table></div>
+<div class="table-wrap"><table class="report-grid" id="report-grid" aria-label="Risultati elaborati"><colgroup><col style="width:38px"><col style="width:45px"><col style="width:23%"><col style="width:16%"><col style="width:27%"><col></colgroup><thead><tr><th><input type="checkbox" id="include-all" aria-label="Includi tutti i validi"></th><th>N°</th><th data-col="0" tabindex="0">ID campione</th><th data-col="1" tabindex="0">Risultato (NTU)</th><th>Misure</th><th>Note</th></tr></thead><tbody id="report-body"></tbody></table></div>
 <div class="report-foot"><div><strong id="included">0 risultati inclusi</strong><p class="muted small">Click / trascina · Ctrl+C · doppio click per modificare</p></div><div class="inline-actions"><button id="copy-results" class="btn secondary">Copia risultati</button><button id="copy-table" class="btn quiet">Copia tabella</button></div></div></section>
 <details class="card report-source"><summary>CSV originali — sola lettura</summary><div class="table-wrap"><table><thead><tr><th>Nome file</th><th>Record</th><th>Azioni</th></tr></thead><tbody id="raw-files"></tbody></table></div><div id="raw-preview"></div></details>
 </main>
 <main class="main" id="archive-view" hidden>
 <div class="banner blue lab-notice"><div><strong>Archivio locale — collaudo</strong><p>Seleziona la cartella Backup del PC. Consultazione in sola lettura; nessuna modifica, copia automatica o ricerca sul server SMB. Sono esclusi i mesi non presenti nella cartella selezionata.</p></div></div>
 <section class="card lab-card"><div class="card-head"><div><h3>Archivio mensile</h3><p class="small muted">Struttura Backup/anno/mese, cumulativo YYYY-MM.csv e Originali/.</p></div></div><div class="lab-files"><label>Cartella Backup <input id="archive-folder" type="file" webkitdirectory multiple></label><button class="btn secondary" id="archive-clear">Svuota archivio</button></div><p id="archive-status" role="status" class="small muted"></p><div class="report-tools"><label>Mese<select id="archive-month"><option value="all">Tutti i mesi</option></select></label></div><div class="table-wrap"><table><thead><tr><th>Mese</th><th>File</th><th>Tipo</th><th>Azioni</th></tr></thead><tbody id="archive-files"></tbody></table></div></section>
-<section class="card lab-card"><div class="card-head"><div><h3>Ricerca campione</h3><p class="small muted">ID completo, nei soli cumulativi elaborati. Risultati storici senza ricalcoli.</p></div></div><form id="archive-search" class="report-tools"><label class="grow">ID campione<input id="archive-id" required placeholder="ID completo"></label><button class="btn primary" type="submit">Cerca</button><button class="btn secondary" type="button" id="archive-cancel" disabled>Annulla</button></form><p id="archive-search-status" class="small muted" role="status"></p><div class="table-wrap"><table><thead><tr><th>Data misura</th><th>Ora</th><th>ID campione</th><th>NTU</th><th>Operatore</th><th>Mese archivio</th><th>Origine</th></tr></thead><tbody id="archive-results"></tbody></table></div></section>
+<section class="card lab-card"><div class="card-head"><div><h3>Ricerca campione</h3><p class="small muted">ID completo, nei soli cumulativi elaborati. Risultati storici senza ricalcoli.</p></div></div><form id="archive-search" class="report-tools"><label class="grow">ID campione<input id="archive-id" required placeholder="ID completo"></label><button class="btn primary" type="submit">Cerca</button><button class="btn secondary" type="button" id="archive-cancel" disabled>Annulla</button></form><p id="archive-search-status" class="small muted" role="status"></p><div id="archive-match-nav" hidden><span id="archive-match-position" role="status"></span><button type="button" class="btn quiet" id="archive-match-prev">Occorrenza precedente</button><button type="button" class="btn quiet" id="archive-match-next">Occorrenza successiva</button></div><div class="table-wrap" id="archive-results-wrap" hidden><table><thead><tr><th>Data misura</th><th>Ora</th><th>ID campione</th><th>NTU</th><th>Operatore</th><th>Mese archivio</th><th>Origine</th></tr></thead><tbody id="archive-results"></tbody></table></div></section>
 <section class="card lab-card" id="archive-preview" hidden><div class="card-head"><div><h3 id="archive-preview-title">Anteprima</h3><p id="archive-preview-meta" class="small muted"></p></div><button class="btn secondary" id="archive-close">Chiudi</button></div><div id="archive-preview-body" class="table-wrap"></div><div class="report-foot"><span id="archive-page-info" class="small muted"></span><div class="inline-actions"><button class="btn quiet" id="archive-prev">Precedente</button><button class="btn quiet" id="archive-next">Successiva</button></div></div></section>
 </main><footer><div class="footer-inner">Smart USB Manager · Report Manager — test locale, non produttivo</div></footer></div><section id="print-preview" class="print-preview" role="dialog" aria-modal="true" aria-labelledby="print-title" hidden><div class="print-toolbar"><strong id="print-title">Anteprima di stampa · A4</strong><div class="inline-actions"><button id="close-print" class="btn secondary">Chiudi</button><button id="confirm-print" class="btn primary">Stampa / Salva PDF</button></div></div><div id="print-preview-scroll" class="print-preview-scroll"><div id="print-area"></div></div></section>
 <script type="module">
@@ -644,6 +646,7 @@ function render(){
   const warnings=[reportSettingsReadWarning,...(report?.warnings||[])].filter(Boolean);
   reportWarning.textContent=warnings.length?"Parametri analitici: "+warnings.join(" · "):"";
   reportWarning.hidden=!state.files.length||!warnings.length;
+  let sampleNumber=0;
   $("#report-body").innerHTML=rows.map((r,i)=>{
     const c=r.selected, notes=[...c.reasons,...c.flags].map(x=>reason[x]||x);
     if(c.manualNtu)notes.push("NTU manuale");
@@ -654,7 +657,7 @@ function render(){
       const label=(x.resultText||"vuota")+(when?" · "+when:"")+(!x.valid?" · non valida":"");
       return '<option value="'+esc(x.recordKey)+'" title="'+esc(x.source.fileKey+":"+x.source.line)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc(label)+'</option>';
     }).join("");
-    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select> ':"")+'<span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td></tr>';
+    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td></tr>';
   }).join("");
   $("#include-all").checked=valid.length>0&&valid.length===included.length;
   $("#include-all").indeterminate=included.length>0&&included.length!==valid.length;
@@ -825,7 +828,7 @@ $("#print-preview").addEventListener("keydown",e=>{
 render();
 
 // Archive test adapter: reads user-selected File objects on demand, never writes.
-const archiveState={entries:[],files:new Map(),epoch:0,previewEpoch:0,controller:null,preview:null};
+const archiveState={entries:[],files:new Map(),epoch:0,previewEpoch:0,controller:null,preview:null,matches:[],matchIndex:-1};
 const archiveStatus=s=>$("#archive-status").textContent=s;
 function archiveTab(active){
   $("#measurements-view").hidden=active;$("#archive-view").hidden=!active;
@@ -836,7 +839,7 @@ $("#tab-measurements").addEventListener("click",()=>archiveTab(false));
 $("#tab-archive").addEventListener("click",()=>archiveTab(true));
 function closeArchivePreview(){archiveState.previewEpoch++;archiveState.preview=null;$("#archive-preview").hidden=true;$("#archive-preview-body").replaceChildren();}
 function cancelArchiveSearch(){archiveState.controller?.abort();}
-function clearArchiveSearch(){cancelArchiveSearch();archiveState.controller=null;$("#archive-results").replaceChildren();$("#archive-search-status").textContent="";$("#archive-cancel").disabled=true;}
+function clearArchiveSearch(){cancelArchiveSearch();archiveState.controller=null;archiveState.matches=[];archiveState.matchIndex=-1;$("#archive-results-wrap").hidden=true;$("#archive-match-nav").hidden=true;$("#archive-results").replaceChildren();$("#archive-search-status").textContent="";$("#archive-cancel").disabled=true;}
 function drawArchiveFiles(){
   const scope=$("#archive-month").value;
   $("#archive-files").innerHTML=archiveState.entries.filter(e=>scope==="all"||e.month===scope).map(e=>'<tr><td>'+esc(e.month)+'</td><td>'+esc(e.name)+'</td><td>'+(e.kind==="raw"?"Originale":"Cumulativo")+'</td><td><button class="btn quiet" data-archive-open="'+esc(e.path)+'">Apri</button> <button class="btn quiet" data-archive-download="'+esc(e.path)+'">Scarica</button></td></tr>').join("");
@@ -869,17 +872,19 @@ async function readArchiveFile(entry){
   if(file.size>ARCHIVE_MAX_BYTES)throw Error("File oltre 8 MiB");
   return new Uint8Array(await file.arrayBuffer());
 }
-async function openArchivePreview(path,offset=0){
+async function openArchivePreview(path,offset=0,match=null){
   const token=++archiveState.previewEpoch,epoch=archiveState.epoch;
   archiveState.preview=null;$("#archive-preview").hidden=false;$("#archive-preview-title").textContent=path;$("#archive-preview-body").replaceChildren();$("#archive-preview-meta").textContent="Lettura…";$("#archive-prev").disabled=true;$("#archive-next").disabled=true;$("#archive-page-info").textContent="";
   try{
     const entry=archiveEntry(path),view=previewArchive(entry,await readArchiveFile(entry),{offset,limit:100});
     if(token!==archiveState.previewEpoch||epoch!==archiveState.epoch)return;
+    if(match){const row=view.rows[match.recordIndex-1-offset];if(!row||row.length!==match.fields.length||row.some((v,i)=>v!==match.fields[i]))throw Error("Record non più corrispondente; ripetere la ricerca.");}
     archiveState.preview={path,offset,total:view.total};
-    $("#archive-preview-meta").textContent=view.metadata?Object.entries(view.metadata).map(([k,v])=>k+": "+v).join(" · "):"Valori storici, sola lettura";
-    $("#archive-preview-body").innerHTML='<table><thead><tr>'+view.header.map(v=>'<th>'+esc(v)+'</th>').join("")+'</tr></thead><tbody>'+view.rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
+    $("#archive-preview-meta").textContent=view.metadata?Object.entries(view.metadata).map(([k,v])=>k+": "+v).join(" · "):"Anteprima · Sola lettura";
+    $("#archive-preview-body").innerHTML='<table><thead><tr>'+view.header.map(v=>'<th>'+esc(v)+'</th>').join("")+'</tr></thead><tbody>'+view.rows.map((row,i)=>'<tr'+(match&&offset+i+1===match.recordIndex?' class="archive-match" aria-current="true"':'')+'>'+row.map(v=>'<td>'+esc(v)+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
     $("#archive-page-info").textContent=(view.total?offset+1:0)+"–"+Math.min(offset+100,view.total)+" di "+view.total;
     $("#archive-prev").disabled=offset===0;$("#archive-next").disabled=offset+100>=view.total;
+    if(match)$("#archive-preview-body .archive-match")?.scrollIntoView({block:"nearest",inline:"nearest"});
   }catch(e){if(token===archiveState.previewEpoch&&epoch===archiveState.epoch)$("#archive-preview-meta").textContent="Errore: "+e.message;}
 }
 $("#archive-close").addEventListener("click",closeArchivePreview);
@@ -891,16 +896,29 @@ function downloadArchive(path){
 }
 for(const id of ["archive-files","archive-results"])$("#"+id).addEventListener("click",e=>{
   const b=e.target.closest("[data-archive-open],[data-archive-download]");if(!b)return;
-  if(b.dataset.archiveOpen)void openArchivePreview(b.dataset.archiveOpen);else downloadArchive(b.dataset.archiveDownload);
+  if(b.dataset.matchIndex!==undefined)void openArchiveMatch(Number(b.dataset.matchIndex));else if(b.dataset.archiveOpen)void openArchivePreview(b.dataset.archiveOpen);else downloadArchive(b.dataset.archiveDownload);
 });
+let archiveRevealPath=()=>{};
+async function openArchiveMatch(index){
+  const match=archiveState.matches[index];if(!match)return;
+  archiveState.matchIndex=index;
+  $("#archive-match-position").textContent=(index+1)+" / "+archiveState.matches.length+" occorrenze disponibili · "+match.month;
+  $("#archive-match-prev").disabled=index===0;$("#archive-match-next").disabled=index===archiveState.matches.length-1;
+  archiveRevealPath(match.path);
+  await openArchivePreview(match.path,Math.floor((match.recordIndex-1)/100)*100,match);
+}
+$("#archive-match-prev").addEventListener("click",()=>void openArchiveMatch(archiveState.matchIndex-1));
+$("#archive-match-next").addEventListener("click",()=>void openArchiveMatch(archiveState.matchIndex+1));
 async function runArchiveSearch(){
-  clearArchiveSearch();const controller=new AbortController();archiveState.controller=controller;
+  clearArchiveSearch();closeArchivePreview();const controller=new AbortController();archiveState.controller=controller;
   $("#archive-cancel").disabled=false;$("#archive-search-status").textContent="Ricerca in corso…";
   try{
     const result=await searchArchive(archiveState.entries,readArchiveFile,{id:$("#archive-id").value,month:$("#archive-month").value,signal:controller.signal});
     if(archiveState.controller!==controller)return;
-    $("#archive-results").innerHTML=result.results.map(r=>'<tr>'+r.fields.slice(0,5).map(v=>'<td>'+esc(v)+'</td>').join("")+'<td>'+esc(r.month)+'</td><td><button class="btn quiet" data-archive-open="'+esc(r.path)+'">Apri CSV</button></td></tr>').join("");
+    $("#archive-results").innerHTML=result.results.map((r,i)=>'<tr>'+r.fields.slice(0,5).map(v=>'<td>'+esc(v)+'</td>').join("")+'<td>'+esc(r.month)+'</td><td><button class="btn quiet" data-archive-open="'+esc(r.path)+'" data-match-index="'+i+'">Apri CSV</button></td></tr>').join("");
     $("#archive-search-status").textContent=(result.complete?"Ricerca completata":"Ricerca incompleta")+": "+result.total+" occorrenze nei "+result.scanned+"/"+result.requested+" cumulativi letti"+(result.truncated?" · prime "+result.results.length+" mostrate":"")+(result.cancelled?" · annullata":"")+(result.errors.length?" · errori: "+result.errors.map(e=>e.path+": "+e.message).join("; "):"")+". Solo file locali selezionati.";
+    archiveState.matches=result.results;$("#archive-results-wrap").hidden=!result.results.length;$("#archive-match-nav").hidden=!result.results.length;
+    if(result.results.length)await openArchiveMatch(0);else closeArchivePreview();
   }catch(e){if(archiveState.controller===controller)$("#archive-search-status").textContent="Ricerca non eseguita: "+e.message;}
   finally{if(archiveState.controller===controller){archiveState.controller=null;$("#archive-cancel").disabled=true;}}
 }
@@ -1010,7 +1028,42 @@ function fieldPill(id,value,color){
 document.querySelector(".nav-caption").textContent="";
 document.querySelector(".lab-notice strong").textContent="Versione pre-rilascio — operazioni limitate";
 document.querySelector(".lab-notice p").textContent="Usare solo PC e microSD di prova; consultazione TL2310 non validata. Report e download sono locali. Archiviazione e backup operativi non ancora disponibili.";
-const fieldMsg=t=>{ $("#field-message").textContent=t;const gate=$("#field-gate-message");if(gate)gate.textContent=t; };
+// One transient notification per channel; persistent device state remains in the workspace.
+const fieldToastHistory=[],fieldToastActive=new Map();
+const fieldToastRoot=document.createElement("div");fieldToastRoot.id="field-toasts";
+fieldToastRoot.setAttribute("aria-label","Notifiche recenti");
+document.body.append(fieldToastRoot);
+function fieldToastKind(t){
+  if(/^(?:[45]\d\d\s|errore|rifiutat|impossibile)|non riuscit|non confermat|interrott|fallit|non disponibile|rifiutat/i.test(t))return "error";
+  if(/…$|\.\.\.$|in corso/i.test(t))return "progress";
+  if(/attenzione|verificare|bloccato|richiest/i.test(t))return "warning";
+  if(/riuscit|caricati|completat|salvat|ripristinat|copiato|^2\d\d\s/i.test(t))return "success";
+  return "info";
+}
+function fieldToast(t,channel="field"){
+  t=String(t||"").trim();
+  const old=fieldToastActive.get(channel);
+  if(old?.text===t)return;
+  if(old){clearTimeout(old.timer);old.node.remove();fieldToastActive.delete(channel);}
+  if(!t)return;
+  const kind=fieldToastKind(t),node=document.createElement("div");node.className="field-toast "+kind;
+  node.setAttribute("role",kind==="error"?"alert":"status");
+  const text=document.createElement("span");text.textContent=t;
+  const close=document.createElement("button");close.type="button";close.className="icon-btn neutral-btn";close.setAttribute("aria-label","Chiudi notifica");close.textContent="×";
+  node.append(text,close);
+  (document.querySelector("#field-settings-dialog[open]")||document.body).append(fieldToastRoot);
+  fieldToastRoot.append(node);
+  const dismiss=()=>{clearTimeout(fieldToastActive.get(channel)?.timer);node.remove();if(fieldToastActive.get(channel)?.node===node)fieldToastActive.delete(channel);};
+  close.onclick=dismiss;
+  const duration={success:3000,info:5000,warning:8000,progress:0,error:0}[kind];
+  fieldToastActive.set(channel,{text:t,node,timer:duration?setTimeout(dismiss,duration):null});
+  if(kind!=="progress"){
+    fieldToastHistory.unshift({text:t,kind,time:new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})});
+    if(fieldToastHistory.length>12)fieldToastHistory.pop();
+  }
+}
+const fieldMsg=t=>{ $("#field-message").textContent=t;const gate=$("#field-gate-message");if(gate)gate.textContent=t;fieldToast(t,"field"); };
+message=function(t){$("#message").textContent=t;fieldToast(t,"report");};
 let secureCsrf="",secureOtaToken="",secureStatus=null,secureFirmware=null,secureBusy=false,secureRefreshing=false,secureLoginPending=false;
 const secureMode=()=>field.secureMode===true;
 const c3Mode=()=>field.status?.c3_http===true;
@@ -1391,14 +1444,29 @@ const settingsDialog=document.createElement("dialog");settingsDialog.id="field-s
 settingsDialog.className="dialog settings-dialog";
 settingsDialog.setAttribute("aria-label","Impostazioni Smart USB Manager");
 settingsDialog.style.cssText="margin:auto;color:var(--text);padding:0;max-width:calc(100vw - 24px)";
-settingsDialog.innerHTML='<div class="dialog-head"><div><div class="eyebrow">AMMINISTRAZIONE</div><h2>Impostazioni</h2></div><button class="icon-btn neutral-btn" id="field-settings-close" type="button" aria-label="Chiudi">'+fieldIcon("close",23)+'</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot"><span class="small muted">Pre-rilascio: usare solo credenziali di prova. Salvataggi separati per report e display; nessun salvataggio globale.</span></div>';
+settingsDialog.innerHTML='<div class="dialog-head"><div><div class="eyebrow">AMMINISTRAZIONE</div><h2>Impostazioni</h2></div><button class="icon-btn neutral-btn" id="field-settings-close" type="button" aria-label="Chiudi">'+fieldIcon("close",23)+'</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot" id="settings-session-footer" hidden></div>';
 document.body.append(settingsDialog);
 const style=document.createElement("style");
 style.textContent=`
 #field-settings-dialog:not([open]){display:none!important}
 #field-settings-dialog::backdrop{background:#192c40aa}
 #field-settings-dialog [hidden]{display:none!important}
-#field-settings-dialog{max-height:calc(100dvh - 24px);overflow:auto}
+#field-settings-dialog[open]{display:flex;flex-direction:column;width:min(980px,calc(100vw - 24px));height:min(740px,calc(100dvh - 24px));max-height:calc(100dvh - 24px);overflow:hidden}
+#field-settings-dialog[open][data-locked="true"]{width:min(440px,calc(100vw - 24px));height:auto;overflow:auto}
+#field-settings-dialog .dialog-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px}
+#field-settings-dialog .dialog-foot .lab-files{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0;padding:0}
+#field-settings-dialog .settings-form{padding:18px 20px;gap:12px}
+#field-settings-dialog .field-settings-section>h3,#field-settings-dialog .field-settings-section>p{margin:0}
+#field-settings-dialog .field-settings-section .lab-fields{gap:12px;align-items:end}
+#field-settings-dialog #secure-login-form .lab-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#field-settings-dialog #secure-login-form button{width:100%}
+#field-settings-dialog #secure-login-form input{width:100%;box-sizing:border-box}
+#field-settings-dialog .field-settings-section .lab-files{gap:8px;align-items:center}
+#field-toasts{position:fixed;z-index:10000;right:16px;top:16px;width:min(360px,calc(100vw - 32px));display:grid;gap:8px;pointer-events:none}
+.field-toast{pointer-events:auto;background:var(--surface,#fff);color:var(--text,#20334a);border:1px solid var(--line,#d6dee6);border-left:4px solid #2866b5;border-radius:10px;padding:12px;box-shadow:0 6px 20px #192c4029;display:flex;align-items:center;justify-content:space-between;gap:10px;overflow-wrap:anywhere}
+.field-toast.success{border-left-color:#238447}.field-toast.warning{border-left-color:#b17b10}.field-toast.error{border-left-color:#b73333}
+.field-toast .icon-btn{flex:0 0 auto;font-size:20px;min-width:28px;min-height:28px}
+#field-message,#message,#field-gate-message,#secure-admin-msg{display:none!important}
 #field-settings-dialog>.dialog-head,#field-settings-dialog>.dialog-foot,#field-settings-dialog>.lab-fields{flex:0 0 auto;min-width:0}
 #field-settings-dialog .settings-grid{flex:1 1 auto;min-height:0;min-width:0;overflow:hidden;grid-template-rows:minmax(0,1fr)}
 #field-settings-dialog .settings-nav{min-height:0;min-width:0;overflow:auto}
@@ -1437,14 +1505,14 @@ style.textContent=`
 }
 @media(max-width:480px){#field-settings-dialog .lab-fields{grid-template-columns:minmax(0,1fr)}}
 @media(max-height:460px){
- #field-settings-dialog .settings-grid{flex:0 0 auto;overflow:visible}
- #field-settings-dialog .settings-form,#field-settings-dialog .settings-nav{overflow-y:visible}
+ #field-settings-dialog .settings-form{padding:10px 12px}
+ #field-settings-dialog .dialog-head,#field-settings-dialog .dialog-foot{padding:8px 12px}
 }
 `;
 document.head.append(style);
 const analytic=$("#lab-settings").closest("details"),print=$("#print-company").closest("details");
 const devicePanel=document.createElement("section");devicePanel.className="field-settings-section";
-devicePanel.innerHTML='<h3>Display e LED</h3><p class="small muted">Anteprima grafica della configurazione, non lettura del display fisico.</p><div class="display-preview"><div class="dongle"><div class="metal"></div><div class="device-shell"><div id="dev-lcd-preview" class="lcd" style="--lcd-accent:var(--lcd-neutral);--lcd-brightness:1"><div class="lcd-head"><span>ANTEPRIMA</span><span>LCD</span></div><div class="lcd-title">160 × 80</div><div class="lcd-address" id="dev-preview-level">Caricare</div><div class="lcd-foot">Configurazione</div></div><span id="dev-led-preview" class="device-led neutral" style="opacity:0"></span></div></div><small id="dev-preview-note">Caricare la configurazione dal dispositivo.</small></div><form id="device-form"><fieldset id="dev-fields" disabled style="border:0;margin:0;padding:0;min-width:0"><div class="lab-fields"><label><span><input id="dev-save" type="checkbox"> Risparmio energetico LCD</span></label><label>Timeout display (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità ridotta (%)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Rotazione LCD<select id="dev-rotation"><option value="0">0°</option><option value="180">180°</option></select></label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label><label><span><input id="dev-led-on" type="checkbox"> LED di stato attivo</span></label></div></fieldset><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica configurazione</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva configurazione display</button></div></form><p id="dev-msg" role="status">Caricare prima la configurazione corrente.</p>';
+devicePanel.innerHTML='<h3>Display e LED</h3><p class="small muted">Con il risparmio attivo, display e LED si riattivano al pulsante, al cambio di stato o alla scrittura USB. Il LED si spegne dopo il timeout; impostare luminosità a riposo 0% per spegnere la retroilluminazione.</p><div class="display-preview"><div class="dongle"><div class="metal"></div><div class="device-shell"><div id="dev-lcd-preview" class="lcd" style="--lcd-accent:var(--lcd-neutral);--lcd-brightness:1"><div class="lcd-head"><span>ANTEPRIMA</span><span>LCD</span></div><div class="lcd-title">160 × 80</div><div class="lcd-address" id="dev-preview-level">Caricare</div><div class="lcd-foot">Configurazione</div></div><span id="dev-led-preview" class="device-led neutral" style="opacity:0"></span></div></div><small id="dev-preview-note">Caricare la configurazione dal dispositivo.</small></div><form id="device-form"><fieldset id="dev-fields" disabled style="border:0;margin:0;padding:0;min-width:0"><div class="lab-fields"><label><span><input id="dev-save" type="checkbox"> Risparmio energetico display e LED</span></label><label>Timeout display e LED (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità a riposo (0% = spento)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Rotazione LCD<select id="dev-rotation"><option value="0">0°</option><option value="180">180°</option></select></label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label><label><span><input id="dev-led-on" type="checkbox"> LED di stato attivo</span></label></div></fieldset><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica configurazione</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva configurazione display</button></div></form><p id="dev-msg" role="status">Caricare prima la configurazione corrente.</p>';
 let deviceRevision=null,deviceBusy=false,deviceCapabilities=null;
 function devicePreview(){
   const lcd=$("#dev-lcd-preview"),led=$("#dev-led-preview");
@@ -1499,7 +1567,7 @@ devicePanel.querySelector("#device-form").addEventListener("submit",e=>{e.preven
 // Preserve existing listeners and backend guards; move engineering controls
 // out of operator pages. This is presentation separation, not authorization.
 const technicalPanel=document.createElement("section");technicalPanel.className="card lab-config";
-technicalPanel.innerHTML='<div style="padding:14px"><h3>Diagnostica e collaudo</h3><p class="small muted">Funzioni riservate alla verifica tecnica. Solo PC e dati sintetici. Nessuna autorizzazione produttiva.</p><p id="field-technical-status" role="status">Connessione…</p><div class="lab-files"><a class="btn secondary" href="/diagnostics">Diagnostica firmware</a></div></div>';
+technicalPanel.innerHTML='<div style="padding:14px"><h3>Diagnostica e collaudo</h3><p class="small muted">Consultazione TL2310 non validata. Backup di collaudo. Funzioni riservate alla verifica tecnica: solo PC e dati sintetici, nessuna autorizzazione produttiva.</p><p id="field-technical-status" role="status">Connessione…</p><div class="lab-files"><a class="btn secondary" href="/diagnostics">Diagnostica firmware</a></div></div>';
 technicalPanel.querySelector(".lab-files").append($("#test-settings"));
 const keyLabel=$("#field-admin-key").closest("label");
 const authBar=document.createElement("div");authBar.className="lab-fields";
@@ -1508,6 +1576,7 @@ authBar.append(keyLabel);settingsDialog.querySelector(".dialog-head").after(auth
 const secureAuthPanel=document.createElement("section");secureAuthPanel.className="field-settings-section";secureAuthPanel.hidden=true;secureAuthPanel.style.gridColumn="1/-1";
 secureAuthPanel.innerHTML='<form id="secure-login-form" autocomplete="off"><div class="lab-fields"><label>Credenziale amministrativa<input id="secure-credential" type="password" minlength="64" maxlength="64" pattern="[0-9a-f]{64}" required autocomplete="off"></label><button class="btn primary" type="submit">Accedi</button></div></form><div class="lab-files"><span id="secure-auth-state" class="small muted">Accesso richiesto</span><button id="secure-logout" class="btn secondary" type="button" hidden>Esci</button></div><p id="secure-admin-msg" role="status" class="small muted"></p>';
 authBar.append(secureAuthPanel);
+settingsDialog.querySelector("#settings-session-footer").append(secureAuthPanel.querySelector(".lab-files"));
 // Product categories match the approved mockup; do not expose simulated fields.
 function settingsSection(title,description){
   const node=document.createElement("section");node.className="field-settings-section";
@@ -1630,7 +1699,7 @@ category(0);
 // HTTPS profile. Session/maintenance tokens live in memory, never in storage.
 const networkNoticeLegacy=networkNotice.querySelector("p").textContent;
 const networkTestIntro=networkPanel.querySelector("p"),networkTestTitle=networkPanel.querySelector("summary");
-const secureMessage=t=>$("#secure-admin-msg").textContent=t;
+const secureMessage=t=>{$("#secure-admin-msg").textContent=t;fieldToast(t,"admin");};
 const otaPhaseLabels={IDLE:"Nessun aggiornamento in corso",HOLD_UNKNOWN:"Manutenzione firmware",PREPARING:"Preparazione",FETCH_MANIFEST:"Verifica manifest",CONNECTING:"Connessione HTTPS",TRANSFERRING:"Trasferimento firmware",VERIFYING:"Verifica del firmware",VERIFIED:"Firmware verificato",REBOOT_SELECTED:"Slot selezionato · riavvio richiesto",PENDING_VERIFY:"Conferma nuovo firmware",CONFIRMED:"Firmware confermato",ROLLED_BACK:"Rollback rilevato",INTERRUPTED:"Aggiornamento interrotto",FAILED:"Aggiornamento non riuscito",CANCELED:"Aggiornamento annullato",CLEANUP_REQUIRED:"Ripristino tecnico richiesto",RELEASED:"Acquisizione ripristinata",BOOTSTRAP_REQUIRED:"Convalida iniziale richiesta",ERROR:"Errore OTA"};
 const otaErrors={RESOURCE:"Risorse non disponibili",TRANSPORT:"Trasferimento o connessione interrotti",CLOCK:"Ora NTP non confermata",GUARD:"Autorizzazione, rete o scadenza non confermate",TIMEOUT:"Tempo massimo raggiunto",MANIFEST:"Manifest non valido o release modificata",WRITE:"Scrittura nello slot non confermata",VERIFY:"Integrità, firma o versione non confermate",CLEANUP:"Chiusura della sessione non confermata",CANCELED:"Annullamento confermato"};
 function otaMonitorAccept(o){
@@ -1664,7 +1733,11 @@ function otaMonitorAccept(o){
 function settingsAccessSync(){
   const secure=secureMode();
   const readOnly=secure&&!secureCsrf&&otaMonitorReadAllowed&&activeSettingsCategory===firmwareCategory;
-  settingsDialog.querySelector(".settings-grid").hidden=secure&&!secureCsrf&&!readOnly;
+  const locked=secure&&!secureCsrf&&!readOnly;
+  settingsDialog.querySelector(".settings-grid").hidden=locked;
+  settingsDialog.dataset.locked=String(locked);
+  authBar.hidden=secure&&!!secureCsrf;
+  settingsDialog.querySelector("#settings-session-footer").hidden=!secure||!secureCsrf;
   for(const [i,button] of categoryButtons.entries())button.disabled=readOnly&&i!==firmwareCategory;
   secureFirmwarePanel.hidden=!secure||!secureCsrf;
   firmwareUnavailable.hidden=secure;
@@ -2179,29 +2252,28 @@ gear.addEventListener("click",()=>{
   category(0);settingsDialog.showModal();secureUiSync();if(c3Mode())void draftLoad(true);
 });
 $("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
-settingsDialog.addEventListener("close",()=>{gear.focus();});
+settingsDialog.addEventListener("close",()=>{document.body.append(fieldToastRoot);gear.focus();});
 document.querySelector(".nav-caption").textContent="Pre-rilascio";
 // Operator workspace: same DOM controls/core, without engineering panels in the work area.
 const measurements=$("#measurements-view"),archiveView=$("#archive-view");
 const reportCard=$("#report-grid").closest("section"),rawCard=$("#raw-files").closest("details");
 const localImport=$("#csv-input").closest("section"),localMessage=$("#message");
 const diagnosticTools=document.createElement("details");diagnosticTools.className="card lab-config";
-diagnosticTools.innerHTML='<summary>Importazioni ed esportazioni di prova</summary><div class="field-diagnostic-tools"></div>';
+diagnosticTools.innerHTML='<summary>Importazione ed esportazione diagnostica</summary><div class="field-diagnostic-tools"></div>';
 technicalPanel.append(diagnosticTools);
 const toolsBox=diagnosticTools.querySelector("div");
 toolsBox.append(localImport,$("#field-export"),$("#field-originals"),$("#field-raw-exports"));
 const archiveLocal=$("#archive-folder").closest(".lab-files");toolsBox.append(archiveLocal);
 const safety=measurements.querySelector(".lab-notice"),archiveSafety=archiveView.querySelector(".lab-notice");
-safety.querySelector("strong").textContent="Consultazione solo PC";
-safety.querySelector("p").textContent="Non usare sul TL2310. Chiusura e backup disponibili esclusivamente per il collaudo PC autorizzato.";
-archiveSafety.querySelector("strong").textContent="Archivio in sola lettura";
-archiveSafety.querySelector("p").textContent="Consultazione solo PC. Chiusura e backup non autorizzati per uso produttivo.";
+// Presentation only: PC trial restrictions remain enforced by the device
+// and are disclosed in the action confirmations and diagnostics.
+safety.hidden=true;archiveSafety.hidden=true;
 const reportHead=reportCard.querySelector(".card-head"),sectionTitle=reportHead.firstElementChild;
 sectionTitle.classList.add("section-title");
 const titleText=document.createElement("div");titleText.append(...sectionTitle.childNodes);
 sectionTitle.innerHTML=fieldIcon("table");sectionTitle.append(titleText);
 const reportActions=document.createElement("div");reportActions.className="inline-actions";
-const closeTest=document.createElement("button");closeTest.type="button";closeTest.id="c3-close-test";closeTest.className="btn primary";closeTest.textContent="Archivia e torna in acquisizione (PC test)";closeTest.hidden=true;closeTest.disabled=true;
+const closeTest=document.createElement("button");closeTest.type="button";closeTest.id="c3-close-test";closeTest.className="btn primary";closeTest.textContent="Archivia e torna in acquisizione";closeTest.hidden=true;closeTest.disabled=true;
 let closePending=null;
 reportActions.append(closeTest);
 closeTest.addEventListener("click",async()=>{
@@ -2394,13 +2466,21 @@ const yearSelect=archiveSummary.querySelector("select");
 const searchMonth=$("#archive-month").closest("label");
 $("#archive-search").insertBefore(searchMonth,$("#archive-search").querySelector("button"));
 $("#archive-status").before(archiveSummary);
-searchCard.after(archiveSummary,$("#archive-status"),archiveMonths);
+searchCard.classList.add("archive-search-compact");searchCard.querySelector(".card-head").hidden=true;
+const archiveBrowser=document.createElement("div");archiveBrowser.className="archive-browser";
+const archiveTree=document.createElement("div");archiveTree.className="archive-tree";
+archiveTree.append(archiveSummary,$("#archive-status"),archiveMonths);
+archiveBrowser.append(archiveTree,$("#archive-preview"));searchCard.after(archiveBrowser);
 archiveListCard.hidden=true;archiveListCard.style.display="none";
 const archiveRead=$("#field-archive");archiveRead.className="btn quiet";archiveRead.innerHTML=fieldIcon("refresh")+'<span>Rileggi archivio</span>';
 archiveSummary.querySelector(".archive-actions").append(archiveRead);
 fieldArchive.remove();
 const originalDrawArchive=drawArchiveFiles;
-let openFieldMonths=new Set();
+const openFieldMonths=new Set(),openFieldYears=new Set(),openFieldOriginals=new Set();
+let archiveTreeInitialized=false;
+function rememberTree(set,selector,key){
+  for(const d of archiveMonths.querySelectorAll(selector)){if(d.open)set.add(d.dataset[key]);else set.delete(d.dataset[key]);}
+}
 drawArchiveFiles=function(){
   originalDrawArchive(); // local core tests/legacy adapter retain its original table
   const years=[...new Set(archiveState.entries.map(e=>e.month.slice(0,4)))].sort().reverse();
@@ -2409,21 +2489,61 @@ drawArchiveFiles=function(){
   yearSelect.value=years.includes(old)?old:"all";
   const months=[...new Set(archiveState.entries.map(e=>e.month))].sort().reverse().filter(m=>yearSelect.value==="all"||m.startsWith(yearSelect.value));
   $("#field-month-count").textContent=months.length+" mesi";
-  const hadMonths=archiveMonths.querySelector("details");
-  if(hadMonths)openFieldMonths=new Set([...archiveMonths.querySelectorAll("details[open]")].map(d=>d.dataset.month));
-  const entryActions=e=>'<div class="archive-file-actions"><button class="btn quiet" data-archive-open="'+esc(e.path)+'">'+fieldIcon("eye")+' Apri</button><button class="btn quiet" data-archive-download="'+esc(e.path)+'">'+fieldIcon("download")+' Scarica</button></div>';
-  archiveMonths.innerHTML=months.length?months.map((m,i)=>{
+  rememberTree(openFieldYears,"details[data-year]","year");
+  rememberTree(openFieldMonths,"details[data-month]","month");
+  rememberTree(openFieldOriginals,"details[data-original-month]","originalMonth");
+  if(!archiveTreeInitialized&&months.length){openFieldYears.add(months[0].slice(0,4));openFieldMonths.add(months[0]);archiveTreeInitialized=true;}
+  if(!archiveState.entries.length){archiveTreeInitialized=false;openFieldYears.clear();openFieldMonths.clear();openFieldOriginals.clear();}
+  const entryActions=e=>'<div class="archive-file-actions"><button class="btn quiet" data-archive-open="'+esc(e.path)+'" title="Apri CSV">'+fieldIcon("eye")+' <span>Apri</span></button><button class="btn quiet" data-archive-download="'+esc(e.path)+'" title="Scarica CSV">'+fieldIcon("download")+' <span>Scarica</span></button></div>';
+  const monthMarkup=m=>{
     const entries=archiveState.entries.filter(e=>e.month===m),cumulative=entries.find(e=>e.kind==="cumulative"),raw=entries.filter(e=>e.kind==="raw");
-    const name=new Intl.DateTimeFormat("it-IT",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(m+"-01T00:00:00Z"));
-    return '<details class="card month-card" data-month="'+esc(m)+'" '+(openFieldMonths.has(m)||!hadMonths&&!openFieldMonths.size&&i===0?"open":"")+'><summary class="month-toggle"><div class="folder-icon">'+fieldIcon("folder",25)+'</div><div><strong>'+esc(name)+'</strong><small>'+raw.length+' CSV originali · '+(cumulative?"Cumulativo disponibile":"Cumulativo assente")+'</small></div><div class="month-tail"><span class="pill neutral"><i></i>Locale</span>'+fieldIcon("down",20)+'</div></summary><div class="month-body">'+(cumulative?'<div class="monthly-file"><div class="file-type">'+fieldIcon("table",23)+'</div><div class="grow"><strong>'+esc(cumulative.name)+'</strong><small>Cumulativo elaborato</small></div>'+entryActions(cumulative)+'</div>':'<p class="muted small">Nessun cumulativo disponibile.</p>')+'<div class="eyebrow session-label">ORIGINALI</div>'+raw.map(e=>'<div class="session-file"><span class="file-label">'+fieldIcon("file",17)+esc(e.name)+'</span>'+entryActions(e)+'</div>').join("")+'</div></details>';
-  }).join(""):'<div class="card empty-small">'+fieldIcon("archive",28)+'<strong>Nessun archivio disponibile</strong></div>';
+    const name=new Intl.DateTimeFormat("it-IT",{month:"long",timeZone:"UTC"}).format(new Date(m+"-01T00:00:00Z"));
+    return '<details class="month-card" data-month="'+esc(m)+'" '+(openFieldMonths.has(m)?"open":"")+'><summary class="month-toggle">'+fieldIcon("folder",20)+' <strong>'+esc(name)+'</strong><span class="muted small">'+entries.length+' CSV</span>'+fieldIcon("down",16)+'</summary><div class="month-body">'+(cumulative?'<div class="monthly-file"><div class="file-type">'+fieldIcon("table",18)+'</div><div class="grow"><strong>'+esc(cumulative.name)+'</strong><small>Cumulativo elaborato</small></div>'+entryActions(cumulative)+'</div>':'<p class="muted small">Nessun cumulativo disponibile.</p>')+(raw.length?'<details class="archive-originals" data-original-month="'+esc(m)+'" '+(openFieldOriginals.has(m)?"open":"")+'><summary class="month-toggle">'+fieldIcon("folder",18)+' <strong>Originali</strong><span class="muted small">'+raw.length+'</span>'+fieldIcon("down",16)+'</summary>'+raw.map(e=>'<div class="session-file"><span class="file-label">'+fieldIcon("file",17)+esc(e.name)+'</span>'+entryActions(e)+'</div>').join("")+'</details>':"")+'</div></details>';
+  };
+  archiveMonths.innerHTML=months.length?[...new Set(months.map(m=>m.slice(0,4)))].map(y=>'<details class="card archive-year" data-year="'+esc(y)+'" '+(openFieldYears.has(y)?"open":"")+'><summary class="month-toggle">'+fieldIcon("folder",21)+' <strong>'+esc(y)+'</strong><span class="muted small">'+months.filter(m=>m.startsWith(y)).length+' mesi</span>'+fieldIcon("down",16)+'</summary><div class="archive-year-body">'+months.filter(m=>m.startsWith(y)).map(monthMarkup).join("")+'</div></details>').join(""):'<div class="card empty-small">'+fieldIcon("archive",28)+'<strong>Nessun archivio disponibile</strong></div>';
+};
+archiveRevealPath=path=>{
+  const entry=archiveState.entries.find(e=>e.path===path);if(!entry)return;
+  const month=entry.month,year=month.slice(0,4);
+  if(yearSelect.value!=="all"&&yearSelect.value!==year){yearSelect.value=year;drawArchiveFiles();}
+  const yearNode=archiveMonths.querySelector('details[data-year="'+year+'"]'),monthNode=archiveMonths.querySelector('details[data-month="'+month+'"]');
+  if(yearNode)yearNode.open=true;if(monthNode)monthNode.open=true;
+  if(entry.kind==="raw"){const folder=monthNode?.querySelector(".archive-originals");if(folder)folder.open=true;}
+  for(const button of archiveMonths.querySelectorAll("[data-archive-open]"))button.closest(".monthly-file,.session-file")?.classList.toggle("archive-selected",button.dataset.archiveOpen===path);
 };
 yearSelect.addEventListener("change",drawArchiveFiles);
-archiveMonths.addEventListener("click",e=>{const b=e.target.closest("[data-archive-open],[data-archive-download]");if(!b)return;if(b.dataset.archiveOpen)void openArchivePreview(b.dataset.archiveOpen);else downloadArchive(b.dataset.archiveDownload);});
+archiveMonths.addEventListener("click",e=>{const b=e.target.closest("[data-archive-open],[data-archive-download]");if(!b)return;if(b.dataset.archiveOpen){archiveRevealPath(b.dataset.archiveOpen);void openArchivePreview(b.dataset.archiveOpen);}else downloadArchive(b.dataset.archiveDownload);});
 drawArchiveFiles();
 // Field-only rules: author styles must not override state-driven hidden attributes.
 const operatorStyle=document.createElement("style");
-operatorStyle.textContent="#field-gate[hidden],.field-workspace[hidden],#field-gate-action[hidden],#field-notices[hidden]{display:none!important}.field-diagnostic-tools{display:grid;gap:12px;padding:12px}.field-diagnostic-tools .lab-card{margin:0}#field-message:empty,#message:empty,#field-gate-message:empty{display:none}#field-message,#message{margin:0 0 10px}#field-months .month-toggle{cursor:pointer;list-style:none}#field-months .month-toggle::-webkit-details-marker{display:none}#field-months details:not([open]) .month-tail svg{transform:rotate(-90deg)}#field-months .session-file{padding:8px 0;border-top:1px solid var(--line)}";
+operatorStyle.textContent="#field-gate[hidden],.field-workspace[hidden],#field-gate-action[hidden],#field-notices[hidden],.lab-notice[hidden]{display:none!important}.field-diagnostic-tools{display:grid;gap:12px;padding:12px}.field-diagnostic-tools .lab-card{margin:0}#field-message:empty,#message:empty,#field-gate-message:empty{display:none}#field-message,#message{margin:0 0 10px}#field-months .month-toggle{cursor:pointer;list-style:none}#field-months .month-toggle::-webkit-details-marker{display:none}#field-months details:not([open]) .month-tail svg{transform:rotate(-90deg)}#field-months .session-file{padding:8px 0;border-top:1px solid var(--line)}";
+operatorStyle.textContent+=`
+.archive-search-compact{padding:10px 14px!important}
+.archive-search-compact .report-tools{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:0}
+.archive-search-compact .report-tools label{min-width:120px;flex:0 1 155px}
+.archive-search-compact .report-tools label.grow{flex:1 1 200px}
+#archive-search-status:empty{display:none}
+#archive-results-wrap{display:none!important}
+.archive-browser{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.archive-tree{min-width:0}
+.archive-browser:has(#archive-preview:not([hidden])){grid-template-columns:minmax(240px,1fr) minmax(0,2fr)}
+.archive-browser #archive-preview{min-width:0;margin:0}
+.archive-browser #archive-preview-body{max-height:55vh;overflow:auto}
+#field-months{display:grid;gap:6px}
+#field-months .archive-year{padding:4px 8px}
+#field-months .month-toggle{display:flex;align-items:center;gap:7px;padding:7px 4px;min-width:0}
+#field-months .month-toggle>strong{flex:1;min-width:0}
+#field-months details:not([open])>summary>svg:last-child{transform:rotate(-90deg)}
+#field-months .archive-year-body,#field-months .month-body,#field-months .archive-originals{margin-left:10px;padding-left:9px;border-left:1px solid var(--line)}
+#field-months .month-card{padding:0}
+#field-months .monthly-file,#field-months .session-file{display:flex;align-items:center;gap:5px;padding:7px 4px;flex-wrap:wrap;min-width:0}
+#field-months .monthly-file .grow,#field-months .session-file .file-label{min-width:0;overflow-wrap:anywhere;flex:1}
+#field-months .archive-file-actions{display:flex;gap:2px;flex-wrap:wrap}
+#field-months .archive-file-actions .btn{padding:4px 6px;min-height:28px;font-size:12px}
+#field-months .archive-selected{background:#e8f1ff;border-radius:6px}
+@media(min-width:701px){.archive-browser:has(#archive-preview:not([hidden])) .archive-file-actions .btn span{display:none}}
+@media(max-width:700px){.archive-browser:has(#archive-preview:not([hidden])){grid-template-columns:minmax(0,1fr)}}
+`;
 document.head.append(operatorStyle);
 // Reuse a single state card in either tab. Its only action is the existing guarded PC consultation.
 const fieldGate=document.createElement("section");fieldGate.className="card hero acquisition-view";fieldGate.id="field-gate";
@@ -2465,7 +2585,7 @@ function fieldSyncView(auto){
   if(owner==="USB_HOST")closePending=null;
   closeTest.hidden=!c3Mode()||!status?.pc_workflow;
   closeTest.disabled=!consulting||!!status?.busy||field.commanding||field.loading||(!status?.operator_pc_ready&&!secureCsrf)||(!closePending&&(!field.revision||!state.report));
-  closeTest.textContent=closePending?"Riprova chiusura PC":"Archivia e torna in acquisizione (PC test)";
+  closeTest.textContent=closePending?"Riprova archiviazione":"Archivia e torna in acquisizione";
   for(const work of workspaces.values())work.hidden=!consulting;
   view.prepend(fieldGate);fieldGate.hidden=consulting;
   const acquiring=owner==="USB_HOST"&&!status?.busy&&!field.commanding;
@@ -2477,7 +2597,7 @@ function fieldSyncView(auto){
   $("#field-gate-title").textContent=title;
   $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.storage_recovery_required?"Consultazione interrotta. Verificare la SD di prova offline, quindi usare Impostazioni → Sistema e diagnostica.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Firmware o Sistema e diagnostica, secondo il motivo.":"Verificare lo stato del dispositivo.";
   $("#field-gate-action").hidden=!acquiring;
-  $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
+  $("#field-consult").textContent=archiveActive?"Accedi all’archivio":"Consulta misure";
   const recoveryReason={
     FAT32_AUDIT_UNSUPPORTED:"Formato o struttura non supportati dal controllo automatico.",
     FAT32_AUDIT_INCONSISTENT:"Filesystem non coerente: nessuna scrittura automatica.",
@@ -2486,8 +2606,8 @@ function fieldSyncView(auto){
     FAT32_AUDIT_CID_MISMATCH:"La microSD non corrisponde a quella della consultazione.",
     AUTO_RECOVERY_WORK_OR_IDENTITY_BLOCKED:"Lavoro o identità non verificabili; dati conservati."
   }[status?.storage_recovery_result]||"Verifica memoria richiesta.";
-  $("#field-gate-hint").textContent=status?.storage_recovery_required?recoveryReason:acquiring?(status?.operator_pc_ready?"microSD di prova autorizzata. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Marcatore PC non rilevato: verificare la SD di prova. Non usare sul TL2310."):"";
-  const notices=[["alert","Consultazione TL2310 non validata","Usare esclusivamente PC e microSD di prova.","amber"],["cloud","Backup di collaudo","Automazione SMB subordinata a NTP e alla consultazione PC.","neutral"]];
+  $("#field-gate-hint").textContent=status?.storage_recovery_required?recoveryReason:acquiring&&!status?.operator_pc_ready?"Consultazione non autorizzata per questa memoria. Verificare i requisiti nelle impostazioni.":"";
+  const notices=[];
   if(status?.last_close_matches_card&&status.last_close_job){
     const labels={PREPARING:"Accettazione non confermata",READY:"Lavoro preparato",ARCHIVED:"Archivio verificato",USB_RESTORED:"Ultima chiusura completata"};
     notices.unshift(["file",labels[status.last_close_phase]||"Esito da verificare","Mese "+status.last_close_month+" · Lavoro "+status.last_close_job+(status.last_close_uncertain?" · Persistenza da verificare":""),"neutral"]);
@@ -2495,8 +2615,8 @@ function fieldSyncView(auto){
   if(owner===null)notices.unshift(["wifi","Dispositivo non raggiungibile","Verificare la connessione.","red"]);
   else if(owner==="ERROR")notices.unshift(["sd","Errore memoria","Controllare la microSD.","red"]);
   else if(!status?.sta_connected&&!status?.ap_active)notices.unshift(["wifi","Rete non confermata","Verificare lo stato di connessione.","amber"]);
-  fieldBell.querySelector(".notification-count")?.remove();const count=document.createElement("span");count.className="notification-count";count.textContent=notices.length;fieldBell.append(count);
-  fieldNotices.innerHTML='<div class="card-head"><h3>Notifiche attive</h3><button class="icon-btn neutral-btn" aria-label="Chiudi notifiche">'+fieldIcon("close")+'</button></div>'+notices.map(([ic,title,text,color])=>'<div class="notice-row"><span class="'+color+'">'+fieldIcon(ic,20)+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>').join("");
+  fieldBell.querySelector(".notification-count")?.remove();const count=document.createElement("span");count.className="notification-count";count.textContent=notices.length;if(notices.length+fieldToastHistory.length){count.textContent=notices.length+fieldToastHistory.length;fieldBell.append(count);}
+  fieldNotices.innerHTML='<div class="card-head"><h3>Notifiche attive</h3><button class="icon-btn neutral-btn" aria-label="Chiudi notifiche">'+fieldIcon("close")+'</button></div>'+notices.map(([ic,title,text,color])=>'<div class="notice-row"><span class="'+color+'">'+fieldIcon(ic,20)+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>').join("")+fieldToastHistory.map(n=>'<div class="notice-row"><span>'+fieldIcon("bell",20)+'</span><div><strong>'+esc(n.time)+'</strong><p>'+esc(n.text)+'</p></div></div>').join("")+(!notices.length&&!fieldToastHistory.length?'<p class="muted small">Nessuna notifica.</p>':"");
   if(auto&&consulting&&!status?.busy&&!field.loading&&!field.commanding){
     const scope=archiveActive?"archive":"logger",button=$(archiveActive?"#field-archive":"#field-load");
     if(!field.auto[scope]&&!button.disabled){field.auto[scope]=true;button.click();}
