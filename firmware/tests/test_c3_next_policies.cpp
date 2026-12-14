@@ -79,5 +79,11 @@ int main(){
     technical.within_deadline=false;assert(!technical_ready(technical));
     technical.within_deadline=true;technical.quiescent=false;assert(!technical_ready(technical));
     technical.quiescent=true;technical.config=false;assert(!technical_ready(technical));
+    technical.config=true;technical.pending=false;technical.within_deadline=false;
+    technical.native_valid=technical.confirmed_update=true;
+    assert(!technical_ready(technical)&&technical_reconcile_ready(technical));
+    technical.pending=true;assert(!technical_reconcile_ready(technical));
+    technical.pending=false;technical.confirmed_update=false;assert(!technical_reconcile_ready(technical));
+    technical.confirmed_update=true;technical.hold=false;assert(!technical_reconcile_ready(technical));
     std::puts("PASS SPEC 06/07 pure policies and technical self-test admission");
 }

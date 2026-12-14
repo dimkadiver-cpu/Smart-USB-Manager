@@ -19,6 +19,22 @@ int main(){
     assert(TrialNvs::save(r)&&TrialNvs::read(read)==TrialLoad::VALID&&read==r);
     assert(!trial_terminal_slot(TrialLoad::VALID,read,0)&&!trial_terminal_slot(TrialLoad::VALID,read,1));
     auto other=r;other.candidate.sha256[0]=3;assert(!TrialNvs::save(other));
+    assert(superseded_legacy_prepare(r,other,true));
+    assert(!superseded_legacy_prepare(r,other,false));
+    assert(!superseded_legacy_prepare(opened,other,true));
+    auto wrong_previous=other;wrong_previous.previous.sha256[0]=7;
+    assert(!superseded_legacy_prepare(r,wrong_previous,true));
+    // Simulate legacy ACK clearing its own expected_v1 but leaving PREPARED.
+    // Close only the superseded intent, then allow the new exact pair.
+    auto obsolete=r;obsolete.state=TrialState::ABORTED;
+    fake_nvs::fail_commit=true;assert(!TrialNvs::save(obsolete));fake_nvs::fail_commit=false;
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==r);
+    assert(TrialNvs::save(obsolete));
+    fake_nvs::fail_commit=true;assert(!TrialNvs::save(other));fake_nvs::fail_commit=false;
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==obsolete);
+    assert(TrialNvs::save(other));
+    // Reset fixture for the remaining original transitions.
+    fake_nvs::reset();assert(TrialNvs::save(r));
     fake_nvs::fail_write=true;assert(!TrialNvs::save(opened));fake_nvs::fail_write=false;
     fake_nvs::fail_read=true;assert(!TrialNvs::save(opened));fake_nvs::fail_read=false;
     assert(TrialNvs::save(opened)&&TrialNvs::read(read)==TrialLoad::VALID&&read==opened);

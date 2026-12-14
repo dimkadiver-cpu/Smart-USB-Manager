@@ -38,10 +38,18 @@ constexpr bool allow_restore(const TrialFacts &f){
 struct TechnicalFacts {
     bool controller=false,config=false,guard_clean=false,hold=false;
     bool quiescent=false,resources=false,pending=false,within_deadline=false;
+    bool native_valid=false,confirmed_update=false;
 };
+constexpr bool technical_local_ready(const TechnicalFacts &f){
+    return f.controller&&f.config&&f.guard_clean&&f.hold&&f.quiescent&&f.resources;
+}
 constexpr bool technical_ready(const TechnicalFacts &f){
-    return f.controller&&f.config&&f.guard_clean&&f.hold&&f.quiescent&&
-        f.resources&&f.pending&&f.within_deadline;
+    return technical_local_ready(f)&&f.pending&&f.within_deadline;
+}
+// After a reset between native VALID and clearing expected_v1, reconcile
+// the confirmed update without re-marking VALID or restarting its deadline.
+constexpr bool technical_reconcile_ready(const TechnicalFacts &f){
+    return technical_local_ready(f)&&f.native_valid&&f.confirmed_update&&!f.pending;
 }
 constexpr bool native_rollback_due(const TrialFacts &f){
     return f.native==Native::PENDING&&(f.deadline_expired||f.phase==TrialPhase::ERROR);

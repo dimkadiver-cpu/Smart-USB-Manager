@@ -56,6 +56,17 @@ inline bool trial_storage_slot(TrialLoad load,const TrialRecord &r,uint8_t runni
     return trial_terminal_slot(load,r,running)||
         (load==TrialLoad::VALID&&r.valid()&&r.compatible()&&r.candidate.slot==running);
 }
+// A legacy predecessor can reconcile expected_v1 without knowing ota_trial_v1.
+// A subsequent incoming, verified PENDING image may replace only a stale
+// PREPARED intent with the exact same verified predecessor and target slot.
+// No open trial or terminal decision can be superseded by this special case.
+inline bool superseded_legacy_prepare(const TrialRecord &old,const TrialRecord &next,
+    bool incoming_pending_verified){
+    return incoming_pending_verified&&old.valid()&&next.valid()&&
+        old.state==TrialState::PREPARED&&next.state==TrialState::PREPARED&&
+        old.previous==next.previous&&old.candidate.slot==next.candidate.slot&&
+        !(old.candidate==next.candidate);
+}
 inline bool trial_transition(TrialLoad load,const TrialRecord &old,const TrialRecord &next){
     if(!next.valid()||load==TrialLoad::INVALID)return false;
     if(load==TrialLoad::ABSENT)return next.state==TrialState::PREPARED;

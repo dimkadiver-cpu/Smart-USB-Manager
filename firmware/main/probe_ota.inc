@@ -174,7 +174,11 @@ static void probe_ota_tick(){
 static void c3_ota_technical_tick(bool (*local_check)()){
     ProbeOtaLock lock;if(!lock)return;
     using D=smartusb::BootDisposition;using M=smartusb::MaintenanceState;
-    if(probe_ota_boot.disposition!=D::PENDING_UPDATE||c3_technical_attempted)return;
+    const bool pending=probe_ota_boot.disposition==D::PENDING_UPDATE;
+    const bool confirmed=probe_ota_boot.disposition==D::CONFIRMED&&
+        probe_ota_boot.record_state==smartusb::ExpectedState::VALID&&
+        probe_ota_boot.expected.kind==smartusb::ExpectedKind::UPDATE;
+    if((!pending&&!confirmed)||c3_technical_attempted)return;
     const auto facts=probe_ota_facts();
     smartusb::c3::next::TechnicalFacts t;
     t.controller=local_check!=nullptr;
@@ -186,11 +190,15 @@ static void c3_ota_technical_tick(bool (*local_check)()){
     t.pending=probe_ota_maintenance.state()==M::PENDING_VERIFY;
     t.within_deadline=!probe_ota_timed_out&&probe_ota_deadline&&probe_now()<probe_ota_deadline;
     t.config=t.controller&&local_check();
-    if(!smartusb::c3::next::technical_ready(t)){
-        c3_technical_result="WAITING_LOCAL_SELF_TEST";return;
+    t.native_valid=probe_ota_boot.observed.running_state==smartusb::NativeOtaState::VALID;
+    t.confirmed_update=confirmed&&(probe_ota_maintenance.state()==M::HOLD||
+        probe_ota_maintenance.state()==M::VALID);
+    if(pending?!smartusb::c3::next::technical_ready(t):
+        !smartusb::c3::next::technical_reconcile_ready(t)){
+        c3_technical_result=confirmed?"WAITING_LOCAL_ACK":"WAITING_LOCAL_SELF_TEST";return;
     }
     c3_technical_attempted=true;
-    if(!smartusb::ota_confirm_running(probe_ota_maintenance,facts,true,true,probe_ota_deadline)){
+    if(pending&&!smartusb::ota_confirm_running(probe_ota_maintenance,facts,true,true,probe_ota_deadline)){
         probe_ota_boot=smartusb::ota_boot_snapshot();c3_technical_result="TECHNICAL_CONFIRM_FAILED";return;
     }
     probe_ota_boot=smartusb::ota_boot_snapshot();

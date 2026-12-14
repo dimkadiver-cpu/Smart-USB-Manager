@@ -44,13 +44,21 @@ bool trial_matches_partition(const ExpectedImage &e){
     return native_state(partition)==NativeOtaState::VALID&&
         ota_inspect_image(partition,e.length,image)&&matches(e,image);
 }
-bool prepare_trial(const ExpectedImage &candidate){
+bool prepare_trial(const ExpectedImage &candidate,bool incoming_pending_verified=false){
     using namespace c3;
     if(candidate.kind!=ExpectedKind::UPDATE||candidate.slot>1)return false;
     VerifiedOtaImage prior;
     const auto *previous=ota_partition(1-candidate.slot);
     if(native_state(previous)!=NativeOtaState::VALID||!ota_inspect_image(previous,0,prior))return false;
     TrialRecord next;next.previous=expected_from(prior,ExpectedKind::UPDATE);next.candidate=candidate;
+    TrialRecord old;const auto load=TrialNvs::read(old);
+    if(load==TrialLoad::VALID&&superseded_legacy_prepare(old,next,incoming_pending_verified)){
+        // The fresh native PENDING snapshot verifies the new candidate
+        // occupying the old target. First close the obsolete intent. A cut
+        // here leaves ABORTED bound to the exact predecessor, not a bypass.
+        old.state=TrialState::ABORTED;
+        if(!TrialNvs::save(old))return false;
+    }
     return TrialNvs::save(next);
 }
 bool reconcile_trial_terminal(const OtaBootSnapshot &s){
@@ -193,7 +201,7 @@ bool ota_confirm_running(Maintenance &maintenance,const MaintenanceFacts &facts,
         c3::TrialRecord trial;const auto load=c3::TrialNvs::read(trial);
         if(load==c3::TrialLoad::VALID&&trial.state==c3::TrialState::RESTORE_REQUESTED){
             if(!(trial.previous==snapshot.expected)||!trial_matches_partition(trial.candidate))return false;
-        }else if(!prepare_trial(snapshot.expected))return false;
+        }else if(!prepare_trial(snapshot.expected,true))return false;
     }
 #endif
     if(static_cast<uint64_t>(esp_timer_get_time()/1000)>=deadline_ms)return false;
