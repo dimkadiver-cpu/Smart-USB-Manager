@@ -139,7 +139,10 @@ const fieldMsg=t=>{ $("#field-message").textContent=t;const gate=$("#field-gate-
 message=function(t){$("#message").textContent=t;fieldToast(t,"report");};
 let secureCsrf="",secureOtaToken="",secureStatus=null,secureFirmware=null,secureBusy=false,secureRefreshing=false,secureLoginPending=false;
 const secureMode=()=>field.secureMode===true;
-const c3Mode=()=>field.status?.c3_http===true;
+// Capability identity is independent of transient status/read failures.
+let c3Profile=false;
+const c3Mode=()=>c3Profile;
+const statusFresh=()=>field.status!==null;
 function testAdminHeaders(){
   if(secureMode()){
     if(!secureCsrf)throw Error("Accedere alle Impostazioni con la credenziale amministrativa");
@@ -157,8 +160,8 @@ async function testSetup(path,body,clear){
   try{
     if(!await appConfirm("Confermi che si tratta soltanto di credenziali e rete di prova autorizzate?"))return;
     const r=await fetch(path,{method:"POST",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"Content-Type":"application/json"},body:JSON.stringify(body)});
-    msg.textContent=r.status+" "+await r.text();
-  }catch(e){msg.textContent="Esito non confermato: "+e.message;}
+    msg.textContent=r.status+" "+await r.text();fieldToast(msg.textContent,"settings");
+  }catch(e){msg.textContent="Esito non confermato: "+e.message;fieldToast(msg.textContent,"settings");}
   finally{$("#"+clear).value="";void fieldRefresh();}
 }
 $("#field-network-form").addEventListener("submit",e=>{e.preventDefault();void testSetup("/api/field/network-test",{ssid:$("#field-network-ssid").value,password:$("#field-network-pass").value,hostname:$("#field-network-host").value},"field-network-pass");});
@@ -289,7 +292,7 @@ const draftPanel=document.createElement("section");draftPanel.className="card la
 draftPanel.innerHTML='<div class="card-head"><div><h3>Configurazione report</h3><p class="small muted" id="draft-help">Configurazione condivisa tra Strumento, Personalizzazione e Report Manager. Logo immagine, operatore e data report restano temporanei.</p></div></div><div class="lab-files"><button id="draft-load" class="btn secondary" type="button">Carica configurazione</button><button id="draft-save" class="btn primary" type="button" disabled>Salva configurazione</button></div><p id="draft-status" class="small muted" role="status">Caricamento configurazione…</p>';
 fieldPanel.after(draftPanel);
 let draftRevision=null,draftBusy=false,draftReadPromise=null,c3DraftAttempted=false;
-const draftStatus=t=>$("#draft-status").textContent=t;
+const draftStatus=t=>{$("#draft-status").textContent=t;if(settingsDialog.open)fieldToast(t,"settings");};
 const draftValues=()=>Object.fromEntries(draftIds.map(id=>{const el=$("#"+id);return [id,el.type==="checkbox"?el.checked:el.value];}));
 const emptyC3Draft={...draftValues(),qc10:"",qc02:"",target:"",q10min:"",q10max:"",q02min:"",q02max:"",decimals:"",loq:"",high:"","loq-on":false,"high-on":false,"report-order":"original"};
 function draftValidate(values){
@@ -304,7 +307,7 @@ function draftApply(values){
 }
 function draftControls(){
   $("#draft-load").hidden=c3Mode();$("#draft-load").disabled=draftBusy;
-  $("#draft-save").disabled=draftBusy||draftRevision===null||(c3Mode()&&!secureCsrf);
+  $("#draft-save").disabled=draftBusy||draftRevision===null||(c3Mode()&&(!secureCsrf||!statusFresh()));
   if(c3Mode())for(const id of draftIds)if(id!=="report-order")$("#"+id).disabled=draftBusy;
 }
 async function draftLoad(automatic=false){
@@ -341,7 +344,7 @@ async function draftLoad(automatic=false){
 }
 $("#draft-load").addEventListener("click",()=>void draftLoad());
 $("#draft-save").addEventListener("click",async()=>{
-  if(draftBusy||draftRevision===null||(c3Mode()&&!secureCsrf))return;
+  if(draftBusy||draftRevision===null||(c3Mode()&&(!secureCsrf||!statusFresh())))return;
   const values=draftValues();
   try{config(c3Mode()?settingsFromValues(id=>values[id],true):settings());}
   catch(e){draftStatus("Configurazione non valida: "+e.message);return;}
@@ -410,7 +413,7 @@ async function fieldRefresh(){
       }
       field.auto={logger:false,archive:false};field.lastOwner=owner;
     }
-    field.owner=owner;field.status=status;field.secureMode=status.secure_admin===true;
+    field.owner=owner;field.status=status;field.secureMode=status.secure_admin===true;c3Profile=status.c3_http===true;
     if(c3Mode()&&!c3DraftAttempted&&!status.ota_active){
       c3DraftAttempted=true;draftRevision=null;reportSettingsOverride={...emptyC3Draft};
       reportSettingsReadWarning="Caricamento configurazione persistente…";
@@ -445,7 +448,7 @@ async function fieldRefresh(){
     $("#field-return").disabled=!ready||field.loading||!status.experimental_handoff;
     $("#field-load").disabled=!ready||field.loading;$("#field-archive").disabled=!ready||field.loading;
     fieldSyncView(true);secureUiSync();
-  }catch(e){if(seq!==field.refreshSeq)return;field.owner=null;field.status=null;modeAction.hidden=true;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");fieldSyncView(false);secureUiSync();}
+  }catch(e){if(seq!==field.refreshSeq)return;console.warn("Device status refresh",e);field.owner=null;field.status=null;modeAction.hidden=true;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");fieldSyncView(false);secureUiSync();}
 }
 $("#field-load").addEventListener("click",async()=>{
   if(field.loading||field.commanding||field.owner!=="FIRMWARE"||field.status?.busy)return;
@@ -534,7 +537,22 @@ style.textContent=`
 #field-settings-dialog #secure-login-form .lab-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 #field-settings-dialog #secure-login-form button{width:100%}
 #field-settings-dialog #secure-login-form input{width:100%;box-sizing:border-box}
-#field-settings-dialog .field-settings-section .lab-files{gap:8px;align-items:center}
+#field-settings-dialog .field-settings-section .lab-files{gap:10px;align-items:center}
+#field-settings-dialog .settings-form form{display:grid;gap:14px;min-width:0}
+#field-settings-dialog .settings-form form>button{justify-self:start}
+#field-settings-dialog #secure-login-form button{justify-self:stretch}
+#field-settings-dialog .settings-form .lab-card>.lab-files{padding:0 16px 16px;margin:0}
+#field-settings-dialog #draft-status,#field-settings-dialog #field-setup-msg{display:none!important}
+#field-settings-dialog .settings-block{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:12px;min-width:0}
+#field-settings-dialog .settings-block h3,#field-settings-dialog .settings-block p{margin:0}
+#field-settings-dialog .firmware-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;background:#f6f8fb}
+#field-settings-dialog .firmware-summary strong{display:block;overflow-wrap:anywhere}
+#field-settings-dialog .firmware-card-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+#field-settings-dialog .file-choice{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#field-settings-dialog .file-choice .file-name{flex:1;min-width:100px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;overflow-wrap:anywhere}
+#field-settings-dialog .file-choice input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#field-settings-dialog #firmware-technical{padding:14px}
+@media(max-width:600px){#field-settings-dialog .firmware-summary{grid-template-columns:1fr}}
 #field-toasts{position:fixed;z-index:10000;right:16px;top:16px;width:min(360px,calc(100vw - 32px));display:grid;gap:8px;pointer-events:none}
 .field-toast{pointer-events:auto;background:var(--surface,#fff);color:var(--text,#20334a);border:1px solid var(--line,#d6dee6);border-left:4px solid #2866b5;border-radius:10px;padding:12px;box-shadow:0 6px 20px #192c4029;display:flex;align-items:center;justify-content:space-between;gap:10px;overflow-wrap:anywhere}
 .field-toast.success{border-left-color:#238447}.field-toast.warning{border-left-color:#b17b10}.field-toast.error{border-left-color:#b73333}
@@ -720,10 +738,13 @@ consultTimerPanel.querySelector("#consult-timeout-save").onclick=async()=>{
 const brandingSettings=settingsSection("Personalizzazione aziendale","Nome del laboratorio e posizione del logo fanno parte della configurazione report; immagine del logo temporanea. Tema configurabile non disponibile.");
 settingsFields(brandingSettings,["print-company"]);
 brandingSettings.append($("#print-logo").closest(".lab-files"));
-const backupSettings=settingsSection("Backup SMB mensile","Backup di collaudo: destinazione dedicata, nessuna cancellazione locale o remota. L'automazione richiede NTP sincronizzato e una consultazione PC.");
-const c3BackupPanel=document.createElement("div");c3BackupPanel.hidden=true;
-c3BackupPanel.innerHTML='<div class="lab-fields"><label class="check"><input id="c3-backup-enabled" type="checkbox"> Backup mensile automatico (PC test)</label><label>Giorno del mese<input id="c3-backup-day" type="number" min="1" max="28" value="5"></label><button id="c3-backup-load" type="button" class="btn quiet">Carica configurazione</button><button id="c3-backup-save" type="button" class="btn primary" disabled>Salva pianificazione</button></div><div class="lab-fields"><label>Mese di prova<input id="c3-backup-test-month" type="month"></label><button id="c3-backup-now" type="button" class="btn secondary" disabled>Verifica copia SMB (PC test)</button></div><p id="c3-backup-status" role="status" class="small muted"></p>';
-backupSettings.append(c3BackupPanel);let c3BackupLoaded=false;
+const backupSettings=settingsSection("Backup SMB mensile","Copia dei mesi archiviati nella destinazione SMB. Nessuna cancellazione automatica.");
+const smbDestination=document.createElement("section");smbDestination.className="settings-block";smbDestination.innerHTML='<h3>Destinazione</h3><p class="small muted" id="smb-destination-hint"></p>';
+smbDestination.append($("#field-smb-form"));backupSettings.append(smbDestination);
+$("#field-smb-share").closest("label").firstChild.textContent="Share condivisa";$("#field-smb-user").closest("label").firstChild.textContent="Utente SMB";
+const c3BackupPanel=document.createElement("div");c3BackupPanel.hidden=true;c3BackupPanel.className="settings-block";
+c3BackupPanel.innerHTML='<h3>Pianificazione</h3><div class="lab-fields"><label class="check"><input id="c3-backup-enabled" type="checkbox"> Backup mensile automatico</label><label>Giorno del mese<input id="c3-backup-day" type="number" min="1" max="28" value="5"></label><button id="c3-backup-load" type="button" class="btn quiet">Carica configurazione</button><button id="c3-backup-save" type="button" class="btn primary" disabled>Salva pianificazione</button></div><h3>Stato e verifica</h3><div class="lab-fields"><label>Mese da verificare<input id="c3-backup-test-month" type="month"></label><button id="c3-backup-now" type="button" class="btn secondary" disabled>Verifica copia SMB</button></div><p id="c3-backup-status" role="status" class="small muted"></p>';
+backupSettings.append(c3BackupPanel);let c3BackupLoaded=false,c3BackupAttempted=false;
 const historyPanel=document.createElement("div");historyPanel.className="lab-fields";historyPanel.hidden=true;
 historyPanel.innerHTML='<p class="small">Solo migrazione: verificare tutte le destinazioni SMB precedenti, anche copie parziali. Indicare il mese massimo interessato, oppure lasciare vuoto se nessuna pubblicazione è mai iniziata.</p><label>Ultimo mese interessato<input id="c3-history-through" type="month"></label><button id="c3-history-save" type="button" class="btn secondary">Conferma storico SMB</button>';
 c3BackupPanel.append(historyPanel);
@@ -758,6 +779,7 @@ function category(index){
   // One real report record spans these three categories; never imply an atomic save of unrelated APIs.
   draftPanel.hidden=![1,4,6].includes(index);
   settingsAccessSync();
+  networkPanel.hidden=secureMode()||index!==7;
   settingsDialog.querySelector(".settings-form").scrollTop=0;
 }
 for(const [index,[label,icon,nodes]] of categoryNodes.entries()){
@@ -893,14 +915,16 @@ function secureRender(){
   $("#c3-recover-test").disabled=!logged||!n||(!splitRecovery&&n.via_sta!==false)||secureBusy||o?.lease===true;
   c3BackupPanel.hidden=!c3Mode();
   historyPanel.hidden=field.status?.backup_history_known!==false;
-  $("#c3-history-save").disabled=!logged||secureBusy;
-  $("#c3-backup-load").disabled=!logged||secureBusy;
-  $("#c3-backup-save").disabled=!logged||secureBusy||!c3BackupLoaded;
+  $("#c3-history-save").disabled=!statusFresh()||!logged||secureBusy;
+  $("#c3-backup-load").disabled=!statusFresh()||!logged||secureBusy;
+  $("#smb-destination-hint").textContent=c3Mode()?"Configurare da Access Point protetto. La password non viene riletta dal dispositivo. Destinazione dedicata autorizzata.":"Configurazione temporanea di prova.";
+  $("#c3-backup-status").setAttribute("aria-live","polite");
+  $("#c3-backup-save").disabled=!statusFresh()||!logged||secureBusy||!c3BackupLoaded;
   $("#c3-backup-now").disabled=!logged||secureBusy||!field.status?.pc_workflow||field.owner!=="FIRMWARE";
   const receipt=field.status?.backup_last_verified;
   const receiptText=field.status?.backup_receipt_invalid?" · Storico NVS non leggibile":receipt?" · Ultima copia verificata (storico dispositivo): "+receipt+(field.status.backup_last_epoch?" · "+new Date(field.status.backup_last_epoch*1000).toLocaleString("it-IT"):""):"";
   $("#c3-backup-status").textContent=(field.status?.clock_ready?"Ora NTP disponibile":"Ora NTP non confermata")+" · "+(field.status?.backup_result||"—")+" "+(field.status?.backup_month||"")+receiptText;
-  const configAllowed=logged&&n&&!o?.lease&&!o?.monitor?.active&&(!o||["READY","BOOTSTRAP_REQUIRED"].includes(o.state));
+  const configAllowed=statusFresh()&&logged&&n&&!o?.lease&&!o?.monitor?.active&&(!o||["READY","BOOTSTRAP_REQUIRED"].includes(o.state));
   ntpPanel.hidden=!c3Mode();
   const ntpAllowed=configAllowed&&!secureBusy&&!n?.trial;
   $("#ntp-mode").disabled=!ntpAllowed||!ntpStatus;
@@ -924,13 +948,13 @@ function secureRender(){
   enable("secure-tls-stage",!c3Mode()&&configAllowed&&!n.trial&&["ACTIVE","FALLBACK"].includes(n.tls_state)&&$("#secure-tls-file").files?.[0]);
   enable("secure-tls-confirm",!c3Mode()&&configAllowed&&!n.trial&&n.tls_state==="TRIAL");
   enable("secure-tls-cancel",!c3Mode()&&configAllowed&&!n.trial&&n.tls_state==="STAGED");
-  const fresh=!otaMonitorStale,active=o?.monitor?.active===true;
+  const fresh=statusFresh()&&!otaMonitorStale,active=o?.monitor?.active===true;
   enable("secure-ota-enter",fresh&&!active&&o?.can_begin&&!secureOtaToken);
   enable("secure-ota-upload",fresh&&!active&&o?.can_upload&&secureOtaToken&&$("#secure-ota-file").files?.[0]);
   enable("secure-ota-reboot",fresh&&!active&&o?.can_reboot&&secureOtaToken);
   enable("secure-ota-confirm",fresh&&!active&&o?.can_confirm);
   enable("secure-ota-cancel",fresh&&o?.can_cancel&&secureOtaToken);
-  if(active)$("#secure-ota-cancel").disabled=!logged||!fresh||!o.can_cancel||!secureOtaToken||otaCancelPending;
+  if(active)$("#secure-ota-cancel").disabled=!logged||otaMonitorStale||!o.can_cancel||!secureOtaToken||otaCancelPending;
   enable("secure-ota-ack",fresh&&!active&&o?.can_ack);
   enable("secure-ota-release",fresh&&!active&&o?.can_release);
   const trialPhase=o?.trial_phase;
@@ -1010,8 +1034,9 @@ function secureUiSync(refresh=true){
   $("#field-network-form").hidden=secure;networkTestIntro.hidden=secure;
   $("#field-smb-path-label").hidden=!c3;
   $("#field-smb-server").maxLength=c3?253:15;
-  $("#field-smb-save-text").textContent=c3?"Salva destinazione SMB di prova":"Configura share in RAM";
-  networkTestTitle.textContent=c3?"Configurazione SMB di prova — persistente":secure?"Configurazione SMB di prova — RAM":"Rete e backup — configurazione temporanea di prova";
+  $("#field-smb-save-text").textContent=c3?"Salva destinazione":"Configura share in RAM";
+  networkPanel.hidden=secure||activeSettingsCategory!==7;
+  networkTestTitle.textContent="Configurazione rete temporanea";
   secureRender();
   if(refresh&&secure&&secureCsrf&&settingsDialog.open&&!secureBusy&&!secureRefreshing&&!field.status?.ota_active&&!secureFirmware?.monitor?.active)void secureAdminRefresh();
 }
@@ -1019,7 +1044,7 @@ function secureReset(){
   ++otaReadEpoch;otaMonitorReadAllowed=false;if(otaWatch&&otaMonitorLast)otaMonitorStale=true;
   ntpStatus=null;ntpEditing=false;$("#ntp-mode").value="dhcp";$("#ntp-server").value="";
   releaseOta=null;$("#release-ota-info").textContent="Nessun controllo eseguito.";
-  secureCsrf="";secureOtaToken="";secureStatus=null;secureFirmware=null;
+  secureCsrf="";secureOtaToken="";secureStatus=null;secureFirmware=null;c3BackupLoaded=false;c3BackupAttempted=false;
   $("#secure-credential").value="";$("#secure-wifi-pass").value="";$("#secure-ota-file").value="";$("#secure-tls-file").value="";
   secureUiSync(false);
 }
@@ -1044,6 +1069,7 @@ async function secureAdminRefresh(){
       secureFirmware=await o.json();otaMonitorAccept(secureFirmware);if(!secureFirmware.lease)secureOtaToken="";
     }else secureFirmware=null;
     if(c3Mode()){
+      if(!c3BackupAttempted){c3BackupAttempted=true;try{await loadBackupSchedule();}catch(e){c3BackupLoaded=false;}}
       try{
         const r=await secureRequest("/api/admin/ntp/settings");
         if(r.ok)ntpAccept(await r.json());else ntpStatus=null;
@@ -1151,10 +1177,14 @@ $("#c3-history-save").addEventListener("click",()=>void secureExclusive(async()=
   const r=await secureRequest("/api/admin/backup/settings","POST",JSON.stringify({history_through:month,history_confirmed:true}),"application/json");
   secureMessage(r.status+" "+await r.text());void fieldRefresh();
 }));
-$("#c3-backup-load").addEventListener("click",()=>void secureExclusive(async()=>{
+async function loadBackupSchedule(){
+  c3BackupLoaded=false;
   const r=await secureRequest("/api/admin/backup/settings");if(!r.ok)throw Error("Configurazione backup");
-  const v=await r.json();c3BackupLoaded=v.valid===true;
-  $("#c3-backup-enabled").checked=v.enabled===true;$("#c3-backup-day").value=v.day;
+  const v=await r.json();c3BackupLoaded=v.valid===true&&Number.isInteger(v.day)&&v.day>=1&&v.day<=28;
+  if(c3BackupLoaded){$("#c3-backup-enabled").checked=v.enabled===true;$("#c3-backup-day").value=v.day;}
+}
+$("#c3-backup-load").addEventListener("click",()=>void secureExclusive(async()=>{
+  await loadBackupSchedule();
 }));
 $("#c3-backup-save").addEventListener("click",()=>void secureExclusive(async()=>{
   if(!c3BackupLoaded)return;
@@ -1162,7 +1192,7 @@ $("#c3-backup-save").addEventListener("click",()=>void secureExclusive(async()=>
   if(!Number.isInteger(day)||day<1||day>28)throw Error("Giorno non valido");
   const r=await secureRequest("/api/admin/backup/settings","POST",JSON.stringify({enabled:$("#c3-backup-enabled").checked,day}),"application/json");
   if(!r.ok){c3BackupLoaded=false;throw Error("Salvataggio non confermato");}
-  secureMessage("Pianificazione di prova salvata.");
+  secureMessage("Pianificazione salvata.");
 }));
 $("#c3-backup-now").addEventListener("click",()=>void secureExclusive(async()=>{
   const month=$("#c3-backup-test-month").value;
