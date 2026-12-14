@@ -1,3 +1,32 @@
+## 14/12/2026 — CI combinata verde, preparazione installazione unica
+
+Commit candidato fissato: `3506b38da6a45cfce3e07500110754bf3cad2c63`, versione prevista `ota-l1-c3-3506b38da6a4`. [CI firmware 49337122646](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49337122646): 8/8 job SUCCESS; [CI Report Manager 49337122537](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49337122537): 1/1 SUCCESS. Job C3 integrato 151821852588: app fixture 0x181000 = 1.576.960 byte su slot 0x300000 = 3.145.728 byte, residuo 0x17f000 = 1.568.768 byte (49,87%); verifica firma corretta, chiave errata e immagine alterata PASS. **La firma CI è effimera, non utilizzabile per il dongle reale.**
+
+Preparare una sola build PC_TEST_ONLY sul PC Windows dell'operatore da terminale ESP-IDF 5.5.4. Riutilizzare le chiavi RSA esistenti, senza esportarle dal PC; clone pulito e directory di build nuove e private, nessuna pubblicazione GitHub, nessun flash durante la build:
+
+```powershell
+$commit = "3506b38da6a45cfce3e07500110754bf3cad2c63"
+$root = Join-Path $env:USERPROFILE ("SmartUSB-Combined-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+$src = Join-Path $root "source"
+$work = Join-Path $root "local-build"
+$keys = Join-Path $env:LOCALAPPDATA "SmartUSB-Manager\secrets"
+New-Item -ItemType Directory -Path $root -ErrorAction Stop | Out-Null
+git clone --branch feature/webapp-display-refinement https://github.com/dimkadiver-cpu/Smart-USB-Manager.git $src
+if ($LASTEXITCODE -ne 0) { throw "Clone fallito" }
+git -C $src checkout --detach $commit
+if ($LASTEXITCODE -ne 0) { throw "Checkout fallito" }
+python "$src\firmware\tools\build_c3_package.py" --commit $commit --signing-key "$keys\ota-signing.pem" --public-key "$keys\ota-public.pem" --work-dir $work
+if ($LASTEXITCODE -ne 0) { throw "Build/verifica fallita" }
+Get-Content "$work\package\manifest.json"
+Get-FileHash "$work\package\smart_usb_manager.bin" -Algorithm SHA256
+```
+
+La directory root deve essere senza spazi (il builder lo impone); se il profilo Windows contiene spazi, scegliere una directory privata nuova senza spazi. L'output è `local-build/package/smart_usb_manager.bin`, con manifest verificato dal builder. Comunicare soltanto versione, dimensione e hash, mai chiavi private o backup flash.
+
+Prima di installare, acquisire stato corrente (status + firmware autenticato), verificare slot/guardia/HOLD e disponibilità di una SD FAT32 sacrificabile ammessa dal vecchio A. Preferire OTA del BIN unico tramite procedura esistente (nessuna installazione intermedia). Se A non può entrare in HOLD neppure con SD sacrificabile, passare a backup integrale e inventario seriale in sola lettura, poi definire il percorso coerente con expected/trial e otadata. NON utilizzare il pacchetto completo di migrazione, NON scrivere ota_data_initial.bin, NON scrivere a offset fisso 0x10000 o 0x310000 senza riconciliazione, NON cancellare NVS. Il firmware corrente vincola digest/slot nel record prova terminale. Nessuna scrittura seriale autorizzata qui.
+
+Stato: codice e CI verdi; firma reale/build locale, installazione e prove fisiche ancora NOT-RUN. Non è stato prodotto un BIN firmato con la chiave reale da questo agente: la chiave è custodita sul PC utente.
+
 ## 14/12/2026 — Candidato unico OTA + Web app (richiesta operatore)
 
 Il branch `feature/webapp-display-refinement` comprende ora entrambe le correzioni: UI/display/LED e ingresso OTA con SD assente/non disponibile. Non occorre installare un firmware intermedio. Ultimo codice e test `3506b38da6a45cfce3e07500110754bf3cad2c63`. La sezione successiva e la precedente richiesta OTA sono mantenute come storico; non interpretarle come patch ancora da implementare.
