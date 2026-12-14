@@ -324,12 +324,23 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     const auto used=strlen(body);
     if(!used||body[used-1]!='}')return probe_reject(req,"503 Service Unavailable","Firmware status overflow");
+    // Record evidence only; never hash an image again on a polling path.
+    // The mutating routes independently verify the actual slots and digests.
+    char previous_hash[65]{},candidate_hash[65]{};
+    const bool pair=trial_load==smartusb::c3::TrialLoad::VALID;
+    if(pair)for(unsigned i=0;i<32;++i){
+        const auto a=trial.previous.sha256[i],b=trial.candidate.sha256[i];
+        previous_hash[2*i]=digits[a>>4];previous_hash[2*i+1]=digits[a&15];
+        candidate_hash[2*i]=digits[b>>4];candidate_hash[2*i+1]=digits[b&15];
+    }
     const auto n=snprintf(body+used-1,sizeof(body)-used+1,
-        ",\"trial_phase\":\"%s\",\"technical_check\":\"%s\",\"can_accept\":%s,\"can_restore\":%s,\"trial_compatible\":%s}",
+        ",\"trial_phase\":\"%s\",\"technical_check\":\"%s\",\"can_accept\":%s,\"can_restore\":%s,\"trial_compatible\":%s,\"trial_previous_slot\":%u,\"trial_previous_bytes\":%u,\"trial_previous_sha256\":\"%s\",\"trial_candidate_bytes\":%u,\"trial_candidate_sha256\":\"%s\"}",
         smartusb::c3::trial_label(trial_load,trial),c3_technical_result,
         sta&&trial_load==smartusb::c3::TrialLoad::VALID&&c3_trial_can_accept(trial)?"true":"false",
         sta&&trial_load==smartusb::c3::TrialLoad::VALID&&c3_trial_can_restore(trial)?"true":"false",
-        trial_load==smartusb::c3::TrialLoad::VALID&&trial.compatible()&&smartusb::c3::approved_trial_previous(trial.previous)?"true":"false");
+        pair&&trial.compatible()&&smartusb::c3::approved_trial_previous(trial.previous)?"true":"false",
+        pair?unsigned(trial.previous.slot):255u,pair?unsigned(trial.previous.length):0u,previous_hash,
+        pair?unsigned(trial.candidate.length):0u,candidate_hash);
     if(n<0||size_t(n)>=sizeof(body)-used+1)return probe_reject(req,"503 Service Unavailable","Firmware status overflow");
     return c3_monitor_status_response(req,body);
 #else

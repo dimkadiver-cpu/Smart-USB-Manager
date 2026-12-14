@@ -471,9 +471,10 @@ const test=async function(csv,fieldMode){
       assert(otaMonitorLast.phase==="CANCELED"&&!secureOtaToken,"terminal cancel observed from device, lease cleared");
       // Technical VALID is distinct from acceptance, and the server alone
       // grants trial writes, restore or staging.
-      Object.assign(otaFixture,{trial_phase:"TRIAL_RESTRICTED",trial_compatible:false,can_accept:true,can_restore:false,can_begin:false,can_release:false});
+      Object.assign(otaFixture,{trial_phase:"TRIAL_RESTRICTED",trial_compatible:false,can_accept:true,can_restore:false,can_begin:false,can_release:false,trial_previous_slot:0,trial_previous_bytes:8192,trial_previous_sha256:"d".repeat(64),trial_candidate_bytes:8192,trial_candidate_sha256:"a".repeat(64)});
       await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.trial_phase==="TRIAL_RESTRICTED");
       assert(!$("#secure-ota-accept").hidden&&$("#secure-ota-accept").textContent.includes("senza rollback")&&$("#secure-ota-restore").hidden&&$("#secure-ota-release").hidden&&$("#secure-ota-enter").hidden,"restricted trial cannot silently release or stage");
+      assert($("#secure-ota-digest").textContent.includes("precedente A")&&$("#secure-ota-digest").textContent.includes("d".repeat(64))&&$("#secure-ota-digest").textContent.includes("a".repeat(64)),"trial reports exact stored pair without treating it as compatibility proof");
       Object.assign(otaFixture,{trial_phase:"TRIAL",trial_compatible:true,can_accept:true,can_restore:false,can_begin:false,can_release:true});
       await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.trial_phase==="TRIAL");
       assert(!$("#secure-ota-accept").disabled&&$("#secure-ota-restore").disabled&&!$("#secure-ota-restore").hidden&&$("#secure-ota-enter").hidden,"compatible trial blocks new OTA and uses server restore guard");

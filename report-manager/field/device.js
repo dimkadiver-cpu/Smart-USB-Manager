@@ -892,7 +892,10 @@ function secureRender(){
   $("#secure-ota-slots").textContent=o?slot(o.running)+" / "+slot(o.selected):"—";
   $("#secure-ota-state").textContent=o?o.state+" · "+o.phase:"—";
   $("#secure-ota-remaining").textContent=o?.timed_out?"Scaduta":o?.remaining_s?o.remaining_s+" s":"—";
-  $("#secure-ota-digest").textContent=o?.sha256?o.bytes+" byte · SHA-256 "+o.sha256:"Nessuna immagine verificata";
+  const trialPair=o?.trial_previous_sha256&&o?.trial_candidate_sha256&&!["LEGACY","ACCEPTED","ABORTED","RESTORED"].includes(trialPhase);
+  $("#secure-ota-digest").textContent=trialPair?
+    "Record prova: precedente "+slot(o.trial_previous_slot)+" · "+o.trial_previous_bytes+" byte · SHA-256 "+o.trial_previous_sha256+" | candidato "+o.trial_candidate_bytes+" byte · SHA-256 "+o.trial_candidate_sha256:
+    o?.sha256?o.bytes+" byte · SHA-256 "+o.sha256:"Nessuna immagine verificata";
   // Guided C3 controls: the backend's can_* flags remain the only authority.
   // Legacy profiles retain all their original diagnostic controls.
   const guided=c3Mode();
