@@ -2,6 +2,8 @@
 
 Versione 0.2 — revisione architetturale e decisioni implementative, 13/12/2026. Baseline codice `a3c5acbc8776e77c651438e57b1886b1a063c580` (Fix10b). Direzione operativa approvata dall'utente il 13/12/2026. Matrice e piano sottostanti precisano l'implementazione; P0 fisico resta condizione per attivare il nuovo percorso. Nessuna autorizzazione al rilascio TL2310. Questa revisione prevale sui soli contratti operativi incompatibili di SPEC 01 §§3–5, SPEC 03 §§6–8 e SPEC 04; SPEC 02 analitica e schema cumulativo invariati. SPEC e piani precedenti rimangono riferimenti storici per il collaudo.
 
+**Aggiornamento 14/12/2026:** [SPEC 07 — recupero automatico](07-automatic-storage-recovery.md) approfondisce il recovery ordinario e il ritorno in acquisizione dopo le anomalie osservate. Riusare questo progetto; nessun gate PC/TL2310 rimosso, HOLD OTA invariato.
+
 ## 1. Problema e cause osservate
 
 - Il flusso ordinario previsto in SPEC 01 era acquisizione automatica, consultazione locale senza account, chiusura unica. SPEC 04 separa operatore e amministratore; il candidato PC attuale introduce qualificazione RAM per CID e marker con primo login a ogni reboot/cambio SD, espulsione PC, ora NTP per chiusura e recupero admin AP con successivo rilascio STA.
