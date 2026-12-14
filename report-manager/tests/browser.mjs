@@ -288,7 +288,7 @@ const test=async function(csv,fieldMode){
       const monthAnswer=appMonth("Test mese","2026-12");
       $("#field-operation-accept").click();assert(await monthAnswer==="2026-12","month modal");
       gear.click();assert(settingsDialog.open,"single settings dialog opens");
-      const expectedCategories=["Rete e connessione","Strumento","Comportamento","Display e LED","Personalizzazione","Backup SMB","Report Manager","Sistema e diagnostica"];
+      const expectedCategories=["Rete e connessione","Strumento","Comportamento","Display e LED","Personalizzazione","Backup SMB","Report Manager","Sistema e diagnostica","Firmware"];
       assert(categoryButtons.map(b=>b.textContent).join("|")===expectedCategories.join("|"),"approved settings category order");
       assert(!networkNotice.hidden&&draftPanel.hidden&&networkPanel.hidden,"network production notice without test controls");
       categoryButtons[1].click();assert(!instrumentSettings.hidden&&!draftPanel.hidden&&instrumentSettings.contains($("#print-instrument")),"instrument and shared draft");
@@ -347,8 +347,9 @@ const test=async function(csv,fieldMode){
       $("#secure-login-form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
       await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.state==="READY");
       assert(!settingsDialog.querySelector(".settings-grid").hidden&&testAdminHeaders()["X-CSRF-Token"]==="b".repeat(64),"secure session integrated");
-      categoryButtons[7].click();
-      assert(!secureFirmwarePanel.hidden&&!$("#secure-ota-release").disabled,"OTA controls in single settings panel");
+      categoryButtons[firmwareCategory].click();
+      assert(!firmwareSettings.hidden&&!secureFirmwarePanel.hidden&&!$("#secure-ota-release").disabled,"OTA controls in dedicated settings category");
+      assert(!$("#field-ota-monitor")&&otaMonitorPanel.parentElement===firmwareSettings,"no monitor in operator workspace");
       assert($("#field-gate-title").textContent==="Manutenzione firmware","maintenance operator state");
       $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
       assert(settingsDialog.querySelector(".settings-grid").hidden&&!secureLogin,"secure logout closes admin controls");
@@ -378,17 +379,20 @@ const test=async function(csv,fieldMode){
       $("#draft-save").click();await until(()=>!draftBusy);
       assert(settingsValue?.decimals==="3"&&settings().decimals===3,"C3 save applies confirmed values");
       $("#decimals").value="1";assert(settings().decimals===3,"unsaved editing isolated");
-      categoryButtons[7].click();
+      categoryButtons[firmwareCategory].click();
       const otaContent=settingsDialog.querySelector(".settings-form");
       const otaCard=secureFirmwarePanel.closest(".card");
       assert(!$("#secure-ota-release").disabled,"C3 HOLD release available");
       assert(otaCard.scrollHeight<=otaCard.clientHeight+1,"C3 technical card must not shrink and clip its controls");
       assert($("#secure-ota-ack").hidden&&$("#secure-ota-reboot").hidden,"C3 hides unavailable OTA actions");
-      for(const id of ["secure-ota-release","secure-ota-hint","c3-password-save"]){
+      for(const id of ["secure-ota-release","secure-ota-hint"]){
         const el=$("#"+id);el.scrollIntoView({block:"center"});
         const r=el.getBoundingClientRect(),c=otaContent.getBoundingClientRect(),card=otaCard.getBoundingClientRect();
         assert(r.height>0&&r.top>=Math.max(c.top,card.top)-2&&r.bottom<=Math.min(c.bottom,card.bottom)+2,"C3 control reachable by scrolling: "+id);
       }
+      categoryButtons[7].click();
+      assert(firmwareSettings.hidden&&!technicalPanel.hidden,"monitor not visible in diagnostics");
+      categoryButtons[firmwareCategory].click();
       // Guided update: one confirmation prepares+verifies, separate reboot,
       // fresh login confirms+acknowledges. Never release USB automatically.
       otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:true,can_release:true};
@@ -405,7 +409,7 @@ const test=async function(csv,fieldMode){
       assert(!otaMonitorStale&&!$("#secure-ota-cancel").disabled,"fresh read restores only permitted action");
       const savedCsrf=secureCsrf,savedLease=secureOtaToken;
       secureCsrf="";secureOtaToken="";secureUiSync(false);await otaMonitorPoll(true);
-      assert(!otaMonitorPanel.hidden&&otaMonitorPanel.parentElement===settingsDialog&&$("#secure-ota-cancel").disabled,"same-cookie refreshed tab is read-only without command tokens");
+      assert(!otaMonitorPanel.hidden&&otaMonitorPanel.parentElement===firmwareSettings&&secureFirmwarePanel.hidden&&$("#secure-ota-cancel").disabled&&categoryButtons[7].disabled,"same-cookie refreshed tab is read-only in firmware category without command tokens");
       secureCsrf=savedCsrf;secureOtaToken=savedLease;secureUiSync(false);
       $("#field-settings-close").click();openOtaMonitor(false);
       assert(otaCalls.join(",")==="maintenance,upload","reopen never starts another operation");

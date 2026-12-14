@@ -36,3 +36,9 @@ assert 'fieldNotices' in src and 'Backup di collaudo' in src
 assert 'Consultazione TL2310 non validata' in src
 assert 'toolsBox.append(localImport' in src
 print("PASS operator state/workspace and grouped archive contracts (static)")
+
+assert '["Firmware","cpu",[firmwareSettings]]' in src
+assert 'firmwareSettings.append(otaMonitorPanel,secureFirmwarePanel)' in src
+assert 'field-ota-monitor' not in src
+assert 'authBar.after(otaMonitorPanel)' not in src
+assert 'category(firmwareCategory)' in src

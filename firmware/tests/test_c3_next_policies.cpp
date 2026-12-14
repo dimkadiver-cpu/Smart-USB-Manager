@@ -1,0 +1,73 @@
+#include "c3_next_storage_policy.hpp"
+#include "c3_next_trial_policy.hpp"
+#include <cassert>
+#include <cstdio>
+using namespace smartusb::c3::next;
+int main(){
+    StorageFacts f;
+    assert(storage_decision(f)==Boot::BLOCK_OTA);
+    f.ota_ready=f.released=f.guard_valid=f.commissioned=f.exclusive=true;
+    assert(storage_decision(f)==Boot::WAIT_SD);
+    f.sd_present=f.session_valid=true;
+    assert(storage_decision(f)==Boot::INSPECT);
+    f.inspected=f.compatible=f.work_verified=true;
+    f.work=Work::NONE;
+    assert(storage_decision(f)==Boot::INSPECT);
+    f.flush_ok=f.unmount_ok=f.clean_readback=true;
+    assert(storage_decision(f)==Boot::START_USB);
+    f.interrupted=true;
+    assert(storage_decision(f)==Boot::BLOCK_STORAGE);
+    f.audit_verified=true;f.work=Work::READY;
+    assert(storage_decision(f)==Boot::RECOVER);
+    f.work=Work::CLEANUP;
+    assert(storage_decision(f)==Boot::RECOVER);
+    f.work=Work::PREPARING;
+    assert(storage_decision(f)==Boot::BLOCK_STORAGE);
+    f.work=Work::NONE;f.session_valid=false;
+    assert(storage_decision(f)==Boot::BLOCK_STORAGE);
+    f.session_valid=true;f.released=false;
+    assert(storage_decision(f)==Boot::BLOCK_OTA);
+    assert(replay_decision(Work::NONE,Receipt::MATCH,true)==Replay::ALREADY_COMPLETE);
+    assert(replay_decision(Work::NONE,Receipt::ABSENT,true)==Replay::NEW_JOB);
+    assert(replay_decision(Work::READY,Receipt::ABSENT,true)==Replay::RESUME_DISK);
+    assert(replay_decision(Work::CLEANUP,Receipt::ABSENT,true)==Replay::BLOCK);
+    assert(replay_decision(Work::CLEANUP,Receipt::MATCH,true)==Replay::RESUME_DISK);
+    assert(replay_decision(Work::DONE,Receipt::CONFLICT,true)==Replay::BLOCK);
+    assert(replay_decision(Work::READY,Receipt::ABSENT,false)==Replay::BLOCK);
+    ConsultationTimer timer;
+    assert(!timer.start(1,0,7));
+    assert(timer.start(1,1000,5));
+    assert(timer.decision(240000,true,false,true,false)==Timeout::WAIT);
+    assert(timer.decision(241000,true,false,true,false)==Timeout::WARN);
+    assert(!timer.activity(1,250000,false));
+    assert(!timer.activity(2,250000,true));
+    assert(timer.decision(301000,true,true,true,false)==Timeout::DEFER);
+    assert(timer.decision(301000,true,false,false,false)==Timeout::DEFER);
+    assert(timer.decision(301000,true,false,true,true)==Timeout::DEFER);
+    assert(timer.decision(301000,true,false,true,false)==Timeout::RETURN);
+    assert(timer.activity(1,301000,true));
+    assert(timer.decision(301001,true,false,true,false)==Timeout::WAIT);
+    timer.stop();
+    assert(timer.decision(601000,true,false,true,false)==Timeout::DISABLED);
+    TrialFacts o;
+    assert(!allow_staging(o)&&!allow_restore(o));
+    o.phase=TrialPhase::IDLE;o.native=Native::VALID;
+    o.record_valid=o.slot_matches=o.admin=o.hold=o.storage_quiescent=true;
+    assert(allow_staging(o));
+    o.phase=TrialPhase::TECH_VERIFY;o.native=Native::PENDING;
+    o.previous_verified=o.self_test_ok=true;
+    assert(mark_technical_valid(o));
+    o.deadline_expired=true;
+    assert(!mark_technical_valid(o)&&native_rollback_due(o));
+    o.phase=TrialPhase::TRIAL;o.native=Native::VALID;
+    assert(!allow_staging(o)&&!allow_restore(o)&&!native_rollback_due(o));
+    o.compatible=true;
+    assert(allow_restore(o)&&allow_accept(o));
+    o.hold=false;
+    assert(allow_trial_writes(o)&&!allow_restore(o));
+    o.busy=true;
+    assert(!allow_accept(o));
+    o.phase=TrialPhase::ACCEPTED;o.hold=true;o.busy=false;
+    assert(allow_staging(o));
+    std::puts("PASS SPEC 06/07 pure policies (not integrated)");
+}

@@ -1414,7 +1414,6 @@ style.textContent=`
 #field-settings-dialog .field-ota-panel{padding:14px;min-width:0}#field-settings-dialog .field-ota-panel [hidden]{display:none!important}
 #field-settings-dialog .field-ota-release-row{padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:4px}
 #ota-monitor-panel{border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;background:var(--surface,#fff);min-width:0;flex:0 0 auto}
-#field-settings-dialog>#ota-monitor-panel{margin:10px 14px}
 #ota-monitor-panel h3,#ota-monitor-panel p{margin:0}
 #ota-monitor-panel .ota-monitor-versions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #ota-monitor-panel .ota-monitor-versions strong{display:block;overflow-wrap:anywhere;font-size:13px}
@@ -1546,10 +1545,11 @@ const otaMonitorActionIds=["secure-ota-cancel","secure-ota-reboot","secure-ota-c
 const otaMonitorActionHomes=new Map(otaMonitorActionIds.map(id=>[id,secureFirmwarePanel.querySelector("#"+id).parentElement]));
 const otaMonitorReleaseHome=secureFirmwarePanel.querySelector("#secure-ota-release").parentElement;
 const otaMonitorButton=document.createElement("button");otaMonitorButton.id="ota-monitor-open";otaMonitorButton.type="button";otaMonitorButton.className="btn secondary";otaMonitorButton.textContent="Apri monitor aggiornamento";secureFirmwarePanel.insertBefore(otaMonitorButton,releaseOtaPanel);
-let otaWatch=false,otaAutoOpened=false,otaMonitorLast=null,otaMonitorStale=false,otaMonitorSupported=null;
+let otaWatch=false,otaMonitorReadAllowed=false,otaMonitorLast=null,otaMonitorStale=false,otaMonitorSupported=null;
 let otaMonitorFetching=false,otaMonitorNext=0,otaReadEpoch=0,otaTransferInFlight=false,otaCancelPending=false;
 let releaseOta=null;
-technicalPanel.append(secureFirmwarePanel);
+const firmwareSettings=document.createElement("section");firmwareSettings.className="card lab-config";
+firmwareSettings.append(otaMonitorPanel,secureFirmwarePanel);
 const c3PasswordPanel=document.createElement("section");c3PasswordPanel.className="field-settings-section";
 c3PasswordPanel.innerHTML='<h3>Password amministratore</h3><p class="small muted">Cambio password solo da AP protetto. Se dimenticata, tenere premuto il pulsante fisico per almeno 15 s, rilasciare e aprire 192.168.4.1 dall’AP.</p><form id="c3-password-form" autocomplete="off"><div class="lab-fields"><label>Password attuale<input id="c3-current-pw" type="password" minlength="8" maxlength="63" required></label><label>Nuova password<input id="c3-new-pw" type="password" minlength="8" maxlength="63" required></label><label>Conferma nuova password<input id="c3-again-pw" type="password" minlength="8" maxlength="63" required></label></div><button id="c3-password-save" class="btn primary" type="submit" disabled>Cambia password</button></form>';
 c3PasswordPanel.hidden=true;technicalPanel.append(c3PasswordPanel);
@@ -1589,12 +1589,18 @@ const categoryNodes=[
   ["Backup SMB","cloud",[backupSettings]],
   ["Report Manager","table",[reportSettings]],
   ["Sistema e diagnostica","cpu",[technicalPanel,networkPanel,archiveTestPanel,smbPanel]],
+  ["Firmware","cpu",[firmwareSettings]],
 ];
+const firmwareCategory=categoryNodes.length-1;
+let activeSettingsCategory=0;
 const categoryButtons=[];
 function category(index){
+  if(secureMode()&&!secureCsrf&&otaMonitorReadAllowed&&index!==firmwareCategory)return;
+  activeSettingsCategory=index;
   categoryNodes.forEach(([, ,nodes],i)=>{for(const n of nodes)n.hidden=i!==index;categoryButtons[i].classList.toggle("active",i===index);categoryButtons[i].setAttribute("aria-current",i===index?"true":"false");});
   // One real report record spans these three categories; never imply an atomic save of unrelated APIs.
   draftPanel.hidden=![1,4,6].includes(index);
+  settingsAccessSync();
   settingsDialog.querySelector(".settings-form").scrollTop=0;
 }
 for(const [index,[label,icon,nodes]] of categoryNodes.entries()){
@@ -1637,16 +1643,21 @@ function otaMonitorAccept(o){
   }
   otaMonitorLast={...m,remaining_s:o.remaining_s||0};otaMonitorStale=false;
   const important=m.active||["VERIFIED","REBOOT_SELECTED","PENDING_VERIFY","CONFIRMED","ROLLED_BACK","INTERRUPTED","FAILED","CANCELED","CLEANUP_REQUIRED"].includes(m.phase);
-  if(important){otaWatch=true;if(!otaAutoOpened&&!operationDialog.open)openOtaMonitor(false);}
+  if(important)otaWatch=true; // Polling never opens or changes the settings category.
   return true;
+}
+function settingsAccessSync(){
+  const secure=secureMode();
+  const readOnly=secure&&!secureCsrf&&otaMonitorReadAllowed&&activeSettingsCategory===firmwareCategory;
+  settingsDialog.querySelector(".settings-grid").hidden=secure&&!secureCsrf&&!readOnly;
+  for(const [i,button] of categoryButtons.entries())button.disabled=readOnly&&i!==firmwareCategory;
+  secureFirmwarePanel.hidden=!secure||!secureCsrf;
 }
 function otaMonitorRender(){
   const m=otaMonitorLast,stale=otaMonitorStale;
+  settingsAccessSync();
   otaMonitorButton.hidden=!c3Mode();
-  otaMonitorPanel.hidden=!otaWatch||(!c3Mode()&&!m);
-  if(secureCsrf&&secureMode()){
-    if(otaMonitorPanel.parentElement!==secureFirmwarePanel)secureFirmwarePanel.prepend(otaMonitorPanel);
-  }else if(otaMonitorPanel.parentElement!==settingsDialog)authBar.after(otaMonitorPanel);
+  otaMonitorPanel.hidden=!otaWatch||(!c3Mode()&&!m)||(!secureCsrf&&!otaMonitorReadAllowed);
   const move=!!m&&!otaMonitorPanel.hidden&&!!secureCsrf&&secureMode();
   for(const id of otaMonitorActionIds){
     const button=$("#"+id),home=move?$("#ota-monitor-actions"):otaMonitorActionHomes.get(id);
@@ -1671,9 +1682,9 @@ function otaMonitorRender(){
   $("#ota-monitor-connection").textContent=stale?"Ultima lettura non attuale. Riconnettersi e autenticarsi se richiesto; non ripetere comandi.":m?(!secureCsrf?"Lettura autenticata senza chiave di comando. Per un nuovo accesso attendere il termine del trasferimento.":"Stato letto dal dispositivo. Nessun riavvio o rilascio automatico."):"Nessuna percentuale stimata dal browser.";
 }
 function openOtaMonitor(poll=true){
-  otaWatch=true;otaAutoOpened=true;
+  otaWatch=true;
   if(!settingsDialog.open&&!operationDialog.open)settingsDialog.showModal();
-  category(7);secureUiSync(false);otaMonitorRender();
+  category(firmwareCategory);secureUiSync(false);otaMonitorRender();
   if(settingsDialog.open&&secureCsrf)requestAnimationFrame(()=>otaMonitorPanel.scrollIntoView({block:"start"}));
   if(poll)void otaMonitorPoll(true);
 }
@@ -1689,10 +1700,11 @@ async function otaMonitorPoll(force=false){
     // login or recreate a lease merely to observe a running operation.
     const r=await fetch("/api/admin/firmware",{credentials:"same-origin",cache:"no-store",redirect:"error",mode:"same-origin",signal:AbortSignal.timeout(4000)});
     if(epoch!==otaReadEpoch||secureRefreshing)return;
-    if(!r.ok){retry=5000;if(otaWatch){otaMonitorStale=true;secureRender();}return;}
+    if(!r.ok){retry=5000;if(r.status===403)otaMonitorReadAllowed=false;if(otaWatch){otaMonitorStale=true;secureRender();}return;}
     const o=await r.json();
     if(epoch!==otaReadEpoch||secureRefreshing)return;
     if(!otaMonitorAccept(o)){retry=5000;secureRender();return;}
+    otaMonitorReadAllowed=!!o.monitor;
     secureFirmware=o;if(!o.lease)secureOtaToken="";
     secureRender();
   }catch(e){if(epoch===otaReadEpoch&&otaWatch){otaMonitorStale=true;secureRender();}retry=5000;}
@@ -1800,8 +1812,8 @@ function secureRender(){
 function secureUiSync(refresh=true){
   const secure=secureMode();
   keyLabel.hidden=secure;secureAuthPanel.hidden=!secure;
-  settingsDialog.querySelector(".settings-grid").hidden=secure&&!secureCsrf;
-  secureNetworkPanel.hidden=!secure;secureFirmwarePanel.hidden=!secure;
+  settingsAccessSync();
+  secureNetworkPanel.hidden=!secure;
   const c3=c3Mode(),credential=$("#secure-credential"),host=$("#secure-host");
   $("#lab-settings button[type=submit]").hidden=c3;
   $("#lab-settings > p.small").textContent=c3?"Parametri facoltativi. Salvare la configurazione per applicarli; senza criteri si mantiene il valore numerico originale.":"I parametri sono temporanei. NTU fissa. Applicare i valori di laboratorio prima di valutare i risultati.";
@@ -1826,7 +1838,7 @@ function secureUiSync(refresh=true){
   if(refresh&&secure&&secureCsrf&&settingsDialog.open&&!secureBusy&&!secureRefreshing&&!field.status?.ota_active&&!secureFirmware?.monitor?.active)void secureAdminRefresh();
 }
 function secureReset(){
-  ++otaReadEpoch;if(otaWatch&&otaMonitorLast)otaMonitorStale=true;
+  ++otaReadEpoch;otaMonitorReadAllowed=false;if(otaWatch&&otaMonitorLast)otaMonitorStale=true;
   ntpStatus=null;ntpEditing=false;$("#ntp-mode").value="dhcp";$("#ntp-server").value="";
   releaseOta=null;$("#release-ota-info").textContent="Nessun controllo eseguito.";
   secureCsrf="";secureOtaToken="";secureStatus=null;secureFirmware=null;
@@ -2117,7 +2129,7 @@ $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async
   secureMessage(r.ok?"MSC disponibile; verificare sul PC.":"Rilascio non confermato.");
 }));
 gear.addEventListener("click",()=>{
-  if(c3Mode()&&(field.status?.ota_active||secureFirmware?.monitor?.active)){openOtaMonitor();return;}
+  if(c3Mode()&&(field.status?.ota_active||secureFirmware?.monitor?.active||(!secureCsrf&&otaMonitorReadAllowed))){openOtaMonitor();return;}
   category(0);settingsDialog.showModal();secureUiSync();if(c3Mode())void draftLoad(true);
 });
 $("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
@@ -2280,9 +2292,6 @@ document.head.append(operatorStyle);
 const fieldGate=document.createElement("section");fieldGate.className="card hero acquisition-view";fieldGate.id="field-gate";
 fieldGate.innerHTML='<div id="field-gate-icon" class="hero-icon"></div><span id="field-gate-pill" class="pill neutral"><i></i><span></span></span><h2 id="field-gate-title"></h2><p id="field-gate-text"></p><div id="field-gate-action"></div><small id="field-gate-hint"></small><p id="field-gate-message" class="small muted" role="status"></p>';
 fieldGate.querySelector("#field-gate-action").append(commands.querySelector("#field-consult"));
-const fieldMonitorButton=document.createElement("button");fieldMonitorButton.type="button";fieldMonitorButton.id="field-ota-monitor";fieldMonitorButton.className="btn secondary";fieldMonitorButton.textContent="Monitor aggiornamento firmware";fieldMonitorButton.hidden=true;
-fieldGate.querySelector("#field-gate-action").after(fieldMonitorButton);
-fieldMonitorButton.addEventListener("click",()=>openOtaMonitor());
 const workspaces=new Map();
 for(const view of [measurements,archiveView]){
   const work=document.createElement("div");work.className="field-workspace";work.append(...view.childNodes);view.append(work);workspaces.set(view,work);
@@ -2307,9 +2316,8 @@ function fieldSyncView(auto){
   $("#field-gate-icon").className="hero-icon "+color;$("#field-gate-icon").innerHTML=fieldIcon(acquiring?(archiveActive?"archive":"usb"):waiting?"refresh":"alert",36);
   $("#field-gate-pill").className="pill "+color;$("#field-gate-pill span").textContent=acquiring?"Acquisizione disponibile":waiting?"Operazione in corso":"Non disponibile";
   $("#field-gate-title").textContent=title;
-  $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.storage_recovery_required?"Consultazione interrotta. Verificare la SD di prova offline, quindi usare Impostazioni → Sistema e diagnostica.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Sistema e diagnostica.":"Verificare lo stato del dispositivo.";
+  $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.storage_recovery_required?"Consultazione interrotta. Verificare la SD di prova offline, quindi usare Impostazioni → Sistema e diagnostica.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Firmware o Sistema e diagnostica, secondo il motivo.":"Verificare lo stato del dispositivo.";
   $("#field-gate-action").hidden=!acquiring;
-  fieldMonitorButton.hidden=!c3Mode()||!(status?.ota_active||status?.maintenance_hold);
   $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
   const recoveryReason={
     FAT32_AUDIT_UNSUPPORTED:"Formato o struttura non supportati dal controllo automatico.",
