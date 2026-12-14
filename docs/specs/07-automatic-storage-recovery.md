@@ -104,3 +104,8 @@ Requisito approvato come direzione: timer configurabile in Impostazioni → Gest
 
 Test: timeout abilitato/disabilitato e persistenza, polling senza attività, modifica reale, preavviso, più client, browser chiuso/riaperto, perdita rete, lavoro in corso/ambiguo, scadenza concorrente con return/close, draft non salvato, reboot e ritorno effettivo USB. Valutare tempi reali e cache TL2310 prima di abilitare in produzione. Nessuna nuova implementazione in questa revisione.
 
+
+
+## Piano aggiornato — 14/12/2026
+
+La review integrata e i piani [SPEC 07 storage/operatore/recovery](../plans/2026-12-14-spec07-storage-operator-recovery-implementation.md) e [SPEC 06 prova OTA/rollback](../plans/2026-12-14-spec06-ota-functional-trial-implementation.md) precisano le sostituzioni, cut point, migrazione, matrice compatibilità e gate. I vincoli CID storici incompatibili non sono da reimplementare. Proposte tecniche (ricevuta locale, bridge se incompatibilità, timer/draft) da validare in design gate; nessuna modifica firmware o prova fisica con questo aggiornamento.

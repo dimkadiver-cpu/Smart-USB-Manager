@@ -76,3 +76,8 @@ L'operatore deve poter collaudare acquisizione, consultazione, archiviazione e b
 
 Test host/CI/browser e fisici su PC/SD sacrificabile: self-test positivo/negativo, timeout, rollback automatico e indisponibile, reboot durante prova, durata superiore a 120 s e a più riavvii, accettazione, blocco nuovo OTA in prova, rollback manuale dopo VALID, fallimento/secondo reset durante rollback, compatibilità NVS/CSV/archivio/SMB in entrambe direzioni, assenza slot valido, auth e HOLD, UI solo impostazioni/LCD. Aggiornare checklist e piani SPEC 06 prima del codice. Nessuna modifica firmware o nuova autorizzazione produttiva con questo aggiornamento documentale.
 
+
+
+## Piano aggiornato — 14/12/2026
+
+La review integrata e i piani [SPEC 07 storage/operatore/recovery](../plans/2026-12-14-spec07-storage-operator-recovery-implementation.md) e [SPEC 06 prova OTA/rollback](../plans/2026-12-14-spec06-ota-functional-trial-implementation.md) precisano le sostituzioni, cut point, migrazione, matrice compatibilità e gate. I vincoli CID storici incompatibili non sono da reimplementare. Proposte tecniche (ricevuta locale, bridge se incompatibilità, timer/draft) da validare in design gate; nessuna modifica firmware o prova fisica con questo aggiornamento.
