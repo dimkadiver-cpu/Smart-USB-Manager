@@ -67,6 +67,8 @@ trap 'rm -rf "$tmp"' EXIT
 "$tmp/ota_monitor_policy"
 "${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_next_policies.cpp -o "$tmp/c3_next_policies"
 "$tmp/c3_next_policies"
+"${CXX:-g++}" -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -Imain tests/test_c3_local_archive_receipt.cpp -o "$tmp/c3_local_archive_receipt"
+"$tmp/c3_local_archive_receipt"
 python3 tests/test_secure_admin_page.py
 python3 tests/test_operator_ui.py
 python3 tests/test_c3_operator_ui.py

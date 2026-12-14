@@ -27,6 +27,9 @@
 #endif
 #include "ownership.hpp"
 #include "field_archive.hpp"
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+#include "c3_local_archive_receipt_sha.hpp"
+#endif
 #include "field_led.hpp"
 #include "field_lcd.hpp"
 #include "driver/sdmmc_host.h"
