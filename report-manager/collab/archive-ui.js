@@ -81,7 +81,7 @@ async function openArchiveMatch(index){
 $("#archive-match-prev").addEventListener("click",()=>void openArchiveMatch(archiveState.matchIndex-1));
 $("#archive-match-next").addEventListener("click",()=>void openArchiveMatch(archiveState.matchIndex+1));
 async function runArchiveSearch(){
-  clearArchiveSearch();const controller=new AbortController();archiveState.controller=controller;
+  clearArchiveSearch();closeArchivePreview();const controller=new AbortController();archiveState.controller=controller;
   $("#archive-cancel").disabled=false;$("#archive-search-status").textContent="Ricerca in corso…";
   try{
     const result=await searchArchive(archiveState.entries,readArchiveFile,{id:$("#archive-id").value,month:$("#archive-month").value,signal:controller.signal});
