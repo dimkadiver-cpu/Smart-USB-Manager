@@ -1,4 +1,5 @@
 #include "c3_ota_trial_nvs.hpp"
+#include "c3_ota_trial_compat.hpp"
 #include <cassert>
 #include <cstdio>
 using namespace smartusb;
@@ -36,6 +37,24 @@ int main(){
     auto rolled=next;rolled.state=TrialState::ABORTED;assert(TrialNvs::save(rolled));
     assert(TrialNvs::read(read)==TrialLoad::VALID);
     assert(trial_terminal_image(TrialLoad::VALID,read,next.previous));
+    TrialRecord third;third.previous=next.previous;third.candidate=image(0,4);
+    assert(TrialNvs::save(third));
+    auto trial=third;trial.state=TrialState::OPEN_COMPATIBLE;
+    assert(TrialNvs::save(trial));
+    assert(!trial_terminal_slot(TrialLoad::VALID,trial,trial.candidate.slot));
+    assert(trial_storage_slot(TrialLoad::VALID,trial,trial.candidate.slot));
+    assert(!trial_storage_slot(TrialLoad::VALID,trial,trial.previous.slot));
+    assert(!approved_trial_previous(trial.previous)); // no physical proof yet
+    const std::array<CompatiblePredecessor,1> fixture{{{trial.previous.length,trial.previous.sha256}}};
+    assert(compatible_predecessor(trial.previous,fixture));
+    assert(!compatible_predecessor(trial.candidate,fixture));
+    auto restore=trial;restore.state=TrialState::RESTORE_REQUESTED;assert(TrialNvs::save(restore));
+    assert(!trial_storage_slot(TrialLoad::VALID,restore,trial.candidate.slot));
+    assert(TrialNvs::save(trial)); // cut before selection, previous still verified
+    assert(TrialNvs::save(restore));
+    auto restored=restore;restored.state=TrialState::RESTORED;assert(TrialNvs::save(restored));
+    assert(trial_terminal_image(TrialLoad::VALID,restored,third.previous));
+    assert(!trial_terminal_image(TrialLoad::VALID,restored,third.candidate));
     auto bytes=encode_trial(rolled);bytes[5]=1;assert(!decode_trial(bytes,read));
     fake_nvs::values["ota_trial_v1"][4]=99;
     assert(TrialNvs::read(read)==TrialLoad::INVALID&&!TrialNvs::save(next));

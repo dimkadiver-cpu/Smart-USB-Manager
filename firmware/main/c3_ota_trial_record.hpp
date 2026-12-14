@@ -2,7 +2,8 @@
 #include "ota_boot_record.hpp"
 
 namespace smartusb::c3 {
-enum class TrialState : uint8_t { PREPARED=1, OPEN=2, ACCEPTED=3, ABORTED=4 };
+enum class TrialState : uint8_t { PREPARED=1, OPEN=2, ACCEPTED=3, ABORTED=4,
+    OPEN_COMPATIBLE=5, RESTORE_REQUESTED=6, RESTORED=7, RESTORE_FAILED=8 };
 enum class TrialLoad { ABSENT, VALID, INVALID };
 struct TrialRecord {
     TrialState state=TrialState::PREPARED;
@@ -11,10 +12,14 @@ struct TrialRecord {
         return previous.valid()&&candidate.valid()&&previous.kind==ExpectedKind::UPDATE&&
             candidate.kind==ExpectedKind::UPDATE&&previous.slot!=candidate.slot&&
             (state==TrialState::PREPARED||state==TrialState::OPEN||
-             state==TrialState::ACCEPTED||state==TrialState::ABORTED);
+             state==TrialState::ACCEPTED||state==TrialState::ABORTED||
+             state==TrialState::OPEN_COMPATIBLE||state==TrialState::RESTORE_REQUESTED||
+             state==TrialState::RESTORED||state==TrialState::RESTORE_FAILED);
     }
-    bool terminal()const{return state==TrialState::ACCEPTED||state==TrialState::ABORTED;}
-    const ExpectedImage &terminal_image()const{return state==TrialState::ABORTED?previous:candidate;}
+    bool terminal()const{return state==TrialState::ACCEPTED||state==TrialState::ABORTED||state==TrialState::RESTORED;}
+    bool compatible()const{return state==TrialState::OPEN_COMPATIBLE;}
+    bool open()const{return state==TrialState::OPEN||compatible()||state==TrialState::RESTORE_FAILED;}
+    const ExpectedImage &terminal_image()const{return state==TrialState::ABORTED||state==TrialState::RESTORED?previous:candidate;}
     bool same_pair(const TrialRecord &r)const{return previous==r.previous&&candidate==r.candidate;}
     bool operator==(const TrialRecord &r)const{return state==r.state&&same_pair(r);}
 };
@@ -45,6 +50,12 @@ inline bool trial_terminal_image(TrialLoad load,const TrialRecord &r,const Expec
     return running.valid()&&trial_terminal_slot(load,r,running.slot)&&
         (load==TrialLoad::ABSENT||r.terminal_image()==running);
 }
+// Storage and staging intentionally have different policies: an attested
+// open trial can use storage but must never overwrite the previous slot.
+inline bool trial_storage_slot(TrialLoad load,const TrialRecord &r,uint8_t running){
+    return trial_terminal_slot(load,r,running)||
+        (load==TrialLoad::VALID&&r.valid()&&r.compatible()&&r.candidate.slot==running);
+}
 inline bool trial_transition(TrialLoad load,const TrialRecord &old,const TrialRecord &next){
     if(!next.valid()||load==TrialLoad::INVALID)return false;
     if(load==TrialLoad::ABSENT)return next.state==TrialState::PREPARED;
@@ -52,8 +63,11 @@ inline bool trial_transition(TrialLoad load,const TrialRecord &old,const TrialRe
     if(old==next)return true;
     if(old.terminal())return next.state==TrialState::PREPARED&&next.previous==old.terminal_image();
     if(!old.same_pair(next))return false;
-    return (old.state==TrialState::PREPARED&&(next.state==TrialState::OPEN||next.state==TrialState::ABORTED))||
-        (old.state==TrialState::OPEN&&next.state==TrialState::ACCEPTED);
+    return (old.state==TrialState::PREPARED&&(next.state==TrialState::OPEN||next.state==TrialState::OPEN_COMPATIBLE||next.state==TrialState::ABORTED))||
+        (old.open()&&next.state==TrialState::ACCEPTED)||
+        (old.compatible()&&next.state==TrialState::RESTORE_REQUESTED)||
+        (old.state==TrialState::RESTORE_REQUESTED&&(next.state==TrialState::RESTORED||
+            next.state==TrialState::RESTORE_FAILED||next.state==TrialState::OPEN_COMPATIBLE));
 }
 inline const char *trial_label(TrialLoad load,const TrialRecord &r){
     if(load==TrialLoad::ABSENT)return "LEGACY";
@@ -63,6 +77,10 @@ inline const char *trial_label(TrialLoad load,const TrialRecord &r){
         case TrialState::OPEN:return "TRIAL_RESTRICTED";
         case TrialState::ACCEPTED:return "ACCEPTED";
         case TrialState::ABORTED:return "ABORTED";
+        case TrialState::OPEN_COMPATIBLE:return "TRIAL";
+        case TrialState::RESTORE_REQUESTED:return "RESTORE_REQUESTED";
+        case TrialState::RESTORED:return "RESTORED";
+        case TrialState::RESTORE_FAILED:return "RESTORE_FAILED";
     }
     return "ERROR";
 }

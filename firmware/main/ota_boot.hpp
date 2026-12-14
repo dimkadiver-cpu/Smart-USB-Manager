@@ -13,6 +13,8 @@ struct OtaBootSnapshot {
 OtaBootSnapshot ota_boot_snapshot();
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 bool c3_first_migration_ready();
+bool ota_trial_image_verified(const ExpectedImage &image);
+bool ota_select_trial_restore(Maintenance &maintenance,const MaintenanceFacts &facts);
 #endif
 bool ota_select_bootstrap(Maintenance &maintenance,uint32_t token,const MaintenanceFacts &facts);
 bool ota_select_update(Maintenance &maintenance,const OtaStage &stage,uint32_t token,const MaintenanceFacts &facts);
