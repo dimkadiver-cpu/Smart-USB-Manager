@@ -697,15 +697,47 @@ networkNotice.append(secureNetworkPanel);
 const secureFirmwarePanel=document.createElement("section");secureFirmwarePanel.className="field-settings-section field-ota-panel";secureFirmwarePanel.hidden=true;
 secureFirmwarePanel.innerHTML='<h3>Firmware — aggiornamento OTA</h3><p class="small muted">Solo firmware firmato compatibile. USB non disponibile durante HOLD. Le prove con il TL2310 non autorizzano la commutazione.</p><div class="lab-fields"><div><span class="muted small">Versione</span><strong id="secure-ota-version">—</strong></div><div><span class="muted small">Slot attivo / selezionato</span><strong id="secure-ota-slots">—</strong></div><div><span class="muted small">Stato</span><strong id="secure-ota-state">—</strong></div><div><span class="muted small">Conferma residua</span><strong id="secure-ota-remaining">—</strong></div></div><p id="secure-ota-digest" class="small muted" style="overflow-wrap:anywhere"></p><div class="lab-files field-ota-release-row"><button id="secure-ota-release" class="btn primary" type="button" disabled>Avvia acquisizione</button></div><label>Firmware firmato (.bin)<input id="secure-ota-file" type="file" accept=".bin,application/octet-stream"></label><div class="lab-files"><button id="secure-ota-enter" class="btn secondary" type="button" disabled>Attiva manutenzione</button><button id="secure-ota-upload" class="btn primary" type="button" disabled>Carica e verifica BIN</button><button id="secure-ota-reboot" class="btn secondary" type="button" disabled>Seleziona e riavvia</button><button id="secure-ota-confirm" class="btn primary" type="button" disabled>Conferma firmware</button><button id="secure-ota-cancel" class="btn secondary" type="button" disabled>Annulla</button><button id="secure-ota-ack" class="btn secondary" type="button" disabled>Riconcilia esito</button></div><p id="secure-ota-trial" class="small muted" hidden></p><div class="lab-files"><button id="secure-ota-accept" class="btn primary" type="button" hidden disabled>Accetta firmware</button><button id="secure-ota-restore" class="btn secondary" type="button" hidden disabled>Ripristina firmware precedente</button></div><p id="secure-ota-hint" class="small muted" role="status"></p>';
 const releaseOtaPanel=document.createElement("section");releaseOtaPanel.hidden=true;
-releaseOtaPanel.innerHTML='<hr><h3>Aggiornamenti firmware · GitHub</h3><p class="small muted">La chiavetta scarica il BIN firmato dalla release pubblicata. Richiede Internet e ora NTP valida per HTTPS. Il caricamento manuale rimane disponibile.</p><div class="lab-files"><button id="release-ota-check" type="button" class="btn secondary">Verifica aggiornamenti</button><button id="release-ota-download" type="button" class="btn primary" hidden>Scarica e verifica</button></div><p id="release-ota-info" class="small muted" role="status">Nessun controllo eseguito.</p>';
+releaseOtaPanel.className="settings-block";
+releaseOtaPanel.innerHTML='<h3>Aggiornamento online</h3><p class="small muted">Scarica la versione firmata pubblicata. Richiede Internet e ora NTP valida.</p><div class="lab-files"><button id="release-ota-check" type="button" class="btn secondary">Verifica aggiornamenti</button><button id="release-ota-download" type="button" class="btn primary" hidden>Aggiorna firmware</button></div><p id="release-ota-info" class="small muted" role="status">Nessun controllo eseguito.</p>';
 secureFirmwarePanel.append(releaseOtaPanel);
+// Reuse the actual controls and their existing permission checks.
+const firmwareSummary=document.createElement("section");firmwareSummary.className="settings-block firmware-summary";
+firmwareSummary.innerHTML='<div><span class="small muted">Versione installata</span></div><div><span class="small muted">Aggiornamento</span><strong id="firmware-update-state">Da verificare</strong></div><div><span class="small muted">Stato dispositivo</span><strong id="firmware-device-state">Non verificato</strong></div>';
+const versionCell=secureFirmwarePanel.querySelector("#secure-ota-version").parentElement;
+const technicalFacts=versionCell.parentElement;
+firmwareSummary.firstElementChild.append(versionCell.querySelector("strong"));versionCell.remove();
+const firmwareHeading=secureFirmwarePanel.querySelector("h3");firmwareHeading.textContent="Firmware";
+firmwareHeading.nextElementSibling.textContent="Gestione dell’aggiornamento del dispositivo.";
+firmwareHeading.nextElementSibling.after(firmwareSummary,releaseOtaPanel);
+const firmwareManual=document.createElement("section");firmwareManual.className="settings-block";
+firmwareManual.innerHTML='<h3>Aggiornamento manuale</h3><p class="small muted">Installa un file firmware firmato (.bin).</p>';
+const firmwareInput=secureFirmwarePanel.querySelector("#secure-ota-file");
+const firmwareFileLabel=firmwareInput.closest("label");firmwareFileLabel.className="file-choice";
+firmwareFileLabel.replaceChildren(firmwareInput);
+const firmwareFileName=document.createElement("span");firmwareFileName.className="file-name";firmwareFileName.textContent="Nessun file selezionato";
+const firmwareFilePick=document.createElement("button");firmwareFilePick.type="button";firmwareFilePick.className="btn secondary";firmwareFilePick.textContent="Seleziona file BIN";firmwareFilePick.onclick=e=>{e.preventDefault();firmwareInput.click();};
+firmwareFileLabel.append(firmwareFileName,firmwareFilePick);
+const firmwareManualActions=document.createElement("div");firmwareManualActions.className="lab-files";
+firmwareManualActions.append(secureFirmwarePanel.querySelector("#secure-ota-enter"),secureFirmwarePanel.querySelector("#secure-ota-upload"));
+firmwareManual.append(firmwareFileLabel,firmwareManualActions);releaseOtaPanel.after(firmwareManual);
+const firmwareTrial=document.createElement("section");firmwareTrial.className="settings-block";firmwareTrial.hidden=true;
+firmwareTrial.innerHTML='<h3>Prova del nuovo firmware</h3><p class="small muted" id="firmware-rollback-state"></p>';
+const trialTextNode=secureFirmwarePanel.querySelector("#secure-ota-trial");
+firmwareTrial.append(trialTextNode,secureFirmwarePanel.querySelector("#secure-ota-accept").parentElement);firmwareManual.after(firmwareTrial);
+const firmwareLast=document.createElement("section");firmwareLast.className="settings-block";
+firmwareLast.innerHTML='<h3>Ultimo aggiornamento</h3><p id="firmware-last-state" class="small muted">Nessun esito verificabile.</p>';
+firmwareTrial.after(firmwareLast);
+const firmwareTechnical=document.createElement("section");firmwareTechnical.className="settings-block";firmwareTechnical.id="firmware-technical";
+firmwareTechnical.innerHTML='<h3>Diagnostica aggiornamento</h3>';
+firmwareTechnical.append(technicalFacts,secureFirmwarePanel.querySelector("#secure-ota-digest"));
+technicalPanel.append(firmwareTechnical);
 const otaMonitorPanel=document.createElement("section");otaMonitorPanel.id="ota-monitor-panel";otaMonitorPanel.hidden=true;
 otaMonitorPanel.innerHTML='<div class="eyebrow">MONITOR OTA</div><h3>Aggiornamento firmware</h3><div class="ota-monitor-versions"><div><span class="small muted">In esecuzione</span><strong id="ota-monitor-running">—</strong></div><div><span class="small muted">Versione target</span><strong id="ota-monitor-target">—</strong></div></div><p class="small muted" id="ota-monitor-source">Sorgente: —</p><p id="ota-monitor-phase" role="status" aria-live="polite">Stato non verificato</p><div id="ota-monitor-progress" hidden><div class="lab-files"><strong id="ota-monitor-percent">—</strong><span class="small muted" id="ota-monitor-bytes"></span></div><progress id="ota-monitor-bar" max="100" aria-label="Byte firmware accettati"></progress></div><p id="ota-monitor-detail" class="small muted"></p><p id="ota-monitor-warning">Non scollegare la chiavetta.</p><p id="ota-monitor-connection" class="small muted"></p><div id="ota-monitor-actions" class="lab-files" hidden></div>';
 secureFirmwarePanel.prepend(otaMonitorPanel);
 const otaMonitorActionIds=["secure-ota-cancel","secure-ota-reboot","secure-ota-confirm","secure-ota-ack","secure-ota-release"];
 const otaMonitorActionHomes=new Map(otaMonitorActionIds.map(id=>[id,secureFirmwarePanel.querySelector("#"+id).parentElement]));
 const otaMonitorReleaseHome=secureFirmwarePanel.querySelector("#secure-ota-release").parentElement;
-const otaMonitorButton=document.createElement("button");otaMonitorButton.id="ota-monitor-open";otaMonitorButton.type="button";otaMonitorButton.className="btn secondary";otaMonitorButton.textContent="Apri monitor aggiornamento";secureFirmwarePanel.insertBefore(otaMonitorButton,releaseOtaPanel);
+const otaMonitorButton=document.createElement("button");otaMonitorButton.id="ota-monitor-open";otaMonitorButton.type="button";otaMonitorButton.className="btn secondary";otaMonitorButton.textContent="Apri monitor aggiornamento";firmwareLast.append(otaMonitorButton);otaMonitorButton.textContent="Dettagli aggiornamento";
 let otaWatch=false,otaMonitorReadAllowed=false,otaMonitorLast=null,otaMonitorStale=false,otaMonitorSupported=null;
 let otaMonitorFetching=false,otaMonitorNext=0,otaReadEpoch=0,otaTransferInFlight=false,otaCancelPending=false;
 let releaseOta=null;
@@ -993,7 +1025,19 @@ function secureRender(){
     ["secure-ota-release",o?.can_release]
   ])$("#"+id).hidden=guided&&!show;
   $("#secure-ota-file").closest("label").hidden=guided&&!(o?.state==="READY"&&(o?.can_begin||o?.can_upload));
-  $("#secure-ota-enter").textContent=guided&&o?.state==="READY"?"Prepara e verifica aggiornamento":"Attiva manutenzione";
+  $("#secure-ota-enter").textContent=guided&&o?.state==="READY"?"Aggiorna firmware":"Attiva manutenzione";
+  $("#secure-ota-upload").textContent="Aggiorna firmware";
+  firmwareFileName.textContent=firmwareInput.files?.[0]?.name||"Nessun file selezionato";
+  firmwareFilePick.disabled=!fresh||secureBusy||!logged||(!o?.can_begin&&!o?.can_upload);
+  $("#firmware-update-state").textContent=releaseOta?releaseOta.different&&releaseOta.version!==o?.version?"Disponibile":"Aggiornato":"Da verificare";
+  $("#firmware-device-state").textContent=!fresh||!o?"Non verificato":active?"Aggiornamento in corso":o.state==="READY"?(o.phase==="HOLD"?"Manutenzione":o.can_begin?"Pronto":"Non disponibile"):o.state==="PENDING_UPDATE"?"Verifica tecnica":o.state==="ERROR"?"Errore":"Operazione da completare";
+  firmwareTrial.hidden=!trialPhase||["LEGACY","ACCEPTED","ABORTED","RESTORED"].includes(trialPhase);
+  $("#firmware-rollback-state").textContent=o?.trial_compatible?"Ripristino consentito soltanto quando il dispositivo lo autorizza.":"Ripristino non disponibile per questa prova.";
+  $("#firmware-last-state").textContent=trialPhase==="ACCEPTED"?"Firmware accettato · "+(o?.version||""):otaMonitorLast?otaPhaseLabels[otaMonitorLast.phase]+(otaMonitorLast.target_version?" · "+otaMonitorLast.target_version:""):"Nessun esito verificabile.";
+  firmwareTechnical.hidden=!logged;
+  firmwareManual.hidden=guided&&active;
+  releaseOtaPanel.hidden=!guided||active;
+  $("#secure-ota-reboot").textContent="Riavvia dispositivo";
   if(guided&&o?.state==="READY"&&!$("#secure-ota-file").files?.[0])$("#secure-ota-enter").disabled=true;
   $("#secure-ota-hint").textContent=!o||!fresh?"Stato OTA non verificabile.":active?"Aggiornamento in corso. Seguire il monitor; nessun altro comando autorizzato salvo annullamento.":o.lease&&!secureOtaToken?"Sessione già attiva. Uscire e autenticarsi nuovamente per annullare una sessione non più accessibile.":
     o.state==="BOOTSTRAP_REQUIRED"?"Prima convalidare A: manutenzione, riavvio, autenticazione STA e conferma.":
@@ -1355,7 +1399,7 @@ $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async
 }));
 gear.addEventListener("click",()=>{
   if(c3Mode()&&(field.status?.ota_active||secureFirmware?.monitor?.active||(!secureCsrf&&otaMonitorReadAllowed))){openOtaMonitor();return;}
-  category(0);settingsDialog.showModal();secureUiSync();if(c3Mode())void draftLoad(true);
+  category(0);settingsDialog.showModal();secureUiSync();if(c3Mode()&&statusFresh())void draftLoad(true);
 });
 $("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
 settingsDialog.addEventListener("close",()=>{document.body.append(fieldToastRoot);gear.focus();});
