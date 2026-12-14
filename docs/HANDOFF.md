@@ -1,3 +1,27 @@
+## 14/12/2026 — SPEC 06: ciclo OTA candidato integrato
+
+Branch `feature/github-release-ota`, ultimo codice `8f3760d1a16336b4f9dc58faab54804aef89a889`. **Non installare sul TL2310, non pubblicare release, non firmare con chiavi reali e non fare merge main: gate compatibilità e prove fisiche ancora aperti.**
+
+| Commit | Intervento |
+|---|---|
+| `aed6410` | Record prova durevole `ota_trial_v1`, transizioni e test NVS mock. |
+| `287b622` | Intento prima della selezione OTA, riconciliazione post-VALID, protezione slot precedente, guardie staging e release storage. |
+| `6707b5e` | Fasi prova compatibile, intento restore, riconciliazione restored/failed, verifica esatta del predecessore e adattatore rollback. |
+| `d97c4a5` | Route admin STA accept/restore, conferme esplicite, capability server e UI Impostazioni → Firmware; mockup riallineato. |
+| `8f3760d` | Self-test tecnico automatico nel tick C3 serializzato, guardie locali, deadline nativa 120 s preservata, ACK tecnico automatico in HOLD, test policy e browser. Bootstrap legacy conserva conferma autenticata. |
+
+### Evidenze CI al momento della verifica
+- Firmware foundation `aed6410` [49279766492](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49279766492) e `287b622` [49280043081](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49280043081): success.
+- `2f529aa` SPEC 07 firmware [49275180118](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49275180118) e browser [49275180155](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49275180155): success.
+- Ultimo codice `8f3760d`: browser [49281308383](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49281308383) success; native-tests success in [49281308304](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49281308304); altri sette job ancora in corso alla lettura. Non attribuire PASS al workflow intero senza nuova verifica.
+
+### Limiti e prossimi gate
+- Registro dei predecessori compatibili `firmware/main/c3_ota_trial_compat.hpp` intenzionalmente vuoto. Firma valida non prova compatibilità di NVS, guardie, ricevute SPEC 07 e archivio. Verificare esatta coppia digest/lunghezza, downgrade e recupero A/B con dati di prova; se incompatibile, serve un firmware ponte. Un firmware precedente arbitrario potrebbe ignorare il nuovo record. Non abilitare prova completa o rollback senza prova.
+- Scelta candidata esplicita: prova ristretta in HOLD e accettazione eccezionale senza rollback (solo ponte di prova); non equivale al ciclo funzionale richiesto né autorizza l'uso sul dispositivo esistente. Nessun rilascio operativo durante prova ristretta.
+- Verifica tecnica locale non richiede login, associazione STA o Internet, ma richiede controller/tick e configurazioni leggibili, LCD/pulsante, risorse minime e guardie storage/ownership. Nessuna misurazione su ESP32 reale. Verificare timeout nativo, reset e power cut attorno a intent/select/VALID/ACK/restore, riavvio ripetuto e rollback fallito.
+- Restano NOT-RUN tutti i test fisici SPEC 06/07, enumerazione USB, cache TL2310, SD reali, NVS e firma sul dispositivo. Diagnosi HTTPS ESP32 ancora aperta; non cambiare TLS o firma per tentativi.
+- Prossimo gate: leggere conclusione CI del commit codice, review compatibilità e cut point, poi test su PC/scheda di prova e dispositivo non produttivo. Nessuna release/flash/merge eseguiti.
+
 ## 14/12/2026 — Implementazione candidata SPEC 07 e monitor SPEC 06
 
 Branch `feature/github-release-ota`, ultimo commit di codice `2f529aa40c7a6208bf3d503e1489a0c8d4810434`. **NON installare sul TL2310 o su dati produttivi; nessuna release, firma con chiavi reali, flash o merge. Implementazione parziale del piano complessivo.**

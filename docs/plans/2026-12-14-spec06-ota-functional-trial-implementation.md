@@ -62,3 +62,8 @@ Ordine comune: SPEC 07 P1 schema e compatibilità ↔ O1 modello; P1/P2 priorit�
 ## Stato implementativo candidato — 14/12/2026
 
 Monitor Web in Impostazioni → Firmware integrato e browser CI success. Policy pura trial/restore testata, ma record durevole, protezione slot precedente, decisione amministrativa distinta e rollback post-VALID non sono ancora integrati. Rimane il precedente percorso OTA tecnico con deadline 120 s. Matrice compatibilità/bridge e test fisici NOT-RUN. Il nuovo protocollo di ricevute locali SPEC 07 non autorizza il downgrade legacy: non rilasciare o installare prima del gate. Dettagli e CI nel HANDOFF.
+
+
+## Aggiornamento implementazione — commit `8f3760d`
+
+Record durevole, protezione slot, blocco OTA durante prova, self-test tecnico automatico bounded, ACK in HOLD, azioni admin accept/restore e interfaccia sono integrati nel candidato. Il registro predecessori è vuoto: prova funzionale completa e restore rimangono inibiti fino alla prova di compatibilità esatta. La modalità ristretta con accettazione esplicita senza rollback è eccezionale, non il percorso operativo target. Browser CI success, native-tests success; restanti job firmware ancora in corso all'ultima lettura. Gate hardware/compatibilità NOT-RUN; non installare, pubblicare o fare merge. Dettagli nel [HANDOFF](../HANDOFF.md).
