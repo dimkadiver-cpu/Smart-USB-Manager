@@ -1103,7 +1103,7 @@ async function fieldCommand(url,headers){
     if(c3Mode()&&field.status?.operator_pc_ready){
       url=url==="/api/consult"?"/api/operator/consult":"/api/operator/return";
       headers={...headers,...await c3OperatorHeaders()};
-    }else headers={...headers,...testAdminHeaders(),...(c3Mode()&&url==="/api/consult"?{"X-C3-Qualify-PC":"yes"}:{})};
+    }else headers={...headers,...testAdminHeaders()};
     const r=await fetch(url,{method:"POST",headers,cache:"no-store"});fieldMsg(r.status+" "+await r.text());}
   catch(e){fieldMsg("Esito non confermato: "+e.message);}
   finally{field.commanding=false;void fieldRefresh();}
@@ -2330,7 +2330,7 @@ function fieldSyncView(auto){
     FAT32_AUDIT_CID_MISMATCH:"La microSD non corrisponde a quella della consultazione.",
     AUTO_RECOVERY_WORK_OR_IDENTITY_BLOCKED:"Lavoro o identità non verificabili; dati conservati."
   }[status?.storage_recovery_result]||"Verifica memoria richiesta.";
-  $("#field-gate-hint").textContent=status?.storage_recovery_required?recoveryReason:acquiring?(status?.operator_pc_ready?"microSD di prova autorizzata. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Prima autorizzazione della microSD con amministratore. Non usare sul TL2310."):"";
+  $("#field-gate-hint").textContent=status?.storage_recovery_required?recoveryReason:acquiring?(status?.operator_pc_ready?"microSD di prova autorizzata. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Marcatore PC non rilevato: verificare la SD di prova. Non usare sul TL2310."):"";
   const notices=[["alert","Consultazione TL2310 non validata","Usare esclusivamente PC e microSD di prova.","amber"],["cloud","Backup di collaudo","Automazione SMB subordinata a NTP e alla consultazione PC.","neutral"]];
   if(status?.last_close_matches_card&&status.last_close_job){
     const labels={PREPARING:"Accettazione non confermata",READY:"Lavoro preparato",ARCHIVED:"Archivio verificato",USB_RESTORED:"Ultima chiusura completata"};

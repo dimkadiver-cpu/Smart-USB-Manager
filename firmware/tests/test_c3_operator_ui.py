@@ -27,7 +27,8 @@ assert 'c3_active_operator_request' in routes
 assert '"X-C3-Operator":data.challenge' in src
 for path in ('/api/operator/consult','/api/operator/return','/api/operator/close','/api/operator/challenge'):
     assert f'"{path}"' in setup and f'"{path}"' in src
-assert 'c3_same_card(c3_pc_cid,fat_card->cid)' in routes
+assert 'ownership.owner()==Owner::USB_HOST?c3_pc_qualified:' in routes
+assert 'c3_same_card' not in routes
 api = Path("main/field_api.inc").read_text()
 assert '"scope=archive-months"' in api and 'field_one_month(s,query+20)' in api
 assert 'read("archive-months")' in src and 'read("archive&month="+month)' in src
@@ -92,9 +93,10 @@ assert 'history_confirmed' in Path("main/c3_backup.inc").read_text()
 # Automatic recovery requires actual raw FAT audit + identity + work policy.
 main = Path("main/main.cpp").read_text()
 assert 'sdmmc_read_sectors(r.card,out,sector,1)' in main
-assert 'result=fat32::verify' in main
-assert 'c3_reconcile_inspected_storage(true,&identity)' in main
-assert 'storage_recovery_action(c3_boot_facts(),inspection)' in main
+assert 'result=verify(' in main
+assert 'c3_reconcile_inspected_storage(true,true)' in main
+assert 'c3_probe_card(usb_card)' in main and 'probe.work_pending' in main
+assert 'PcCardNvs::' not in main and 'c3_card_identity' not in main
 assert 'c3_local_recovery_allowed(plan)' in main and 'lr::verify_outputs' in main
 assert 'CloseOutcomeNvs::save' not in main
 

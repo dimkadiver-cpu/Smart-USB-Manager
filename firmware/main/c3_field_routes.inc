@@ -14,9 +14,9 @@ static smartusb::c3::Access c3_route_access(httpd_req_t *req){
 static httpd_req_t *c3_active_operator_request=nullptr;
 static bool c3_operator_command(httpd_req_t *req){return req&&c3_active_operator_request==req;}
 static bool c3_pc_operator_ready(){
-    return c3_pc_qualified&&runtime_storage_allowed&&!ownership.failed()&&
-        (ownership.owner()==Owner::USB_HOST?c3_same_card(c3_pc_cid,usb_card.cid):
-         ownership.owner()==Owner::FIRMWARE&&fat_card&&c3_same_card(c3_pc_cid,fat_card->cid));
+    return runtime_storage_allowed&&!ownership.failed()&&
+        (ownership.owner()==Owner::USB_HOST?c3_pc_qualified:
+         ownership.owner()==Owner::FIRMWARE&&fat_card&&runtime_pc_ejected);
 }
 static bool c3_field_allowed(httpd_req_t *req){
     using namespace smartusb::c3;
@@ -413,11 +413,11 @@ static esp_err_t c3_operator_dispatch(httpd_req_t *req){
     smartusb::wipe_secret(token,sizeof(token));
     if(!allows(Access::OPERATOR_WRITE,f)||c3_active_operator_request)
         return c3_reject(req,"403 Forbidden","Operator challenge rejected");
-    if(ownership.owner()==Owner::FIRMWARE){
+    if(ownership.owner()==Owner::FIRMWARE&&strcmp(req->uri,"/api/operator/return")){
         if(!ownership.begin_io())return c3_reject(req,"409 Conflict","FAT unavailable");
         const bool marked=test_marker("/sd",Mode::PC_WORKFLOW);
         ownership.end_io();
-        if(!marked){if(!c3_unqualify_pc())ownership.fault();return c3_reject(req,"409 Conflict","PC marker changed");}
+        if(!marked){c3_clear_pc_ram();return c3_reject(req,"409 Conflict","PC marker changed");}
     }
     struct Scope {
         explicit Scope(httpd_req_t *r){c3_active_operator_request=r;}
