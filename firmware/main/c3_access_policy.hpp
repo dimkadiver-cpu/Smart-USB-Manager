@@ -65,6 +65,8 @@ inline constexpr Route routes[] = {
     {Method::POST,"/api/admin/firmware/reboot",Access::ADMIN_STA_WRITE},
     {Method::POST,"/api/admin/firmware/confirm",Access::ADMIN_STA_WRITE},
     {Method::POST,"/api/admin/firmware/acknowledge",Access::ADMIN_STA_WRITE},
+    {Method::POST,"/api/admin/firmware/accept",Access::ADMIN_STA_WRITE},
+    {Method::POST,"/api/admin/firmware/restore",Access::ADMIN_STA_WRITE},
     {Method::POST,"/api/admin/firmware/release",Access::ADMIN_STA_WRITE},
 };
 inline Access classify(Method method,const char *path){

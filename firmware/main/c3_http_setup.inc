@@ -698,6 +698,8 @@ static bool c3_start_setup(){
         {"/api/admin/firmware/reboot",HTTP_POST,probe_ota_reboot},
         {"/api/admin/firmware/confirm",HTTP_POST,probe_ota_confirm},
         {"/api/admin/firmware/acknowledge",HTTP_POST,probe_ota_ack},
+        {"/api/admin/firmware/accept",HTTP_POST,c3_ota_accept},
+        {"/api/admin/firmware/restore",HTTP_POST,c3_ota_restore},
         {"/api/admin/firmware/release",HTTP_POST,probe_ota_release},
         {"/api/consult",HTTP_POST,consult_handler},{"/api/return",HTTP_POST,return_handler},
         {"/api/operator/challenge",HTTP_GET,c3_operator_challenge},

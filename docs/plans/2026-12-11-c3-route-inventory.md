@@ -49,3 +49,6 @@ Le future route produttive di chiusura/archiviazione/ritorno sono da implementar
 - POST `/api/operator/activity`: operatore LAN, challenge monouso, revisione corrente, header `X-C3-Activity: operator`, nessun body; rate limit globale 10 s; non concede ownership.
 - POST `/api/admin/storage/timeout`: admin, CSRF, JSON `{minutes: 0|5|10|15|30|60}`, NVS `c3_config/consult_timeout`, rilettura; default 15 min.
 - GET `/api/status`: minuti, secondi residui, validità e stato timer; polling non rinnova. Ritorno tramite coordinatore esistente, mai archiviazione implicita.
+
+
+SPEC 06 trial: POST `/api/admin/firmware/accept` e `/api/admin/firmware/restore` = ADMIN_STA_WRITE, sessione/CSRF e conferma esplicita, server capability e verifica slot/digest. Restore solo coppia compatibile attestata, HOLD quiescente e safe eject PC se necessario; intent durevole prima di selezione. Accept non rilascia HOLD né riavvia. Accettazione ponte senza rollback è eccezione esplicita, non prova funzionale completa. Durante staging entrambe le route restano DENY.

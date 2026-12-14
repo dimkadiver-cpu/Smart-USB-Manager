@@ -626,7 +626,7 @@ function ntpAccept(value,force=false){
 }
 networkNotice.append(secureNetworkPanel);
 const secureFirmwarePanel=document.createElement("section");secureFirmwarePanel.className="field-settings-section field-ota-panel";secureFirmwarePanel.hidden=true;
-secureFirmwarePanel.innerHTML='<h3>Firmware — aggiornamento OTA</h3><p class="small muted">Solo firmware firmato compatibile. USB non disponibile durante HOLD. Le prove con il TL2310 non autorizzano la commutazione.</p><div class="lab-fields"><div><span class="muted small">Versione</span><strong id="secure-ota-version">—</strong></div><div><span class="muted small">Slot attivo / selezionato</span><strong id="secure-ota-slots">—</strong></div><div><span class="muted small">Stato</span><strong id="secure-ota-state">—</strong></div><div><span class="muted small">Conferma residua</span><strong id="secure-ota-remaining">—</strong></div></div><p id="secure-ota-digest" class="small muted" style="overflow-wrap:anywhere"></p><div class="lab-files field-ota-release-row"><button id="secure-ota-release" class="btn primary" type="button" disabled>Avvia acquisizione</button></div><label>Firmware firmato (.bin)<input id="secure-ota-file" type="file" accept=".bin,application/octet-stream"></label><div class="lab-files"><button id="secure-ota-enter" class="btn secondary" type="button" disabled>Attiva manutenzione</button><button id="secure-ota-upload" class="btn primary" type="button" disabled>Carica e verifica BIN</button><button id="secure-ota-reboot" class="btn secondary" type="button" disabled>Seleziona e riavvia</button><button id="secure-ota-confirm" class="btn primary" type="button" disabled>Conferma firmware</button><button id="secure-ota-cancel" class="btn secondary" type="button" disabled>Annulla</button><button id="secure-ota-ack" class="btn secondary" type="button" disabled>Riconcilia esito</button></div><p id="secure-ota-hint" class="small muted" role="status"></p>';
+secureFirmwarePanel.innerHTML='<h3>Firmware — aggiornamento OTA</h3><p class="small muted">Solo firmware firmato compatibile. USB non disponibile durante HOLD. Le prove con il TL2310 non autorizzano la commutazione.</p><div class="lab-fields"><div><span class="muted small">Versione</span><strong id="secure-ota-version">—</strong></div><div><span class="muted small">Slot attivo / selezionato</span><strong id="secure-ota-slots">—</strong></div><div><span class="muted small">Stato</span><strong id="secure-ota-state">—</strong></div><div><span class="muted small">Conferma residua</span><strong id="secure-ota-remaining">—</strong></div></div><p id="secure-ota-digest" class="small muted" style="overflow-wrap:anywhere"></p><div class="lab-files field-ota-release-row"><button id="secure-ota-release" class="btn primary" type="button" disabled>Avvia acquisizione</button></div><label>Firmware firmato (.bin)<input id="secure-ota-file" type="file" accept=".bin,application/octet-stream"></label><div class="lab-files"><button id="secure-ota-enter" class="btn secondary" type="button" disabled>Attiva manutenzione</button><button id="secure-ota-upload" class="btn primary" type="button" disabled>Carica e verifica BIN</button><button id="secure-ota-reboot" class="btn secondary" type="button" disabled>Seleziona e riavvia</button><button id="secure-ota-confirm" class="btn primary" type="button" disabled>Conferma firmware</button><button id="secure-ota-cancel" class="btn secondary" type="button" disabled>Annulla</button><button id="secure-ota-ack" class="btn secondary" type="button" disabled>Riconcilia esito</button></div><p id="secure-ota-trial" class="small muted" hidden></p><div class="lab-files"><button id="secure-ota-accept" class="btn primary" type="button" hidden disabled>Accetta firmware</button><button id="secure-ota-restore" class="btn secondary" type="button" hidden disabled>Ripristina firmware precedente</button></div><p id="secure-ota-hint" class="small muted" role="status"></p>';
 const releaseOtaPanel=document.createElement("section");releaseOtaPanel.hidden=true;
 releaseOtaPanel.innerHTML='<hr><h3>Aggiornamenti firmware · GitHub</h3><p class="small muted">La chiavetta scarica il BIN firmato dalla release pubblicata. Richiede Internet e ora NTP valida per HTTPS. Il caricamento manuale rimane disponibile.</p><div class="lab-files"><button id="release-ota-check" type="button" class="btn secondary">Verifica aggiornamenti</button><button id="release-ota-download" type="button" class="btn primary" hidden>Scarica e verifica</button></div><p id="release-ota-info" class="small muted" role="status">Nessun controllo eseguito.</p>';
 secureFirmwarePanel.append(releaseOtaPanel);
@@ -878,6 +878,15 @@ function secureRender(){
   if(active)$("#secure-ota-cancel").disabled=!logged||!fresh||!o.can_cancel||!secureOtaToken||otaCancelPending;
   enable("secure-ota-ack",fresh&&!active&&o?.can_ack);
   enable("secure-ota-release",fresh&&!active&&o?.can_release);
+  const trialPhase=o?.trial_phase;
+  const trialText=$("#secure-ota-trial"),trialAccept=$("#secure-ota-accept"),trialRestore=$("#secure-ota-restore");
+  trialText.hidden=!trialPhase||["LEGACY","ACCEPTED","ABORTED","RESTORED"].includes(trialPhase);
+  trialText.textContent=trialPhase==="TRIAL"?"Prova funzionale senza scadenza. Lo slot precedente è protetto. Per il ripristino, passare prima alla consultazione sicura su PC di prova.":trialPhase==="TRIAL_RESTRICTED"?"Verifica tecnica conclusa. Compatibilità non attestata: nessuna prova con scritture e nessun ripristino promesso.":trialPhase==="RESTORE_FAILED"?"Ripristino non confermato. HOLD mantenuto; verificare il firmware effettivo.":trialPhase==="PREPARED"||trialPhase==="RESTORE_REQUESTED"?"Transizione da riconciliare. Slot precedente protetto.":"Record prova non verificabile: HOLD mantenuto.";
+  trialAccept.hidden=!o?.can_accept;
+  trialAccept.textContent=o?.trial_compatible?"Accetta firmware":"Accetta senza rollback (solo ponte di prova)";
+  trialRestore.hidden=trialPhase!=="TRIAL";
+  enable("secure-ota-accept",fresh&&!active&&o?.can_accept);
+  enable("secure-ota-restore",fresh&&!active&&o?.can_restore);
   $("#secure-ota-version").textContent=o?.version||"—";
   const slot=i=>i===0?"A":i===1?"B":"—";
   $("#secure-ota-slots").textContent=o?slot(o.running)+" / "+slot(o.selected):"—";
@@ -1231,6 +1240,19 @@ $("#secure-ota-ack").addEventListener("click",()=>void secureExclusive(async()=>
   if(otaMonitorStale||!secureFirmware?.can_ack||!await appConfirm("Riconciliare il record dell'aggiornamento? USB rimane disabilitata."))return;
   const r=await secureRequest("/api/admin/firmware/acknowledge","POST",undefined,undefined,{"X-OTA-Confirm":"ack"},60000);
   secureMessage(r.ok?"Record riconciliato.":"Riconciliazione non confermata.");
+}));
+$("#secure-ota-accept").addEventListener("click",()=>void secureExclusive(async()=>{
+  if(otaMonitorStale||!secureFirmware?.can_accept)return;
+  const compatible=secureFirmware.trial_compatible===true;
+  if(!await appConfirm(compatible?"Concludere la prova funzionale e accettare il firmware?":"Accettare il solo firmware ponte senza prova funzionale completa e senza garanzia di rollback? Non usare su dati produttivi."))return;
+  const r=await secureRequest("/api/admin/firmware/accept","POST",undefined,undefined,{"X-OTA-Confirm":compatible?"accept":"accept-no-rollback"},60000);
+  secureMessage(await r.text());
+}));
+$("#secure-ota-restore").addEventListener("click",()=>void secureExclusive(async()=>{
+  if(otaMonitorStale||!secureFirmware?.can_restore||!await appConfirm("Ripristinare la versione precedente verificata? Confermare PC e SD di prova, espulsione sicura Windows già eseguita; non usare sul TL2310."))return;
+  const r=await secureRequest("/api/admin/firmware/restore","POST",undefined,undefined,{"X-OTA-Confirm":"restore","X-OTA-PC-Ejected":"yes"},60000);
+  if(r.ok){secureReset();secureMessage("Ripristino richiesto; ricollegarsi e verificare lo slot.");}
+  else secureMessage("Ripristino non confermato; rileggere lo stato, non ripetere alla cieca.");
 }));
 $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async()=>{
   if(otaMonitorStale||!secureFirmware?.can_release||!await appConfirm("Rilasciare HOLD e avviare USB su PC e SD di prova autorizzati?"))return;
