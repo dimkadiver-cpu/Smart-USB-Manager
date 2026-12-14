@@ -122,12 +122,12 @@ static esp_err_t c3_consult_activity(httpd_req_t *req){
     if(req->content_len||!c3_header(req,"X-C3-Activity","operator"))
         return c3_reject(req,"400 Bad Request","Explicit operator activity required");
     c3_consult_sync();
-    if(!c3_consult_active||field_revision!=c3_consult_revision)
+    if(!c3_consult_active)
         return c3_reject(req,"409 Conflict","Reload current consultation");
     const auto now=c3_now();
     if(c3_consult_activity_at&&now-c3_consult_activity_at<10000)
         return c3_response(req,"200 OK","RATE_LIMITED");
-    if(!c3_consult_timer.activity(field_revision?field_revision:1,now,true))
+    if(!c3_consult_timer.activity(c3_consult_revision?c3_consult_revision:1,now,true))
         return c3_reject(req,"409 Conflict","Consultation timer unavailable");
     c3_consult_activity_at=now;c3_consult_retry_at=0;c3_consult_result="ACTIVE";
     return c3_response(req,"200 OK","ACTIVITY_ACCEPTED");

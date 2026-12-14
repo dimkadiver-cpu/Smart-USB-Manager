@@ -1565,8 +1565,8 @@ const buttonNote=document.createElement("p");buttonNote.className="small muted";
 const consultTimerPanel=document.createElement("div");consultTimerPanel.hidden=true;
 consultTimerPanel.innerHTML='<div class="lab-fields"><label>Ritorno in acquisizione dopo<select id="consult-timeout"><option value="0">Disattivato</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label><button id="consult-timeout-load" type="button" class="btn quiet">Carica valore corrente</button><button id="consult-timeout-save" type="button" class="btn primary" disabled>Salva timeout</button></div><p class="small muted" id="consult-timeout-msg">Caricare il valore corrente. Il timeout non archivia le misure.</p>';
 behaviorSettings.append(consultTimerPanel);
-$("#consult-timeout-load").onclick=()=>{const v=field.status?.consult_timeout_minutes;if([0,5,10,15,30,60].includes(v)){$("#consult-timeout").value=String(v);$("#consult-timeout-msg").textContent="Valore corrente: "+v+" min.";}};
-$("#consult-timeout-save").onclick=async()=>{
+consultTimerPanel.querySelector("#consult-timeout-load").onclick=()=>{const v=field.status?.consult_timeout_minutes;if([0,5,10,15,30,60].includes(v)){$("#consult-timeout").value=String(v);$("#consult-timeout-msg").textContent="Valore corrente: "+v+" min.";}};
+consultTimerPanel.querySelector("#consult-timeout-save").onclick=async()=>{
   if(!secureCsrf)return;
   try{
     const r=await fetch("/api/admin/storage/timeout",{method:"POST",headers:{...testAdminHeaders(),"Content-Type":"application/json"},body:JSON.stringify({minutes:Number($("#consult-timeout").value)}),cache:"no-store"});
@@ -2326,7 +2326,7 @@ async function consultActivity(force=false){
   catch(e){if(force)fieldMsg("Attività non confermata: "+e.message);}
   finally{consultActivityBusy=false;}
 }
-$("#consult-continue").onclick=()=>void consultActivity(true);
+consultWarning.querySelector("#consult-continue").onclick=()=>void consultActivity(true);
 for(const view of [measurements,archiveView])for(const event of ["input","change","click"])
   view.addEventListener(event,e=>{if(e.isTrusted&&e.target.closest("button,input,select,textarea"))void consultActivity();});
 const fieldBell=document.createElement("button");fieldBell.className="icon-btn";fieldBell.type="button";fieldBell.setAttribute("aria-label","Notifiche");fieldBell.setAttribute("aria-expanded","false");fieldBell.innerHTML=fieldIcon("bell",22);actions.prepend(fieldBell);
@@ -2337,6 +2337,7 @@ function fieldSyncView(auto){
   const archiveActive=!archiveView.hidden,view=archiveActive?archiveView:measurements,owner=field.owner,status=field.status;
   const consulting=owner==="FIRMWARE";
   const seconds=status?.consult_remaining_seconds;
+  view.prepend(consultWarning);
   consultWarning.hidden=!consulting||!status?.consult_timeout_minutes||!Number.isFinite(seconds)||seconds>60;
   $("#consult-warning-text").textContent=status?.consult_timer_result==="WORK_BLOCKED"?"Ritorno sospeso: lavoro da verificare.":seconds>0?"Ritorno in acquisizione tra "+seconds+" s, senza archiviare.":"Timeout raggiunto. Attendere la verifica della memoria.";
   if(owner==="USB_HOST")closePending=null;
