@@ -125,8 +125,9 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         ((ownership.owner()==Owner::USB_HOST&&outcome.cid==c3_card_identity(usb_card.cid))||
          (ownership.owner()==Owner::FIRMWARE&&fat_card&&outcome.cid==c3_card_identity(fat_card->cid)));
     const auto close_diag=CloseOutcomeNvs::last_save_diagnostic();
-    char body[1800]{};
-    snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"storage_recovery_required\":%s,\"storage_recovery_result\":\"%s\",\"fat_audit_reads\":%u,\"fat_audit_ms\":%u,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"local_date\":\"%s\",\"backup_history_known\":%s,\"backup_through\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"last_close_job\":\"%s\",\"last_close_month\":\"%s\",\"last_close_phase\":\"%s\",\"last_close_matches_card\":%s,\"last_close_uncertain\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"close_nvs_reason\":\"%s\",\"close_nvs_error\":%d,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u}",
+    const auto &gh=c3_release_pull::last_check;
+    char body[2300]{};
+    const int body_len=snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"storage_recovery_required\":%s,\"storage_recovery_result\":\"%s\",\"fat_audit_reads\":%u,\"fat_audit_ms\":%u,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"local_date\":\"%s\",\"backup_history_known\":%s,\"backup_through\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"last_close_job\":\"%s\",\"last_close_month\":\"%s\",\"last_close_phase\":\"%s\",\"last_close_matches_card\":%s,\"last_close_uncertain\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"close_nvs_reason\":\"%s\",\"close_nvs_error\":%d,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u,\"github_check\":{\"reason\":\"%s\",\"host\":\"%s\",\"redirects\":%u,\"http\":%d,\"length\":%lld,\"received\":%u,\"api_error\":%d,\"tls_error\":%d,\"tls_code\":%d,\"tls_flags\":%d,\"errno\":%d,\"heap_min\":%u,\"largest_min\":%u,\"elapsed_ms\":%u}}",
         owner_name(),ownership.busy()?"true":"false",ownership.failed()?"true":"false",
         ip,sta?"true":"false",ap?"true":"false",c3_trial.active()?"true":"false",
         c3_net_result,runtime_storage_allowed?"true":"false",
@@ -146,7 +147,10 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         outcome_valid?close_phase_name(outcome.phase):"NONE",outcome_matches?"true":"false",
         outcome_state==CloseLoad::INVALID||c3_close_outcome_warning?"true":"false",
         c3_close_stage,c3_close_result,c3_close_attempts,close_diag.reason,int(close_diag.error),int(esp_reset_reason()),
-        unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(esp_get_free_heap_size()));
+        unsigned(uxTaskGetStackHighWaterMark(nullptr)),unsigned(esp_get_free_heap_size()),
+        gh.reason,gh.host,gh.redirects,gh.status,static_cast<long long>(gh.length),gh.received,
+        gh.api_error,gh.tls_error,gh.tls_code,gh.tls_flags,gh.sys_errno,gh.heap_min,gh.largest_min,gh.elapsed_ms);
+    if(body_len<0||size_t(body_len)>=sizeof(body))return c3_reject(req,"500 Internal Server Error","STATUS_TOO_LONG");
     return c3_response(req,"200 OK",body,"application/json");
 }
 static esp_err_t c3_diagnostics(httpd_req_t *req){

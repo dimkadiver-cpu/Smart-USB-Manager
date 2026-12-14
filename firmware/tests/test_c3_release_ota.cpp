@@ -7,6 +7,10 @@ int main(){
     std::string hash(64,'a');
     std::string data="SMARTUSB-OTA-C3-PC-1\nversion=ota-l1-c3-0123456789ab\nbytes=8192\nsha256="+hash+"\n";
     Manifest m;
+    const std::string observed="SMARTUSB-OTA-C3-PC-1\nversion=ota-l1-c3-2cbc9798160b\nbytes=1511424\nsha256=06f2b8d03b219d88de0a4576d65ee837c98317b0ed74149b967d2e645186c45b\n";
+    assert(observed.size()==138);
+    assert(parse(observed.data(),observed.size(),m)&&m.bytes==1511424);
+    assert(std::string(m.version)=="ota-l1-c3-2cbc9798160b");
     assert(parse(data.data(),data.size(),m)&&m.bytes==8192);
     char url[256]{};
     assert(asset_url(m,true,url,sizeof(url))&&std::string(url)=="https://github.com/dimkadiver-cpu/Smart-USB-Manager/releases/download/c3-0123456789ab/smart_usb_manager.bin");
