@@ -1,0 +1,44 @@
+#include "c3_ota_trial_nvs.hpp"
+#include <cassert>
+#include <cstdio>
+using namespace smartusb;
+using namespace smartusb::c3;
+static ExpectedImage image(uint8_t slot,uint8_t digest){
+    ExpectedImage e;e.slot=slot;e.length=0x171000;e.sha256[0]=digest;return e;
+}
+int main(){
+    fake_nvs::reset();TrialRecord r,read;
+    r.previous=image(0,1);r.candidate=image(1,2);
+    assert(r.valid()&&TrialNvs::read(read)==TrialLoad::ABSENT);
+    assert(trial_terminal_slot(TrialLoad::ABSENT,read,0));
+    auto opened=r;opened.state=TrialState::OPEN;
+    assert(!TrialNvs::save(opened));
+    fake_nvs::fail_commit=true;assert(!TrialNvs::save(r));fake_nvs::fail_commit=false;
+    assert(TrialNvs::read(read)==TrialLoad::ABSENT);
+    assert(TrialNvs::save(r)&&TrialNvs::read(read)==TrialLoad::VALID&&read==r);
+    assert(!trial_terminal_slot(TrialLoad::VALID,read,0)&&!trial_terminal_slot(TrialLoad::VALID,read,1));
+    auto other=r;other.candidate.sha256[0]=3;assert(!TrialNvs::save(other));
+    fake_nvs::fail_write=true;assert(!TrialNvs::save(opened));fake_nvs::fail_write=false;
+    fake_nvs::fail_read=true;assert(!TrialNvs::save(opened));fake_nvs::fail_read=false;
+    assert(TrialNvs::save(opened)&&TrialNvs::read(read)==TrialLoad::VALID&&read==opened);
+    assert(!trial_terminal_image(TrialLoad::VALID,read,r.candidate));
+    auto abort=r;abort.state=TrialState::ABORTED;assert(!TrialNvs::save(abort));
+    auto accepted=opened;accepted.state=TrialState::ACCEPTED;
+    fake_nvs::fail_commit=true;assert(!TrialNvs::save(accepted));fake_nvs::fail_commit=false;
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==opened);
+    assert(TrialNvs::save(accepted));assert(TrialNvs::read(read)==TrialLoad::VALID&&read==accepted);
+    assert(trial_terminal_image(TrialLoad::VALID,read,r.candidate));
+    assert(!trial_terminal_image(TrialLoad::VALID,read,r.previous));
+    assert(!trial_terminal_image(TrialLoad::VALID,read,image(1,9)));
+    assert(!TrialNvs::save(r));
+    TrialRecord next;next.previous=r.candidate;next.candidate=image(0,3);
+    assert(TrialNvs::save(next));
+    auto rolled=next;rolled.state=TrialState::ABORTED;assert(TrialNvs::save(rolled));
+    assert(TrialNvs::read(read)==TrialLoad::VALID);
+    assert(trial_terminal_image(TrialLoad::VALID,read,next.previous));
+    auto bytes=encode_trial(rolled);bytes[5]=1;assert(!decode_trial(bytes,read));
+    fake_nvs::values["ota_trial_v1"][4]=99;
+    assert(TrialNvs::read(read)==TrialLoad::INVALID&&!TrialNvs::save(next));
+    assert(!trial_terminal_slot(TrialLoad::INVALID,read,0));
+    std::puts("PASS C3 OTA trial record: persistent pair, protected slot, commit failure and transitions");
+}

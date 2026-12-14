@@ -1,0 +1,34 @@
+#pragma once
+#include "c3_ota_trial_record.hpp"
+#include "nvs.h"
+
+namespace smartusb::c3 {
+// Single serialized OTA coordinator. Commit and readback; never erase
+// an invalid record or treat a failed read as ABSENT.
+class TrialNvs {
+public:
+    static TrialLoad read(TrialRecord &out){
+        out={};nvs_handle_t h;
+        auto e=nvs_open("c3_config",NVS_READONLY,&h);
+        if(e==ESP_ERR_NVS_NOT_FOUND)return TrialLoad::ABSENT;
+        if(e!=ESP_OK)return TrialLoad::INVALID;
+        TrialBytes b{};size_t n=b.size();
+        e=nvs_get_blob(h,"ota_trial_v1",b.data(),&n);nvs_close(h);
+        if(e==ESP_ERR_NVS_NOT_FOUND)return TrialLoad::ABSENT;
+        return e==ESP_OK&&n==b.size()&&decode_trial(b,out)?TrialLoad::VALID:TrialLoad::INVALID;
+    }
+    static bool save(const TrialRecord &next){
+        TrialRecord old;const auto state=read(old);
+        if(!trial_transition(state,old,next))return false;
+        if(state==TrialLoad::VALID&&old==next)return true;
+        const auto b=encode_trial(next);
+        nvs_handle_t h;auto e=nvs_open("c3_config",NVS_READWRITE,&h);
+        if(e!=ESP_OK)return false;
+        e=nvs_set_blob(h,"ota_trial_v1",b.data(),b.size());
+        if(e==ESP_OK)e=nvs_commit(h);
+        nvs_close(h);
+        TrialRecord check;
+        return e==ESP_OK&&read(check)==TrialLoad::VALID&&check==next;
+    }
+};
+}
