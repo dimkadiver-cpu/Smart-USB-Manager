@@ -51,6 +51,25 @@ constexpr bool retain_released_interlock(const StorageBootFacts &f){
 constexpr bool may_finish_unmounted_checkpoint(const StorageBootFacts &f,bool durable_unmounted){
     return durable_unmounted&&storage_boot_action(f)==StorageBootAction::INSPECT_INTERRUPTED;
 }
+// Admission for OTA only, never for acquisition or filesystem access.
+// A failed read-only boot inspection may leave the SD unavailable but the
+// controller positively quiescent. No client input can supply these facts.
+struct OfflineOtaFacts {
+    BootInterlock interlock=BootInterlock::INVALID;
+    StorageGuard guard=StorageGuard::INVALID;
+    BootDisposition ota=BootDisposition::ERROR;
+    bool expected_absent=false,terminal_trial=false,stage_idle=false;
+    bool storage_unavailable=false,controller_quiescent=false,host_never_exposed=false;
+    bool owner_none=false,msc_absent=false,fat_unmounted=false,no_known_work=false;
+    bool busy=false,fault=false,storage_allowed=false;
+};
+constexpr bool offline_ota_entry(const OfflineOtaFacts &f){
+    return f.interlock==BootInterlock::RELEASED&&f.guard==StorageGuard::CLEAN&&
+        f.ota==BootDisposition::READY&&f.expected_absent&&f.terminal_trial&&f.stage_idle&&
+        f.storage_unavailable&&f.controller_quiescent&&f.host_never_exposed&&
+        f.owner_none&&f.msc_absent&&f.fat_unmounted&&f.no_known_work&&
+        !f.busy&&!f.fault&&!f.storage_allowed;
+}
 enum class RecoveryWork { UNKNOWN, NO_PENDING, READY, DONE, CLEANUP, AMBIGUOUS };
 enum class RecoveryAction { BLOCK, VERIFY_NO_WORK, RECONCILE };
 struct RecoveryInspection {
