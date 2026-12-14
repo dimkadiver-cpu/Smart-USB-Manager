@@ -170,8 +170,10 @@ static void c3_render_network(){
         trial_open?"PROVA HOLD":"SD ?";
     if(!show_ap||!field_lcd.show_ap_credentials(mode,sd,c3_ap_name,c3_factory.ap_password,ready?ip:nullptr,reset_admin))
         field_lcd.show(mode,ip,sd,network);
-    if(field_lcd.pwm_ready())field_lcd.brightness((setup||show_ap)?device_settings.lcd_normal:display_power.brightness(device_settings,now));
-    field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
+    consume_usb_write_activity(now);
+    const bool force=setup||show_ap||ownership.failed();
+    if(field_lcd.pwm_ready())field_lcd.brightness(force?device_settings.lcd_normal:display_power.brightness(device_settings,now));
+    field_led.configure(display_power.led_active(device_settings,now,force),device_settings.led_brightness);
 #else
     if(!show_ap||!field_lcd.show_ap_credentials(mode,"SD ?",c3_ap_name,c3_factory.ap_password,ready?ip:nullptr,reset_admin))
         field_lcd.show(mode,ip,"SD ?",network);
