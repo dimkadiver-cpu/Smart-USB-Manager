@@ -1375,7 +1375,7 @@ async function fieldRefresh(){
     $("#field-return").disabled=!ready||field.loading||!status.experimental_handoff;
     $("#field-load").disabled=!ready||field.loading;$("#field-archive").disabled=!ready||field.loading;
     fieldSyncView(true);secureUiSync();
-  }catch(e){if(seq!==field.refreshSeq)return;console.warn("Device status refresh",e);field.owner=null;field.status=null;modeAction.hidden=true;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");fieldSyncView(false);secureUiSync();}
+  }catch(e){if(seq!==field.refreshSeq)return;console.warn("Device status refresh",e);field.lastRefreshError=String(e?.stack||e);field.owner=null;field.status=null;modeAction.hidden=true;$("#field-technical-status").textContent="Dispositivo non raggiungibile";$("#field-status").textContent="Dispositivo non raggiungibile";document.querySelector(".mode strong").textContent="Offline";$("#field-load").disabled=true;$("#field-archive").disabled=true;$("#field-consult").disabled=true;$("#field-return").disabled=true;$("#archive-test-run").disabled=true;$("#smb-test-run").disabled=true;for(const k of ["usb","wifi","sd","backup"])fieldPill(k,"—","neutral");fieldSyncView(false);secureUiSync();}
 }
 $("#field-load").addEventListener("click",async()=>{
   if(field.loading||field.commanding||field.owner!=="FIRMWARE"||field.status?.busy)return;
