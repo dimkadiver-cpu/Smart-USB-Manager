@@ -23,6 +23,8 @@ inline constexpr Route routes[] = {
     {Method::POST,"/api/operator/consult",Access::OPERATOR_WRITE},
     {Method::POST,"/api/operator/return",Access::OPERATOR_WRITE},
     {Method::POST,"/api/operator/close",Access::OPERATOR_WRITE},
+    {Method::POST,"/api/operator/activity",Access::OPERATOR_WRITE},
+    {Method::POST,"/api/admin/storage/timeout",Access::ADMIN_WRITE},
     {Method::GET,"/api/field/list",Access::OPERATOR_READ},
     {Method::GET,"/api/field/file",Access::OPERATOR_READ},
     {Method::POST,"/api/consult",Access::FIELD_TEST_WRITE},

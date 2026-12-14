@@ -17,6 +17,8 @@ int main(){
     assert(allows(classify(Method::POST,"/api/operator/consult"),f));
     assert(allows(classify(Method::POST,"/api/operator/return"),f));
     assert(allows(classify(Method::POST,"/api/operator/close"),f));
+    assert(allows(classify(Method::POST,"/api/operator/activity"),f));
+    assert(!allows(classify(Method::POST,"/api/admin/storage/timeout"),f));
     assert(!allows(classify(Method::POST,"/api/field/archive-test"),f));
     assert(!allows(classify(Method::GET,"/diagnostics"),f));
     assert(!allows(classify(Method::POST,"/api/admin/firmware/release"),f));

@@ -49,6 +49,11 @@ public:
         generation_=generation;last_=now;minutes_=minutes;active_=true;return true;
     }
     void stop(){active_=false;}
+    uint64_t remaining(uint64_t now)const{
+        if(!active_||!minutes_||now<last_)return 0;
+        const uint64_t elapsed=now-last_,limit=uint64_t(minutes_)*60000;
+        return elapsed>=limit?0:limit-elapsed;
+    }
     // Only the adapter calls this after actual authorized operator activity.
     bool activity(uint32_t generation,uint64_t now,bool significant){
         if(!active_||!significant||generation!=generation_||now<last_)return false;

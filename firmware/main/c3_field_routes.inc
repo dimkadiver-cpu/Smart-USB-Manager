@@ -70,6 +70,94 @@ static esp_err_t c3_operator_page(httpd_req_t *req){
     httpd_resp_set_hdr(req,"Referrer-Policy","no-referrer");
     return field_page_handler(req);
 }
+#include "c3_next_storage_policy.hpp"
+// Only the serialized C3 controller touches these timer facts. No FAT task
+// or network heartbeat can prolong consultation.
+static smartusb::c3::next::ConsultationTimer c3_consult_timer;
+static unsigned c3_consult_minutes=15;
+static bool c3_consult_config_valid=true,c3_consult_active=false;
+static uint32_t c3_consult_revision=0;
+static uint64_t c3_consult_activity_at=0,c3_consult_retry_at=0;
+static const char *c3_consult_result="IDLE";
+static void c3_consult_config_load(){
+    nvs_handle_t h;uint32_t value=0;auto e=nvs_open("c3_config",NVS_READONLY,&h);
+    if(e==ESP_OK){e=nvs_get_u32(h,"consult_timeout",&value);nvs_close(h);}
+    if(e==ESP_ERR_NVS_NOT_FOUND)return;
+    c3_consult_config_valid=e==ESP_OK&&smartusb::c3::next::valid_timeout(value);
+    if(c3_consult_config_valid)c3_consult_minutes=value;
+    else c3_consult_minutes=0;
+}
+static void c3_consult_sync(){
+    const bool active=runtime_storage_allowed&&!ownership.failed()&&
+        ownership.owner()==Owner::FIRMWARE&&fat_card&&runtime_pc_ejected&&c3_pc_qualified;
+    if(!active){
+        c3_consult_timer.stop();c3_consult_active=false;return;
+    }
+    if(!c3_consult_active){
+        c3_consult_active=true;c3_consult_revision=field_revision;
+        c3_consult_activity_at=0;c3_consult_retry_at=0;c3_consult_result="ACTIVE";
+        c3_consult_timer.start(field_revision?field_revision:1,c3_now(),c3_consult_minutes);
+    }
+}
+static void c3_consult_tick(){
+    using T=smartusb::c3::next::Timeout;
+    c3_consult_sync();
+    if(!c3_consult_active||!c3_consult_config_valid)return;
+    const auto now=c3_now();
+    const auto d=c3_consult_timer.decision(now,true,ownership.busy(),true,
+        smartusb::InterlockNvs::read()!=smartusb::BootInterlock::RELEASED||
+        !probe_ota_network_allowed());
+    if(d==T::WARN){c3_consult_result="WARNING";return;}
+    if(d==T::DEFER){c3_consult_result="DEFERRED";return;}
+    if(d!=T::RETURN||now<c3_consult_retry_at)return;
+    c3_consult_retry_at=now+5000;
+    // The existing return path checks unresolved work and exclusively
+    // unmounts. No archiving, no deletion, no forced OTA release.
+    const auto returned=field_return_command();
+    c3_consult_result=returned==FieldReturn::OK?"RETURNED":
+        returned==FieldReturn::FAILED?"RETURN_FAILED":"WORK_BLOCKED";
+    c3_consult_sync();
+}
+static esp_err_t c3_consult_activity(httpd_req_t *req){
+    if(req->content_len||!c3_header(req,"X-C3-Activity","operator"))
+        return c3_reject(req,"400 Bad Request","Explicit operator activity required");
+    c3_consult_sync();
+    if(!c3_consult_active||field_revision!=c3_consult_revision)
+        return c3_reject(req,"409 Conflict","Reload current consultation");
+    const auto now=c3_now();
+    if(c3_consult_activity_at&&now-c3_consult_activity_at<10000)
+        return c3_response(req,"200 OK","RATE_LIMITED");
+    if(!c3_consult_timer.activity(field_revision?field_revision:1,now,true))
+        return c3_reject(req,"409 Conflict","Consultation timer unavailable");
+    c3_consult_activity_at=now;c3_consult_retry_at=0;c3_consult_result="ACTIVE";
+    return c3_response(req,"200 OK","ACTIVITY_ACCEPTED");
+}
+static esp_err_t c3_consult_config_save(httpd_req_t *req){
+    if(!c3_field_admin(req)||!c3_header(req,"Content-Type","application/json"))
+        return c3_reject(req,"403 Forbidden","Admin required");
+    if(ownership.busy()||!c3_consult_config_valid)
+        return c3_reject(req,"409 Conflict","Configuration invalid or storage busy");
+    cJSON *root=field_read_json(req,128);
+    const auto *v=cJSON_GetObjectItemCaseSensitive(root,"minutes");
+    const bool valid=cJSON_IsObject(root)&&cJSON_GetArraySize(root)==1&&cJSON_IsNumber(v)&&
+        v->valuedouble==v->valueint&&v->valueint>=0&&smartusb::c3::next::valid_timeout(unsigned(v->valueint));
+    const unsigned next=valid?unsigned(v->valueint):0;
+    if(root)cJSON_Delete(root);
+    if(!valid)return c3_reject(req,"400 Bad Request","Invalid timeout");
+    if(next!=c3_consult_minutes){
+        nvs_handle_t h;auto e=nvs_open("c3_config",NVS_READWRITE,&h);uint32_t back=UINT32_MAX;
+        if(e==ESP_OK){
+            e=nvs_set_u32(h,"consult_timeout",next);
+            if(e==ESP_OK)e=nvs_commit(h);
+            if(e==ESP_OK)e=nvs_get_u32(h,"consult_timeout",&back);
+            nvs_close(h);
+        }
+        if(e!=ESP_OK||back!=next){c3_consult_config_valid=false;c3_consult_timer.stop();
+            return c3_reject(req,"503 Service Unavailable","Timeout persistence uncertain");}
+        c3_consult_minutes=next;c3_consult_active=false;c3_consult_sync();
+    }
+    return c3_response(req,"200 OK","TIMEOUT_SAVED");
+}
 // Last close checkpoint/result only: no payload, filenames or credentials.
 static const char *c3_close_stage="IDLE",*c3_close_result="NONE";
 static unsigned c3_close_attempts=0;
@@ -123,8 +211,10 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
     const bool outcome_matches=outcome_valid&&!ownership.failed()&&
         (ownership.owner()==Owner::USB_HOST||ownership.owner()==Owner::FIRMWARE);
     const auto &gh=c3_release_pull::last_check;
-    char body[2300]{};
-    const int body_len=snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"storage_recovery_required\":%s,\"storage_recovery_result\":\"%s\",\"fat_audit_reads\":%u,\"fat_audit_ms\":%u,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"clock_ready\":%s,\"local_month\":\"%s\",\"local_date\":\"%s\",\"backup_history_known\":%s,\"backup_through\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"last_close_job\":\"%s\",\"last_close_month\":\"%s\",\"last_close_phase\":\"%s\",\"last_close_matches_card\":%s,\"last_close_uncertain\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"close_nvs_reason\":\"%s\",\"close_nvs_error\":%d,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u,\"github_check\":{\"reason\":\"%s\",\"host\":\"%s\",\"redirects\":%u,\"http\":%d,\"length\":%lld,\"received\":%u,\"api_error\":%d,\"tls_error\":%d,\"tls_code\":%d,\"tls_flags\":%d,\"errno\":%d,\"heap_min\":%u,\"largest_min\":%u,\"elapsed_ms\":%u}}",
+    c3_consult_sync();
+    const auto remaining=c3_consult_timer.remaining(c3_now());
+    char body[2600]{};
+    const int body_len=snprintf(body,sizeof(body),"{\"owner\":\"%s\",\"busy\":%s,\"error\":%s,\"ip\":\"%s\",\"sta_connected\":%s,\"ap_active\":%s,\"network_trial\":%s,\"network_result\":\"%s\",\"experimental_handoff\":%s,\"archive_test\":%s,\"smb_test\":%s,\"secure_admin\":true,\"c3_http\":true,\"maintenance_hold\":%s,\"storage_recovery_required\":%s,\"storage_recovery_result\":\"%s\",\"fat_audit_reads\":%u,\"fat_audit_ms\":%u,\"button_ready\":%s,\"revision\":\"%08lx\",\"consultation_interrupted\":%s,\"pc_workflow\":%s,\"operator_pc_ready\":%s,\"consult_timeout_minutes\":%u,\"consult_remaining_seconds\":%u,\"consult_timer_valid\":%s,\"consult_timer_result\":\"%s\",\"clock_ready\":%s,\"local_month\":\"%s\",\"local_date\":\"%s\",\"backup_history_known\":%s,\"backup_through\":\"%s\",\"backup_result\":\"%s\",\"backup_month\":\"%s\",\"backup_last_verified\":\"%s\",\"backup_last_epoch\":%lu,\"backup_receipt_invalid\":%s,\"last_close_job\":\"%s\",\"last_close_month\":\"%s\",\"last_close_phase\":\"%s\",\"last_close_matches_card\":%s,\"last_close_uncertain\":%s,\"close_stage\":\"%s\",\"close_result\":\"%s\",\"close_attempts\":%u,\"close_nvs_reason\":\"%s\",\"close_nvs_error\":%d,\"reset_reason\":%d,\"http_stack_hwm\":%u,\"heap_free\":%u,\"github_check\":{\"reason\":\"%s\",\"host\":\"%s\",\"redirects\":%u,\"http\":%d,\"length\":%lld,\"received\":%u,\"api_error\":%d,\"tls_error\":%d,\"tls_code\":%d,\"tls_flags\":%d,\"errno\":%d,\"heap_min\":%u,\"largest_min\":%u,\"elapsed_ms\":%u}}",
         owner_name(),ownership.busy()?"true":"false",ownership.failed()?"true":"false",
         ip,sta?"true":"false",ap?"true":"false",c3_trial.active()?"true":"false",
         c3_net_result,runtime_storage_allowed?"true":"false",
@@ -138,7 +228,8 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         c3_split_storage_pending()?"true":"false",c3_storage_recovery_result,c3_fat_audit_reads,c3_fat_audit_ms,c3_button_available?"true":"false",
         static_cast<unsigned long>(field_revision),
         !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false",pc_workflow?"true":"false",
-        c3_pc_operator_ready()?"true":"false",clock?"true":"false",current,today,history_known?"true":"false",backup_through,c3_backup_result,c3_backup_month,last_verified,
+        c3_pc_operator_ready()?"true":"false",c3_consult_minutes,unsigned((remaining+999)/1000),
+        c3_consult_config_valid?"true":"false",c3_consult_result,clock?"true":"false",current,today,history_known?"true":"false",backup_through,c3_backup_result,c3_backup_month,last_verified,
         static_cast<unsigned long>(receipt.epoch),receipt_state==ReceiptState::INVALID?"true":"false",
         outcome_valid?outcome.job.c_str():"",outcome_valid?outcome.month.c_str():"",
         outcome_valid?close_phase_name(outcome.phase):"NONE",outcome_matches?"true":"false",
@@ -426,5 +517,6 @@ static esp_err_t c3_operator_dispatch(httpd_req_t *req){
     if(!strcmp(req->uri,"/api/operator/consult"))return consult_handler(req);
     if(!strcmp(req->uri,"/api/operator/return"))return return_handler(req);
     if(!strcmp(req->uri,"/api/operator/close"))return c3_pc_close(req);
+    if(!strcmp(req->uri,"/api/operator/activity"))return c3_consult_activity(req);
     return c3_reject(req,"403 Forbidden","Unknown operator command");
 }

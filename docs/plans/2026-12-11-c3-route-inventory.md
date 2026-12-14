@@ -42,3 +42,10 @@ Le future route produttive di chiusura/archiviazione/ritorno sono da implementar
 ## Aggiornamento SPEC 05 — recupero storage
 
 `POST /api/admin/storage/recover-test`: admin locale, CSRF, esplicita ispezione offline. Su RELEASED+CONSULTING con identità PC durevole della stessa immagine e OTA READY, unico recupero e ritorno USB dopo verifica/unmount/CLEAN/CID. Su HOLD legacy resta vincolo AP e non rilascia HOLD. Nessun nuovo endpoint; OTA invariata. Lo status distingue `maintenance_hold` da `storage_recovery_required` e `storage_recovery_result`. Nessuna attivazione automatica su FAT non verificato.
+
+
+### SPEC 07 — timeout candidato
+
+- POST `/api/operator/activity`: operatore LAN, challenge monouso, revisione corrente, header `X-C3-Activity: operator`, nessun body; rate limit globale 10 s; non concede ownership.
+- POST `/api/admin/storage/timeout`: admin, CSRF, JSON `{minutes: 0|5|10|15|30|60}`, NVS `c3_config/consult_timeout`, rilettura; default 15 min.
+- GET `/api/status`: minuti, secondi residui, validità e stato timer; polling non rinnova. Ritorno tramite coordinatore esistente, mai archiviazione implicita.

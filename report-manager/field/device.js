@@ -651,8 +651,20 @@ c3RecoveryPanel.innerHTML='<h3>Consultazione interrotta — solo SD di prova</h3
 technicalPanel.append(c3RecoveryPanel);
 const instrumentSettings=settingsSection("Configurazione strumento","Identità usata nell’intestazione del report. Cartella di acquisizione ed estensioni non configurabili in questa build.");
 settingsFields(instrumentSettings,["print-site","print-instrument","print-asset"]);
-const behaviorSettings=settingsSection("Comportamento operativo","L’apertura dell’interfaccia non sospende l’acquisizione. Ritorno automatico per inattività non disponibile; consultazione e ritorno restano limitati alle prove PC autorizzate.");
+const behaviorSettings=settingsSection("Comportamento operativo","L’apertura dell’interfaccia non sospende l’acquisizione. Ritorno automatico configurabile per inattività, senza archiviazione implicita. Consultazione e ritorno restano limitati alle prove PC autorizzate.");
 const buttonNote=document.createElement("p");buttonNote.className="small muted";buttonNote.textContent="Pulsante fisico, se disponibile: pressione breve per risveglio LCD, da 3 a meno di 10 s per ritorno senza archiviare, da 10 s per setup AP. Collaudo fisico ancora necessario.";behaviorSettings.append(buttonNote);
+const consultTimerPanel=document.createElement("div");consultTimerPanel.hidden=true;
+consultTimerPanel.innerHTML='<div class="lab-fields"><label>Ritorno in acquisizione dopo<select id="consult-timeout"><option value="0">Disattivato</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label><button id="consult-timeout-load" type="button" class="btn quiet">Carica valore corrente</button><button id="consult-timeout-save" type="button" class="btn primary" disabled>Salva timeout</button></div><p class="small muted" id="consult-timeout-msg">Caricare il valore corrente. Il timeout non archivia le misure.</p>';
+behaviorSettings.append(consultTimerPanel);
+$("#consult-timeout-load").onclick=()=>{const v=field.status?.consult_timeout_minutes;if([0,5,10,15,30,60].includes(v)){$("#consult-timeout").value=String(v);$("#consult-timeout-msg").textContent="Valore corrente: "+v+" min.";}};
+$("#consult-timeout-save").onclick=async()=>{
+  if(!secureCsrf)return;
+  try{
+    const r=await fetch("/api/admin/storage/timeout",{method:"POST",headers:{...testAdminHeaders(),"Content-Type":"application/json"},body:JSON.stringify({minutes:Number($("#consult-timeout").value)}),cache:"no-store"});
+    $("#consult-timeout-msg").textContent=r.ok?"Timeout salvato.":r.status+" "+await r.text();void fieldRefresh();
+  }catch(e){$("#consult-timeout-msg").textContent="Salvataggio non confermato: "+e.message;}
+};
+
 const brandingSettings=settingsSection("Personalizzazione aziendale","Nome del laboratorio e posizione del logo fanno parte della configurazione report; immagine del logo temporanea. Tema configurabile non disponibile.");
 settingsFields(brandingSettings,["print-company"]);
 brandingSettings.append($("#print-logo").closest(".lab-files"));
@@ -921,6 +933,8 @@ function secureUiSync(refresh=true){
   if(c3&&host.value==="turb-01")host.value="";
   if(!c3&&!host.value)host.value="turb-01";
   $("#secure-network-help").textContent=c3?"Configurare le credenziali solo dall’AP protetto. Aprire dal PC l’indirizzo IP STA mostrato sul display, accedere e confermare entro 300 s. HTTP locale non cifra il traffico.":"Dopo il collegamento alla rete di prova aprire https://turb-01.local, autenticarsi e confermare dalla STA entro il tempo indicato. L’AP resta attivo a https://192.168.4.1.";
+  consultTimerPanel.hidden=!c3||field.status?.consult_timeout_minutes===undefined;
+  $("#consult-timeout-save").disabled=!secureCsrf||field.status?.consult_timer_valid!==true;
   buttonNote.textContent=c3?"Pulsante: pressione breve per risveglio LCD, da 3 a meno di 5 s nessuna azione, da 5 a meno di 15 s recupero AP, da 15 s recupero admin per 5 minuti al rilascio. Nessuna commutazione USB dal pulsante. Collaudo fisico necessario.":"Pulsante fisico, se disponibile: pressione breve per risveglio LCD, da 3 a meno di 10 s per ritorno senza archiviare, da 10 s per setup AP. Collaudo fisico ancora necessario.";
   networkNotice.querySelector("p").textContent=c3?"Rete locale autorizzata, DHCP e indirizzo IP sul display. Credenziali Wi-Fi configurabili solo da AP protetto. HTTP non cifrato.":secure?"STA persistente protetta su rete autorizzata. DHCP e identità HTTPS stabile; AP di recupero mantenuto. DNS aziendale da configurare esternamente. IP statico, NTP e spegnimento AP automatico non disponibili.":networkNoticeLegacy;
   $("#field-network-form").hidden=secure;networkTestIntro.hidden=secure;
@@ -1390,6 +1404,22 @@ const workspaces=new Map();
 for(const view of [measurements,archiveView]){
   const work=document.createElement("div");work.className="field-workspace";work.append(...view.childNodes);view.append(work);workspaces.set(view,work);
 }
+const consultWarning=document.createElement("div");consultWarning.className="card lab-card";consultWarning.hidden=true;
+consultWarning.innerHTML='<p id="consult-warning-text" role="status"></p><button id="consult-continue" class="btn secondary" type="button">Continua consultazione</button>';
+measurements.prepend(consultWarning);
+let consultActivityAt=0,consultActivityBusy=false;
+async function consultActivity(force=false){
+  if(consultActivityBusy||!c3Mode()||field.owner!=="FIRMWARE"||!field.status?.operator_pc_ready||!field.status?.consult_timeout_minutes)return;
+  const now=Date.now();if(!force&&now-consultActivityAt<10000)return;
+  consultActivityAt=now;consultActivityBusy=true;
+  const revision=field.status.revision;
+  try{const r=await fetch("/api/operator/activity",{method:"POST",headers:{...await c3OperatorHeaders(),"X-Field-Revision":revision,"X-C3-Activity":"operator"},cache:"no-store"});if(!r.ok&&force)fieldMsg(r.status+" "+await r.text());}
+  catch(e){if(force)fieldMsg("Attività non confermata: "+e.message);}
+  finally{consultActivityBusy=false;}
+}
+$("#consult-continue").onclick=()=>void consultActivity(true);
+for(const view of [measurements,archiveView])for(const event of ["input","change","click"])
+  view.addEventListener(event,e=>{if(e.isTrusted&&e.target.closest("button,input,select,textarea"))void consultActivity();});
 const fieldBell=document.createElement("button");fieldBell.className="icon-btn";fieldBell.type="button";fieldBell.setAttribute("aria-label","Notifiche");fieldBell.setAttribute("aria-expanded","false");fieldBell.innerHTML=fieldIcon("bell",22);actions.prepend(fieldBell);
 const fieldNotices=document.createElement("section");fieldNotices.className="notifications card";fieldNotices.hidden=true;fieldNotices.id="field-notices";document.querySelector("#app").append(fieldNotices);
 fieldBell.addEventListener("click",()=>{fieldNotices.hidden=!fieldNotices.hidden;fieldBell.setAttribute("aria-expanded",String(!fieldNotices.hidden));});
@@ -1397,6 +1427,9 @@ fieldNotices.addEventListener("click",e=>{if(e.target.closest("button")){fieldNo
 function fieldSyncView(auto){
   const archiveActive=!archiveView.hidden,view=archiveActive?archiveView:measurements,owner=field.owner,status=field.status;
   const consulting=owner==="FIRMWARE";
+  const seconds=status?.consult_remaining_seconds;
+  consultWarning.hidden=!consulting||!status?.consult_timeout_minutes||!Number.isFinite(seconds)||seconds>60;
+  $("#consult-warning-text").textContent=status?.consult_timer_result==="WORK_BLOCKED"?"Ritorno sospeso: lavoro da verificare.":seconds>0?"Ritorno in acquisizione tra "+seconds+" s, senza archiviare.":"Timeout raggiunto. Attendere la verifica della memoria.";
   if(owner==="USB_HOST")closePending=null;
   closeTest.hidden=!c3Mode()||!status?.pc_workflow;
   closeTest.disabled=!consulting||!!status?.busy||field.commanding||field.loading||(!status?.operator_pc_ready&&!secureCsrf)||(!closePending&&(!field.revision||!state.report));

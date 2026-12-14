@@ -593,6 +593,7 @@ static void c3_tick_work(void *){
     c3_clock_tick();
     probe_ota_tick();
     c3_backup_tick();
+    c3_consult_tick();
 #endif
     c3_render_network();
     c3_tick_pending.store(false);
@@ -666,6 +667,7 @@ static bool c3_start_setup(){
     network_event_ready=true;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     c3_backup_init();
+    c3_consult_config_load();
 #endif
     if(esp_wifi_start()!=ESP_OK)return false;
     static const C3RouteEntry routes[]={
@@ -702,6 +704,8 @@ static bool c3_start_setup(){
         {"/api/operator/consult",HTTP_POST,c3_operator_dispatch},
         {"/api/operator/return",HTTP_POST,c3_operator_dispatch},
         {"/api/operator/close",HTTP_POST,c3_operator_dispatch},
+        {"/api/operator/activity",HTTP_POST,c3_operator_dispatch},
+        {"/api/admin/storage/timeout",HTTP_POST,c3_consult_config_save},
         {"/api/field/list",HTTP_GET,field_list_handler},{"/api/field/file",HTTP_GET,field_file_handler},
         {"/api/field/archive-test",HTTP_POST,field_archive_test_handler},
         {"/api/field/close-test",HTTP_POST,c3_pc_close},
