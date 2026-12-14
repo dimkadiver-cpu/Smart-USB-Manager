@@ -17,7 +17,8 @@ struct Source {
     bool (*read)(void *,uint32_t,uint8_t *)=nullptr;
     void *context=nullptr;
 };
-constexpr uint32_t max_clusters=1048576, max_reads=65536;
+constexpr uint32_t max_clusters=1048576, max_reads=65536, max_probe_reads=4096;
+struct ProbeResult { Result result=Result::INCONSISTENT; bool pc_marker=false, work_pending=false; };
 constexpr size_t name_slots=4096, max_names=name_slots/2, max_depth=12;
 inline uint16_t le16(const uint8_t *p){return uint16_t(p[0])|(uint16_t(p[1])<<8);}
 inline uint32_t le32(const uint8_t *p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);}
@@ -26,6 +27,57 @@ inline bool eoc(uint32_t v){return v>=0x0ffffff8u&&v<=0x0fffffffu;}
 class Auditor {
 public:
     explicit Auditor(Source s):source_(s){}
+    // Limited clean-path inspection: actual FAT32 geometry, clean flags,
+    // marker content and transaction directories. Not a complete FAT audit.
+    ProbeResult probe(){
+        read_limit_=max_probe_reads;
+        if(!source_.read||!source_.sectors||source_.sectors>0xffffffffull)return {Result::UNSUPPORTED,false,false};
+        if(!geometry())return {result_,false,false};
+        uint32_t first=0,second=0;
+        if(!fat(0,first)||!fat(1,second))return {result_,false,false};
+        if(first!=(0x0fffff00u|media_)||second!=0x0fffffffu)return {Result::INCONSISTENT,false,false};
+        Entry marker,work,cleanup,field;
+        if(!scan(root_,0,[&](const char *a,const char *n,const Entry &e){
+            return capture(a,n,e,"C3-PC-TEST.txt",marker)&&capture(a,n,e,".smartusb-work",work)&&
+                capture(a,n,e,".smartusb-cleanup",cleanup)&&capture(a,n,e,"FieldTest",field);
+        }))return {result_,false,false};
+        bool marked=false;
+        if(marker.found&&!literal(marker,"SMARTUSB-C3-PC-TEST\n",marked))return {result_,false,false};
+        bool pending=cleanup.found;
+        if(work.found){
+            if(!work.dir)return {Result::INCONSISTENT,false,false};
+            if(!scan(work.first,root_,[&](const char *,const char *,const Entry &){pending=true;return true;}))
+                return {result_,false,false};
+        }
+        if(field.found){
+            if(!field.dir)return {Result::INCONSISTENT,false,false};
+            Entry fieldwork;
+            if(!scan(field.first,root_,[&](const char *a,const char *n,const Entry &e){return capture(a,n,e,"work",fieldwork);}))
+                return {result_,false,false};
+            if(fieldwork.found){
+                if(!fieldwork.dir)return {Result::INCONSISTENT,false,false};
+                // Completed isolated FieldTest jobs may remain as evidence.
+                // Inspect their markers; never treat an unfinished job as safe.
+                std::unique_ptr<Entry[]> jobs(new(std::nothrow) Entry[256]);
+                if(!jobs)return {Result::RESOURCE_LIMIT,false,false};
+                size_t count=0;
+                if(!scan(fieldwork.first,field.first,[&](const char *a,const char *n,const Entry &e){
+                    const char *name=*n?n:a;
+                    if(!e.dir||!hex_job(name)){pending=true;return true;}
+                    if(count>=256)return fail(Result::RESOURCE_LIMIT);
+                    jobs[count++]=e;return true;
+                }))return {result_,false,false};
+                for(size_t i=0;i<count;++i){
+                    Entry ready,done;bool r=false,d=false;
+                    if(!scan(jobs[i].first,fieldwork.first,[&](const char *a,const char *n,const Entry &e){
+                        return capture(a,n,e,"ready",ready)&&capture(a,n,e,"done",done);
+                    })||!literal(ready,"READY\n",r)||!literal(done,"DONE\n",d))return {result_,false,false};
+                    if(!r||!d)pending=true;
+                }
+            }
+        }
+        return {Result::VERIFIED,marked,pending};
+    }
     Result run(){
         if(!source_.read||!source_.sectors||source_.sectors>0xffffffffull)return Result::UNSUPPORTED;
         if(!geometry())return result_;
@@ -47,6 +99,7 @@ public:
         return Result::VERIFIED;
     }
 private:
+    struct Entry { bool found=false,dir=false;uint32_t first=0,size=0; };
     struct Frame {
         uint32_t start=0,parent=0,cluster=0,slot=0;
         bool end=false,dot=false,dotdot=false,label=false;
@@ -55,7 +108,7 @@ private:
     Result result_=Result::INCONSISTENT;
     uint32_t base_=0,reserved_=0,fat_sectors_=0,spc_=0,clusters_=0,last_=0,root_=0,media_=0;
     uint64_t data_=0;
-    uint32_t reads_=0;
+    uint32_t reads_=0,read_limit_=max_reads;
     alignas(4) uint8_t sector_[512]{},mirror_[512]{},dir_[512]{},fat_[512]{};
     uint32_t fat_cached_=0xffffffffu,dir_cached_=0xffffffffu;
     std::unique_ptr<uint8_t[]> used_;
@@ -68,7 +121,7 @@ private:
     bool fail(Result r=Result::INCONSISTENT){result_=r;return false;}
     bool read(uint64_t lba,uint8_t *out){
         if(lba>=source_.sectors||lba>0xffffffffull)return fail();
-        if(++reads_>max_reads)return fail(Result::RESOURCE_LIMIT);
+        if(++reads_>read_limit_)return fail(Result::RESOURCE_LIMIT);
         return source_.read(source_.context,uint32_t(lba),out)||fail(Result::IO_ERROR);
     }
     static bool bpb_candidate(const uint8_t *p){
@@ -222,6 +275,75 @@ private:
         if(!n||out[n-1]==' '||out[n-1]=='.')return fail();
         out[n]=0;return true;
     }
+    static bool hex_job(const char *n){
+        if(std::strlen(n)!=8)return false;
+        for(;*n;++n)if(!((*n>='0'&&*n<='9')||(upper(*n)>='A'&&upper(*n)<='F')))return false;
+        return true;
+    }
+    bool capture(const char *alias,const char *name,const Entry &e,const char *target,Entry &out){
+        if(!equal_fold(alias,target)&&(!*name||!equal_fold(name,target)))return true;
+        if(out.found)return fail();
+        out=e;return true;
+    }
+    bool literal(const Entry &e,const char *expected,bool &match){
+        match=false;const size_t n=std::strlen(expected);
+        if(!e.found||e.dir||e.size!=n)return true;
+        if(!valid_cluster(e.first)||n>512)return fail();
+        uint32_t next=0;if(!fat(e.first,next))return false;
+        if(!eoc(next))return fail();
+        if(!read(data_+uint64_t(e.first-2)*spc_,sector_))return false;
+        match=std::memcmp(sector_,expected,n)==0;return true;
+    }
+    template<class Visitor> bool scan(uint32_t start,uint32_t parent,Visitor visit){
+        if(!valid_cluster(start))return fail();
+        std::array<uint32_t,128> visited{};
+        size_t count=0,entries=0;
+        bool end=false,dot=false,dotdot=false,label=false;
+        lfn_count_=lfn_next_=0;
+        uint32_t cluster=start;
+        for(;;){
+            if(!valid_cluster(cluster))return fail();
+            for(size_t i=0;i<count;++i)if(visited[i]==cluster)return fail();
+            if(count>=visited.size())return fail(Result::RESOURCE_LIMIT);
+            visited[count++]=cluster;
+            if(!end)for(uint32_t sector=0;sector<spc_&&!end;++sector){
+                if(!read(data_+uint64_t(cluster-2)*spc_+sector,dir_))return false;
+                for(unsigned slot=0;slot<16;++slot){
+                    const auto *e=dir_+slot*32;
+                    if(++entries>max_names)return fail(Result::RESOURCE_LIMIT);
+                    if(e[0]==0){if(lfn_count_)return fail();end=true;break;}
+                    if(e[0]==0xe5){if(lfn_count_)return fail();continue;}
+                    const uint8_t attr=e[11];
+                    if(attr==0x0f){if(!long_entry(e))return false;continue;}
+                    if(attr&0xc0)return fail();
+                    const uint32_t first=(uint32_t(le16(e+20))<<16)|le16(e+26),size=le32(e+28);
+                    if(attr&8){
+                        if(attr!=8||parent||label||first||size||lfn_count_)return fail();
+                        label=true;continue;
+                    }
+                    const bool d=dot_name(e,false),dd=dot_name(e,true);
+                    if(d||dd){
+                        if(!parent||lfn_count_||attr!=0x10||size)return fail();
+                        if(d){if(dot||dotdot||first!=start)return fail();dot=true;}
+                        else{
+                            if(!dot||dotdot||(first!=parent&&!(parent==root_&&first==0)))return fail();
+                            dotdot=true;
+                        }
+                        continue;
+                    }
+                    if(parent&&(!dot||!dotdot))return fail();
+                    char alias[13]{},name[256]{};
+                    if(!short_name(e,alias)||!consume_long(e,name))return false;
+                    const bool is_dir=(attr&0x10)!=0;
+                    if(is_dir?size||!valid_cluster(first):size?!valid_cluster(first):first!=0)return fail();
+                    if(!visit(alias,name,Entry{true,is_dir,first,size}))return false;
+                }
+            }
+            uint32_t next=0;if(!fat(cluster,next))return false;
+            if(eoc(next))return (!lfn_count_&&(!parent||(dot&&dotdot)))||fail();
+            cluster=next;
+        }
+    }
     bool walk(){
         size_t depth=1;frames_[0]={root_,0,root_,0,false,false,false,false};
         if(!mark(root_))return false;
@@ -276,4 +398,5 @@ private:
     }
 };
 inline Result verify(Source s){Auditor auditor(s);return auditor.run();}
+inline ProbeResult inspect_clean(Source s){Auditor auditor(s);return auditor.probe();}
 }

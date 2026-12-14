@@ -35,6 +35,17 @@ struct Image {
         std::memcpy(out,im.at(n),512);return true;
     }
     Result check(){return verify({bytes.size()/512,reader,this});}
+    ProbeResult probe(){return inspect_clean({bytes.size()/512,reader,this});}
+    static void lfn(uint8_t *e,const char *name,const uint8_t *alias){
+        const size_t n=std::strlen(name);const unsigned parts=unsigned((n+12)/13);
+        uint8_t checksum=0;for(unsigned i=0;i<11;++i)checksum=uint8_t((checksum>>1)|((checksum&1u)<<7))+alias[i];
+        constexpr unsigned offsets[]={1,3,5,7,9,14,16,18,20,22,24,28,30};
+        for(unsigned k=0;k<parts;++k){
+            const unsigned ordinal=parts-k;auto *p=e+32*k;std::memset(p,0,32);
+            p[0]=uint8_t(ordinal|(k?0:0x40));p[11]=0x0f;p[13]=checksum;
+            for(unsigned i=0;i<13;++i){const size_t at=(ordinal-1)*13+i;w16(p+offsets[i],at<n?uint16_t(name[at]):at==n?0:0xffff);}
+        }
+    }
 };
 int main(){
     Image im;
@@ -66,5 +77,26 @@ int main(){
     w16(longentry+1,0x00e9);assert(im.check()==Result::UNSUPPORTED);
     Image partitioned(2048);assert(partitioned.check()==Result::VERIFIED);
     partitioned.at(0)[466]=0x0c;assert(partitioned.check()==Result::UNSUPPORTED);
-    std::puts("PASS read-only bounded FAT32 audit: mirrored allocation, tree, names, IO and unsupported layouts");
+    Image clean;
+    auto p=clean.probe();assert(p.result==Result::VERIFIED&&!p.pc_marker&&!p.work_pending);
+    clean.fat(1,0x07ffffff);assert(clean.probe().result==Result::INCONSISTENT);clean.fat(1,0x0fffffff);
+    auto *root=clean.cluster(2);
+    Image::entry(root+128,"C3-PC-~1TXT",0x20,6,20);
+    Image::lfn(root+64,"C3-PC-TEST.txt",root+128);
+    clean.fat(6,0x0fffffff);
+    std::memcpy(clean.cluster(6),"SMARTUSB-C3-PC-TEST\n",20);
+    p=clean.probe();assert(p.result==Result::VERIFIED&&p.pc_marker&&!p.work_pending);
+    clean.cluster(6)[0]='X';p=clean.probe();assert(p.result==Result::VERIFIED&&!p.pc_marker);
+    clean.cluster(6)[0]='S';
+    Image::entry(root+224,"SMARTU~1   ",0x10,7,0);
+    Image::lfn(root+160,".smartusb-work",root+224);
+    clean.fat(7,0x0fffffff);
+    Image::entry(clean.cluster(7),".          ",0x10,7,0);
+    Image::entry(clean.cluster(7)+32,"..         ",0x10,0,0);
+    p=clean.probe();assert(p.result==Result::VERIFIED&&p.pc_marker&&!p.work_pending);
+    Image::entry(clean.cluster(7)+64,"ABCDEF01   ",0x10,8,0);
+    clean.fat(8,0x0fffffff);
+    p=clean.probe();assert(p.result==Result::VERIFIED&&p.work_pending);
+    clean.fat(7,7);assert(clean.probe().result==Result::INCONSISTENT);
+    std::puts("PASS read-only bounded FAT32 audit and clean-path inspection: mirrored allocation, tree, names, marker and pending work");
 }
