@@ -69,7 +69,32 @@ static void test_recovery_matrix(){
     assert(!storage_boot_allowed(StorageGuard::CONSULTING));
 }
 
+static void offline_ota_matrix(){
+    OfflineOtaFacts f;
+    assert(!offline_ota_entry(f));
+    f.interlock=BootInterlock::RELEASED;f.guard=StorageGuard::CLEAN;f.ota=BootDisposition::READY;
+    f.expected_absent=f.terminal_trial=f.stage_idle=true;
+    f.storage_unavailable=f.controller_quiescent=f.host_never_exposed=true;
+    f.owner_none=f.msc_absent=f.fat_unmounted=f.no_known_work=true;
+    assert(offline_ota_entry(f));
+    for(auto member:{&OfflineOtaFacts::expected_absent,&OfflineOtaFacts::terminal_trial,
+                     &OfflineOtaFacts::stage_idle,&OfflineOtaFacts::storage_unavailable,
+                     &OfflineOtaFacts::controller_quiescent,&OfflineOtaFacts::host_never_exposed,
+                     &OfflineOtaFacts::owner_none,&OfflineOtaFacts::msc_absent,
+                     &OfflineOtaFacts::fat_unmounted,&OfflineOtaFacts::no_known_work}){
+        auto bad=f;bad.*member=false;assert(!offline_ota_entry(bad));
+    }
+    for(auto member:{&OfflineOtaFacts::busy,&OfflineOtaFacts::fault,&OfflineOtaFacts::storage_allowed}){
+        auto bad=f;bad.*member=true;assert(!offline_ota_entry(bad));
+    }
+    for(auto guard:{StorageGuard::ABSENT,StorageGuard::INVALID,StorageGuard::CONSULTING}){
+        auto bad=f;bad.guard=guard;assert(!offline_ota_entry(bad));
+    }
+    auto bad=f;bad.interlock=BootInterlock::HOLD;assert(!offline_ota_entry(bad));
+    bad=f;bad.ota=BootDisposition::PENDING_UPDATE;assert(!offline_ota_entry(bad));
+}
 int main(){
+    offline_ota_matrix();
     assert(!storage_boot_allowed(StorageGuard::ABSENT));
     assert(storage_boot_allowed(decode_storage_guard(storage_clean)));
     assert(!storage_boot_allowed(decode_storage_guard(storage_consulting)));
