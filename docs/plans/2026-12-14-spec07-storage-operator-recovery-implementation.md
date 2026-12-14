@@ -67,3 +67,6 @@ Criterio di completamento: acquisizione e consultazione senza login su SD FAT32 
 ## Stato implementativo candidato — 14/12/2026
 
 Codice fino a `2f529aa40c7a6208bf3d503e1489a0c8d4810434`: P1/P2 parzialmente integrati (ricevuta locale, recovery e probe FAT32, accesso operatore PC senza CID, timer e bozza browser). Scelta localStorage con prova byte esatta per HTTP locale, limite 1 MiB/24 h; test dedicati e limiti hardware da verificare. CI e gate in HANDOFF. P0/P3/P4 fisici NOT-RUN; non spuntare le checklist complete. Compatibilità rollback ancora bloccante. Nessuna autorizzazione a flash/produzione.
+
+
+Review successiva: commit `35087c3` e `fb092eb` (recovery VALID/ACK e prova coppia esatta). Vedere [checklist integrata PC_TEST_ONLY](2026-12-14-spec06-07-integrated-pc-validation.md). CI del precedente candidato 8f3760d 9/9 PASS; verificare nuove CI. Compatibilità legacy non attestata; A baseline nuova, B con predecessor esatto soltanto per collaudo controllato. Tutti i gate fisici NOT-RUN.

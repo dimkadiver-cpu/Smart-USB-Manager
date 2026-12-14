@@ -67,3 +67,6 @@ Monitor Web in Impostazioni → Firmware integrato e browser CI success. Policy 
 ## Aggiornamento implementazione — commit `8f3760d`
 
 Record durevole, protezione slot, blocco OTA durante prova, self-test tecnico automatico bounded, ACK in HOLD, azioni admin accept/restore e interfaccia sono integrati nel candidato. Il registro predecessori è vuoto: prova funzionale completa e restore rimangono inibiti fino alla prova di compatibilità esatta. La modalità ristretta con accettazione esplicita senza rollback è eccezionale, non il percorso operativo target. Browser CI success, native-tests success; restanti job firmware ancora in corso all'ultima lettura. Gate hardware/compatibilità NOT-RUN; non installare, pubblicare o fare merge. Dettagli nel [HANDOFF](../HANDOFF.md).
+
+
+Review successiva: commit `35087c3` e `fb092eb` (recovery VALID/ACK e prova coppia esatta). Vedere [checklist integrata PC_TEST_ONLY](2026-12-14-spec06-07-integrated-pc-validation.md). CI del precedente candidato 8f3760d 9/9 PASS; verificare nuove CI. Compatibilità legacy non attestata; A baseline nuova, B con predecessor esatto soltanto per collaudo controllato. Tutti i gate fisici NOT-RUN.

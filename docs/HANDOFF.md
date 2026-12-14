@@ -1,3 +1,11 @@
+## 14/12/2026 — Review finale candidata e preparazione collaudo PC
+
+- CI codice `8f3760d`: firmware [49281308304](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49281308304) e browser [49281308383](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49281308383) tutti success (9/9).
+- `35087c3`: recovery automatico dopo cut VALID/ACK, riconciliazione stale PREPARED lasciato da legacy solo con nuovo candidato PENDING verificato e precedente identico; test NVS e policy. Native job success, workflow [49283985955](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49283985955) ancora in corso all'ultima lettura.
+- `fb092eb` ultimo codice: diagnostica record precedente/candidato (slot, bytes, SHA-256), UI e test browser. CI [firmware](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49284071125) e [browser](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49284071278) avviate; verificare esito prima di build.
+- Confronto sorgente release legacy 2cbc979: dipendenza CID, cleanup e assenza record trial incompatibili con promessa di rollback dopo scritture SPEC 07. Non presumere versione installata. Lista compatibilità rimane vuota. A = candidato integrato già esistente, non nuovo sviluppo parallelo; A→B solo dopo manifest reale A e collaudo coppia esatta su PC. Primo A ristretto in HOLD e accettazione eccezionale solo su dati sacrificabili; niente rollback applicativo promesso al legacy.
+- [Checklist integrata PC_TEST_ONLY](plans/2026-12-14-spec06-07-integrated-pc-validation.md) pronta: comando build locale, prove A1–A10/B1–B8, evidenze, prerequisiti e stop. Nessun collaudo fisico eseguito, nessuna firma reale/flash/release/merge. HTTPS non risolto. Non usare TL2310 produttivo.
+
 ## 14/12/2026 — SPEC 06: ciclo OTA candidato integrato
 
 Branch `feature/github-release-ota`, ultimo codice `8f3760d1a16336b4f9dc58faab54804aef89a889`. **Non installare sul TL2310, non pubblicare release, non firmare con chiavi reali e non fare merge main: gate compatibilità e prove fisiche ancora aperti.**
