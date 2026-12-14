@@ -1991,7 +1991,8 @@ $("#release-ota-check").addEventListener("click",()=>void secureExclusive(async(
   const r=await secureRequest("/api/admin/firmware/release-check","POST",undefined,undefined,{},45000);
   if(!r.ok){
     const reason=await r.text();
-    $("#release-ota-info").textContent=reason==="TLS_CLOCK_REQUIRED"?"Ora NTP non confermata: download HTTPS non disponibile. Usare il BIN manuale.":"Release non raggiungibile o non valida. Caricamento manuale disponibile.";
+    const detail=reason.startsWith("RELEASE_UNAVAILABLE_OR_INVALID | ")?reason.slice("RELEASE_UNAVAILABLE_OR_INVALID | ".length,480):"";
+    $("#release-ota-info").textContent=reason==="TLS_CLOCK_REQUIRED"?"Ora NTP non confermata: download HTTPS non disponibile. Usare il BIN manuale.":"Release non raggiungibile o non valida. Caricamento manuale disponibile."+(detail?" Diagnostica: "+detail:"");
     return;
   }
   const m=await r.json();
