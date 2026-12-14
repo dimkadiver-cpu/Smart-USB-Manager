@@ -1539,13 +1539,21 @@ const yearSelect=archiveSummary.querySelector("select");
 const searchMonth=$("#archive-month").closest("label");
 $("#archive-search").insertBefore(searchMonth,$("#archive-search").querySelector("button"));
 $("#archive-status").before(archiveSummary);
-searchCard.after(archiveSummary,$("#archive-status"),archiveMonths);
+searchCard.classList.add("archive-search-compact");searchCard.querySelector(".card-head").hidden=true;
+const archiveBrowser=document.createElement("div");archiveBrowser.className="archive-browser";
+const archiveTree=document.createElement("div");archiveTree.className="archive-tree";
+archiveTree.append(archiveSummary,$("#archive-status"),archiveMonths);
+archiveBrowser.append(archiveTree,$("#archive-preview"));searchCard.after(archiveBrowser);
 archiveListCard.hidden=true;archiveListCard.style.display="none";
 const archiveRead=$("#field-archive");archiveRead.className="btn quiet";archiveRead.innerHTML=fieldIcon("refresh")+'<span>Rileggi archivio</span>';
 archiveSummary.querySelector(".archive-actions").append(archiveRead);
 fieldArchive.remove();
 const originalDrawArchive=drawArchiveFiles;
-let openFieldMonths=new Set();
+const openFieldMonths=new Set(),openFieldYears=new Set(),openFieldOriginals=new Set();
+let archiveTreeInitialized=false;
+function rememberTree(set,selector,key){
+  for(const d of archiveMonths.querySelectorAll(selector)){if(d.open)set.add(d.dataset[key]);else set.delete(d.dataset[key]);}
+}
 drawArchiveFiles=function(){
   originalDrawArchive(); // local core tests/legacy adapter retain its original table
   const years=[...new Set(archiveState.entries.map(e=>e.month.slice(0,4)))].sort().reverse();
@@ -1554,21 +1562,61 @@ drawArchiveFiles=function(){
   yearSelect.value=years.includes(old)?old:"all";
   const months=[...new Set(archiveState.entries.map(e=>e.month))].sort().reverse().filter(m=>yearSelect.value==="all"||m.startsWith(yearSelect.value));
   $("#field-month-count").textContent=months.length+" mesi";
-  const hadMonths=archiveMonths.querySelector("details");
-  if(hadMonths)openFieldMonths=new Set([...archiveMonths.querySelectorAll("details[open]")].map(d=>d.dataset.month));
-  const entryActions=e=>'<div class="archive-file-actions"><button class="btn quiet" data-archive-open="'+esc(e.path)+'">'+fieldIcon("eye")+' Apri</button><button class="btn quiet" data-archive-download="'+esc(e.path)+'">'+fieldIcon("download")+' Scarica</button></div>';
-  archiveMonths.innerHTML=months.length?months.map((m,i)=>{
+  rememberTree(openFieldYears,"details[data-year]","year");
+  rememberTree(openFieldMonths,"details[data-month]","month");
+  rememberTree(openFieldOriginals,"details[data-original-month]","originalMonth");
+  if(!archiveTreeInitialized&&months.length){openFieldYears.add(months[0].slice(0,4));openFieldMonths.add(months[0]);archiveTreeInitialized=true;}
+  if(!archiveState.entries.length){archiveTreeInitialized=false;openFieldYears.clear();openFieldMonths.clear();openFieldOriginals.clear();}
+  const entryActions=e=>'<div class="archive-file-actions"><button class="btn quiet" data-archive-open="'+esc(e.path)+'" title="Apri CSV">'+fieldIcon("eye")+' <span>Apri</span></button><button class="btn quiet" data-archive-download="'+esc(e.path)+'" title="Scarica CSV">'+fieldIcon("download")+' <span>Scarica</span></button></div>';
+  const monthMarkup=m=>{
     const entries=archiveState.entries.filter(e=>e.month===m),cumulative=entries.find(e=>e.kind==="cumulative"),raw=entries.filter(e=>e.kind==="raw");
-    const name=new Intl.DateTimeFormat("it-IT",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(m+"-01T00:00:00Z"));
-    return '<details class="card month-card" data-month="'+esc(m)+'" '+(openFieldMonths.has(m)||!hadMonths&&!openFieldMonths.size&&i===0?"open":"")+'><summary class="month-toggle"><div class="folder-icon">'+fieldIcon("folder",25)+'</div><div><strong>'+esc(name)+'</strong><small>'+raw.length+' CSV originali · '+(cumulative?"Cumulativo disponibile":"Cumulativo assente")+'</small></div><div class="month-tail"><span class="pill neutral"><i></i>Locale</span>'+fieldIcon("down",20)+'</div></summary><div class="month-body">'+(cumulative?'<div class="monthly-file"><div class="file-type">'+fieldIcon("table",23)+'</div><div class="grow"><strong>'+esc(cumulative.name)+'</strong><small>Cumulativo elaborato</small></div>'+entryActions(cumulative)+'</div>':'<p class="muted small">Nessun cumulativo disponibile.</p>')+'<div class="eyebrow session-label">ORIGINALI</div>'+raw.map(e=>'<div class="session-file"><span class="file-label">'+fieldIcon("file",17)+esc(e.name)+'</span>'+entryActions(e)+'</div>').join("")+'</div></details>';
-  }).join(""):'<div class="card empty-small">'+fieldIcon("archive",28)+'<strong>Nessun archivio disponibile</strong></div>';
+    const name=new Intl.DateTimeFormat("it-IT",{month:"long",timeZone:"UTC"}).format(new Date(m+"-01T00:00:00Z"));
+    return '<details class="month-card" data-month="'+esc(m)+'" '+(openFieldMonths.has(m)?"open":"")+'><summary class="month-toggle">'+fieldIcon("folder",20)+' <strong>'+esc(name)+'</strong><span class="muted small">'+entries.length+' CSV</span>'+fieldIcon("down",16)+'</summary><div class="month-body">'+(cumulative?'<div class="monthly-file"><div class="file-type">'+fieldIcon("table",18)+'</div><div class="grow"><strong>'+esc(cumulative.name)+'</strong><small>Cumulativo elaborato</small></div>'+entryActions(cumulative)+'</div>':'<p class="muted small">Nessun cumulativo disponibile.</p>')+(raw.length?'<details class="archive-originals" data-original-month="'+esc(m)+'" '+(openFieldOriginals.has(m)?"open":"")+'><summary class="month-toggle">'+fieldIcon("folder",18)+' <strong>Originali</strong><span class="muted small">'+raw.length+'</span>'+fieldIcon("down",16)+'</summary>'+raw.map(e=>'<div class="session-file"><span class="file-label">'+fieldIcon("file",17)+esc(e.name)+'</span>'+entryActions(e)+'</div>').join("")+'</details>':"")+'</div></details>';
+  };
+  archiveMonths.innerHTML=months.length?[...new Set(months.map(m=>m.slice(0,4)))].map(y=>'<details class="card archive-year" data-year="'+esc(y)+'" '+(openFieldYears.has(y)?"open":"")+'><summary class="month-toggle">'+fieldIcon("folder",21)+' <strong>'+esc(y)+'</strong><span class="muted small">'+months.filter(m=>m.startsWith(y)).length+' mesi</span>'+fieldIcon("down",16)+'</summary><div class="archive-year-body">'+months.filter(m=>m.startsWith(y)).map(monthMarkup).join("")+'</div></details>').join(""):'<div class="card empty-small">'+fieldIcon("archive",28)+'<strong>Nessun archivio disponibile</strong></div>';
+};
+archiveRevealPath=path=>{
+  const entry=archiveState.entries.find(e=>e.path===path);if(!entry)return;
+  const month=entry.month,year=month.slice(0,4);
+  if(yearSelect.value!=="all"&&yearSelect.value!==year){yearSelect.value=year;drawArchiveFiles();}
+  const yearNode=archiveMonths.querySelector('details[data-year="'+year+'"]'),monthNode=archiveMonths.querySelector('details[data-month="'+month+'"]');
+  if(yearNode)yearNode.open=true;if(monthNode)monthNode.open=true;
+  if(entry.kind==="raw"){const folder=monthNode?.querySelector(".archive-originals");if(folder)folder.open=true;}
+  for(const button of archiveMonths.querySelectorAll("[data-archive-open]"))button.closest(".monthly-file,.session-file")?.classList.toggle("archive-selected",button.dataset.archiveOpen===path);
 };
 yearSelect.addEventListener("change",drawArchiveFiles);
-archiveMonths.addEventListener("click",e=>{const b=e.target.closest("[data-archive-open],[data-archive-download]");if(!b)return;if(b.dataset.archiveOpen)void openArchivePreview(b.dataset.archiveOpen);else downloadArchive(b.dataset.archiveDownload);});
+archiveMonths.addEventListener("click",e=>{const b=e.target.closest("[data-archive-open],[data-archive-download]");if(!b)return;if(b.dataset.archiveOpen){archiveRevealPath(b.dataset.archiveOpen);void openArchivePreview(b.dataset.archiveOpen);}else downloadArchive(b.dataset.archiveDownload);});
 drawArchiveFiles();
 // Field-only rules: author styles must not override state-driven hidden attributes.
 const operatorStyle=document.createElement("style");
 operatorStyle.textContent="#field-gate[hidden],.field-workspace[hidden],#field-gate-action[hidden],#field-notices[hidden],.lab-notice[hidden]{display:none!important}.field-diagnostic-tools{display:grid;gap:12px;padding:12px}.field-diagnostic-tools .lab-card{margin:0}#field-message:empty,#message:empty,#field-gate-message:empty{display:none}#field-message,#message{margin:0 0 10px}#field-months .month-toggle{cursor:pointer;list-style:none}#field-months .month-toggle::-webkit-details-marker{display:none}#field-months details:not([open]) .month-tail svg{transform:rotate(-90deg)}#field-months .session-file{padding:8px 0;border-top:1px solid var(--line)}";
+operatorStyle.textContent+=`
+.archive-search-compact{padding:10px 14px!important}
+.archive-search-compact .report-tools{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:0}
+.archive-search-compact .report-tools label{min-width:120px;flex:0 1 155px}
+.archive-search-compact .report-tools label.grow{flex:1 1 200px}
+#archive-search-status:empty{display:none}
+#archive-results-wrap{display:none!important}
+.archive-browser{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.archive-tree{min-width:0}
+.archive-browser:has(#archive-preview:not([hidden])){grid-template-columns:minmax(240px,1fr) minmax(0,2fr)}
+.archive-browser #archive-preview{min-width:0;margin:0}
+.archive-browser #archive-preview-body{max-height:55vh;overflow:auto}
+#field-months{display:grid;gap:6px}
+#field-months .archive-year{padding:4px 8px}
+#field-months .month-toggle{display:flex;align-items:center;gap:7px;padding:7px 4px;min-width:0}
+#field-months .month-toggle>strong{flex:1;min-width:0}
+#field-months details:not([open])>summary>svg:last-child{transform:rotate(-90deg)}
+#field-months .archive-year-body,#field-months .month-body,#field-months .archive-originals{margin-left:10px;padding-left:9px;border-left:1px solid var(--line)}
+#field-months .month-card{padding:0}
+#field-months .monthly-file,#field-months .session-file{display:flex;align-items:center;gap:5px;padding:7px 4px;flex-wrap:wrap;min-width:0}
+#field-months .monthly-file .grow,#field-months .session-file .file-label{min-width:0;overflow-wrap:anywhere;flex:1}
+#field-months .archive-file-actions{display:flex;gap:2px;flex-wrap:wrap}
+#field-months .archive-file-actions .btn{padding:4px 6px;min-height:28px;font-size:12px}
+#field-months .archive-selected{background:#e8f1ff;border-radius:6px}
+@media(min-width:701px){.archive-browser:has(#archive-preview:not([hidden])) .archive-file-actions .btn span{display:none}}
+@media(max-width:700px){.archive-browser:has(#archive-preview:not([hidden])){grid-template-columns:minmax(0,1fr)}}
+`;
 document.head.append(operatorStyle);
 // Reuse a single state card in either tab. Its only action is the existing guarded PC consultation.
 const fieldGate=document.createElement("section");fieldGate.className="card hero acquisition-view";fieldGate.id="field-gate";
