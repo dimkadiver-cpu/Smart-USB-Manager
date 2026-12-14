@@ -370,6 +370,15 @@ static Snapshot view_locked(){
             if(s.phase!=Phase::FAILED&&s.phase!=Phase::CANCELED){
                 s.phase=!probe_ota_token[0]&&reconciled!=Phase::IDLE?reconciled:Phase::HOLD_UNKNOWN;
                 if(s.phase==reconciled)s.error=controller_error;
+                // Reconstruct only the confirmed phase from persistent
+                // trial evidence. Do not invent transfer metrics or history.
+                smartusb::c3::TrialRecord trial;
+                if(s.phase==Phase::HOLD_UNKNOWN&&!probe_ota_token[0]&&
+                   smartusb::c3::TrialNvs::read(trial)==smartusb::c3::TrialLoad::VALID&&
+                   (trial.open()||trial.state==smartusb::c3::TrialState::ACCEPTED)&&
+                   trial.candidate.slot==probe_ota_boot.observed.running&&
+                   probe_ota_boot.observed.running_state==smartusb::NativeOtaState::VALID)
+                    s.phase=Phase::CONFIRMED;
                 if(s.phase==Phase::CONFIRMED&&!s.target_version[0])
                     copy_version(s.target_version,s.running_version,sizeof(s.running_version));
             }
@@ -391,6 +400,10 @@ static bool render_lcd(bool show_ap,bool sta){
         ProbeOtaLock lock(0);if(!lock)return false;
         s=view_locked();
     }
+    // A reconciled trial in HOLD is an operator decision, not a transfer.
+    // Keep the IP and persistent PROVA HOLD status visible on the normal LCD.
+    if(!s.active&&s.phase==Phase::CONFIRMED&&
+       probe_ota_boot.disposition==D::READY)return false;
     if(s.phase==Phase::IDLE||s.phase==Phase::RELEASED||
        (s.phase==Phase::HOLD_UNKNOWN&&!s.op_id)||
        (s.phase==Phase::ERROR&&!s.op_id))return false;

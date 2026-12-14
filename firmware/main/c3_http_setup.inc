@@ -162,8 +162,12 @@ static void c3_render_network(){
     static bool previous_ap=false;
     if(previous!=mode||strcmp(previous_ip,ip)||previous_ap!=show_ap){previous=mode;strcpy(previous_ip,ip);previous_ap=show_ap;display_power.activity(now);}
     field_lcd.rotate(device_settings.rotated);
-    const char *sd=ownership.failed()?"SD ERR":c3_trial_pc_only()?"PROVA PC":
-        ownership.owner()==Owner::USB_HOST?"SD HOST":ownership.owner()==Owner::FIRMWARE?"SD FAT":"SD ?";
+    smartusb::c3::TrialRecord trial;
+    const bool trial_open=smartusb::c3::TrialNvs::read(trial)==smartusb::c3::TrialLoad::VALID&&trial.open();
+    const char *sd=ownership.failed()?"SD ERR":
+        ownership.owner()==Owner::USB_HOST?(trial_open?"PROVA USB":"SD HOST"):
+        ownership.owner()==Owner::FIRMWARE?(trial_open?"PROVA FAT":"SD FAT"):
+        trial_open?"PROVA HOLD":"SD ?";
     if(!show_ap||!field_lcd.show_ap_credentials(mode,sd,c3_ap_name,c3_factory.ap_password,ready?ip:nullptr,reset_admin))
         field_lcd.show(mode,ip,sd,network);
     if(field_lcd.pwm_ready())field_lcd.brightness((setup||show_ap)?device_settings.lcd_normal:display_power.brightness(device_settings,now));

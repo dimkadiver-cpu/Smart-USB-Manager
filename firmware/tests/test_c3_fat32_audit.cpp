@@ -52,7 +52,7 @@ struct Image {
 struct Sparse {
     uint32_t base=2048,spc=64,clusters,fatsz,total;
     uint32_t orphan=0,crosslink=0;
-    bool mirror_bad=false;
+    bool mirror_bad=false,cycle=false;
     explicit Sparse(uint32_t c):clusters(c),fatsz((c+2+127)/128),total(32+2*fatsz+c*spc){}
     static bool reader(void *ctx,uint32_t n,uint8_t *o){
         auto &s=*static_cast<Sparse*>(ctx);std::memset(o,0,512);
@@ -65,7 +65,8 @@ struct Sparse {
         if(i>=32&&i<32+2*s.fatsz){
             const auto start=((i-32)%s.fatsz)*128;
             const auto put=[&](uint32_t c,uint32_t v){if(c>=start&&c<start+128)w32(o+4*(c-start),v);};
-            put(0,0x0ffffff8);put(1,0x0fffffff);put(2,0x0fffffff);
+            put(0,0x0ffffff8);put(1,0x0fffffff);put(2,s.cycle?s.clusters:0x0fffffff);
+            if(s.cycle)put(s.clusters,s.clusters);
             put(s.clusters+1,0x0fffffff);
             if(s.orphan)put(s.orphan,0x0fffffff);
             if(s.mirror_bad&&i>=32+s.fatsz)put(s.clusters+1,0);
@@ -89,7 +90,8 @@ int main(){
     assert(verify(distant.source())==Result::VERIFIED);
     distant.orphan=audit_window_clusters+7;assert(verify(distant.source())==Result::INCONSISTENT);distant.orphan=0;
     distant.crosslink=1;assert(verify(distant.source())==Result::INCONSISTENT);distant.crosslink=0;
-    distant.mirror_bad=true;assert(verify(distant.source())==Result::INCONSISTENT);
+    distant.mirror_bad=true;assert(verify(distant.source())==Result::INCONSISTENT);distant.mirror_bad=false;
+    distant.cycle=true;assert(verify(distant.source())==Result::INCONSISTENT);
     Image im;
     assert(im.check()==Result::VERIFIED);
     im.broken=Image::reserved+Image::fatsz;assert(im.check()==Result::IO_ERROR);im.broken=UINT32_MAX;

@@ -597,7 +597,7 @@ static esp_err_t consult_handler(httpd_req_t *req) {
 #endif
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     c3_pc_qualified=fat_card&&smartusb::archive_test::test_marker("/sd",smartusb::archive_test::Mode::PC_WORKFLOW);
-    if(operator_request&&!c3_pc_qualified)
+    if((operator_request||c3_trial_pc_only())&&!c3_pc_qualified)
         return reply(req,"409 Conflict","PC marker changed; no archive; return without writing");
 #endif
     return reply(req, "200 OK", "FAT mounted; experimental only, host cache not certified");

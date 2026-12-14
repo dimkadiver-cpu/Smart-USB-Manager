@@ -117,7 +117,7 @@ private:
     struct Frame {
         uint32_t start=0,parent=0,cluster=0,slot=0;
         bool end=false,dot=false,dotdot=false,label=false;
-        uint32_t chain_steps=1;
+        uint32_t chain_steps=1,cycle_anchor=0,cycle_power=1,cycle_steps=0;
     };
     Source source_;
     Result result_=Result::INCONSISTENT;
@@ -378,7 +378,14 @@ private:
                     if(lfn_count_||(depth>1&&(!f.dot||!f.dotdot)))return fail();
                     --depth;continue;
                 }
-                if(f.chain_steps>=clusters_||!mark(next))return fail();
+                // Brent cycle detection also covers chains outside the
+                // current bitmap window, including cached FAT-only cycles.
+                if(!f.cycle_anchor)f.cycle_anchor=f.cluster;
+                if(next==f.cycle_anchor||f.chain_steps>=clusters_||!mark(next))return fail();
+                if(++f.cycle_steps==f.cycle_power){
+                    f.cycle_anchor=next;f.cycle_steps=0;
+                    if(f.cycle_power<=max_fat32_clusters/2)f.cycle_power*=2;
+                }
                 ++f.chain_steps;
                 f.cluster=next;f.slot=0;continue;
             }
