@@ -101,7 +101,42 @@ function fieldPill(id,value,color){
 document.querySelector(".nav-caption").textContent="";
 document.querySelector(".lab-notice strong").textContent="Versione pre-rilascio — operazioni limitate";
 document.querySelector(".lab-notice p").textContent="Usare solo PC e microSD di prova; consultazione TL2310 non validata. Report e download sono locali. Archiviazione e backup operativi non ancora disponibili.";
-const fieldMsg=t=>{ $("#field-message").textContent=t;const gate=$("#field-gate-message");if(gate)gate.textContent=t; };
+// One transient notification per channel; persistent device state remains in the workspace.
+const fieldToastHistory=[],fieldToastActive=new Map();
+const fieldToastRoot=document.createElement("div");fieldToastRoot.id="field-toasts";
+fieldToastRoot.setAttribute("aria-label","Notifiche recenti");
+document.body.append(fieldToastRoot);
+function fieldToastKind(t){
+  if(/^(?:[45]\d\d\s|errore|rifiutat|impossibile)|non riuscit|non confermat|interrott|fallit|non disponibile|rifiutat/i.test(t))return "error";
+  if(/…$|\.\.\.$|in corso/i.test(t))return "progress";
+  if(/attenzione|verificare|bloccato|richiest/i.test(t))return "warning";
+  if(/riuscit|caricati|completat|salvat|ripristinat|copiato|^2\d\d\s/i.test(t))return "success";
+  return "info";
+}
+function fieldToast(t,channel="field"){
+  t=String(t||"").trim();
+  const old=fieldToastActive.get(channel);
+  if(old?.text===t)return;
+  if(old){clearTimeout(old.timer);old.node.remove();fieldToastActive.delete(channel);}
+  if(!t)return;
+  const kind=fieldToastKind(t),node=document.createElement("div");node.className="field-toast "+kind;
+  node.setAttribute("role",kind==="error"?"alert":"status");
+  const text=document.createElement("span");text.textContent=t;
+  const close=document.createElement("button");close.type="button";close.className="icon-btn neutral-btn";close.setAttribute("aria-label","Chiudi notifica");close.textContent="×";
+  node.append(text,close);
+  (document.querySelector("#field-settings-dialog[open]")||document.body).append(fieldToastRoot);
+  fieldToastRoot.append(node);
+  const dismiss=()=>{clearTimeout(fieldToastActive.get(channel)?.timer);node.remove();if(fieldToastActive.get(channel)?.node===node)fieldToastActive.delete(channel);};
+  close.onclick=dismiss;
+  const duration={success:3000,info:5000,warning:8000,progress:0,error:0}[kind];
+  fieldToastActive.set(channel,{text:t,node,timer:duration?setTimeout(dismiss,duration):null});
+  if(kind!=="progress"){
+    fieldToastHistory.unshift({text:t,kind,time:new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})});
+    if(fieldToastHistory.length>12)fieldToastHistory.pop();
+  }
+}
+const fieldMsg=t=>{ $("#field-message").textContent=t;const gate=$("#field-gate-message");if(gate)gate.textContent=t;fieldToast(t,"field"); };
+message=function(t){$("#message").textContent=t;fieldToast(t,"report");};
 let secureCsrf="",secureOtaToken="",secureStatus=null,secureFirmware=null,secureBusy=false,secureRefreshing=false,secureLoginPending=false;
 const secureMode=()=>field.secureMode===true;
 const c3Mode=()=>field.status?.c3_http===true;
@@ -482,14 +517,29 @@ const settingsDialog=document.createElement("dialog");settingsDialog.id="field-s
 settingsDialog.className="dialog settings-dialog";
 settingsDialog.setAttribute("aria-label","Impostazioni Smart USB Manager");
 settingsDialog.style.cssText="margin:auto;color:var(--text);padding:0;max-width:calc(100vw - 24px)";
-settingsDialog.innerHTML='<div class="dialog-head"><div><div class="eyebrow">AMMINISTRAZIONE</div><h2>Impostazioni</h2></div><button class="icon-btn neutral-btn" id="field-settings-close" type="button" aria-label="Chiudi">'+fieldIcon("close",23)+'</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot"><span class="small muted">Pre-rilascio: usare solo credenziali di prova. Salvataggi separati per report e display; nessun salvataggio globale.</span></div>';
+settingsDialog.innerHTML='<div class="dialog-head"><div><div class="eyebrow">AMMINISTRAZIONE</div><h2>Impostazioni</h2></div><button class="icon-btn neutral-btn" id="field-settings-close" type="button" aria-label="Chiudi">'+fieldIcon("close",23)+'</button></div><div class="settings-grid"><nav class="settings-nav" aria-label="Categorie"></nav><div class="settings-form" id="field-settings-content"></div></div><div class="dialog-foot" id="settings-session-footer" hidden></div>';
 document.body.append(settingsDialog);
 const style=document.createElement("style");
 style.textContent=`
 #field-settings-dialog:not([open]){display:none!important}
 #field-settings-dialog::backdrop{background:#192c40aa}
 #field-settings-dialog [hidden]{display:none!important}
-#field-settings-dialog{max-height:calc(100dvh - 24px);overflow:auto}
+#field-settings-dialog[open]{display:flex;flex-direction:column;width:min(980px,calc(100vw - 24px));height:min(740px,calc(100dvh - 24px));max-height:calc(100dvh - 24px);overflow:hidden}
+#field-settings-dialog[open][data-locked="true"]{width:min(440px,calc(100vw - 24px));height:auto;overflow:auto}
+#field-settings-dialog .dialog-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px}
+#field-settings-dialog .dialog-foot .lab-files{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0;padding:0}
+#field-settings-dialog .settings-form{padding:18px 20px;gap:12px}
+#field-settings-dialog .field-settings-section>h3,#field-settings-dialog .field-settings-section>p{margin:0}
+#field-settings-dialog .field-settings-section .lab-fields{gap:12px;align-items:end}
+#field-settings-dialog #secure-login-form .lab-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#field-settings-dialog #secure-login-form button{width:100%}
+#field-settings-dialog #secure-login-form input{width:100%;box-sizing:border-box}
+#field-settings-dialog .field-settings-section .lab-files{gap:8px;align-items:center}
+#field-toasts{position:fixed;z-index:10000;right:16px;top:16px;width:min(360px,calc(100vw - 32px));display:grid;gap:8px;pointer-events:none}
+.field-toast{pointer-events:auto;background:var(--surface,#fff);color:var(--text,#20334a);border:1px solid var(--line,#d6dee6);border-left:4px solid #2866b5;border-radius:10px;padding:12px;box-shadow:0 6px 20px #192c4029;display:flex;align-items:center;justify-content:space-between;gap:10px;overflow-wrap:anywhere}
+.field-toast.success{border-left-color:#238447}.field-toast.warning{border-left-color:#b17b10}.field-toast.error{border-left-color:#b73333}
+.field-toast .icon-btn{flex:0 0 auto;font-size:20px;min-width:28px;min-height:28px}
+#field-message,#message,#field-gate-message,#secure-admin-msg{display:none!important}
 #field-settings-dialog>.dialog-head,#field-settings-dialog>.dialog-foot,#field-settings-dialog>.lab-fields{flex:0 0 auto;min-width:0}
 #field-settings-dialog .settings-grid{flex:1 1 auto;min-height:0;min-width:0;overflow:hidden;grid-template-rows:minmax(0,1fr)}
 #field-settings-dialog .settings-nav{min-height:0;min-width:0;overflow:auto}
@@ -528,14 +578,14 @@ style.textContent=`
 }
 @media(max-width:480px){#field-settings-dialog .lab-fields{grid-template-columns:minmax(0,1fr)}}
 @media(max-height:460px){
- #field-settings-dialog .settings-grid{flex:0 0 auto;overflow:visible}
- #field-settings-dialog .settings-form,#field-settings-dialog .settings-nav{overflow-y:visible}
+ #field-settings-dialog .settings-form{padding:10px 12px}
+ #field-settings-dialog .dialog-head,#field-settings-dialog .dialog-foot{padding:8px 12px}
 }
 `;
 document.head.append(style);
 const analytic=$("#lab-settings").closest("details"),print=$("#print-company").closest("details");
 const devicePanel=document.createElement("section");devicePanel.className="field-settings-section";
-devicePanel.innerHTML='<h3>Display e LED</h3><p class="small muted">Anteprima grafica della configurazione, non lettura del display fisico.</p><div class="display-preview"><div class="dongle"><div class="metal"></div><div class="device-shell"><div id="dev-lcd-preview" class="lcd" style="--lcd-accent:var(--lcd-neutral);--lcd-brightness:1"><div class="lcd-head"><span>ANTEPRIMA</span><span>LCD</span></div><div class="lcd-title">160 × 80</div><div class="lcd-address" id="dev-preview-level">Caricare</div><div class="lcd-foot">Configurazione</div></div><span id="dev-led-preview" class="device-led neutral" style="opacity:0"></span></div></div><small id="dev-preview-note">Caricare la configurazione dal dispositivo.</small></div><form id="device-form"><fieldset id="dev-fields" disabled style="border:0;margin:0;padding:0;min-width:0"><div class="lab-fields"><label><span><input id="dev-save" type="checkbox"> Risparmio energetico LCD</span></label><label>Timeout display (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità ridotta (%)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Rotazione LCD<select id="dev-rotation"><option value="0">0°</option><option value="180">180°</option></select></label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label><label><span><input id="dev-led-on" type="checkbox"> LED di stato attivo</span></label></div></fieldset><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica configurazione</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva configurazione display</button></div></form><p id="dev-msg" role="status">Caricare prima la configurazione corrente.</p>';
+devicePanel.innerHTML='<h3>Display e LED</h3><p class="small muted">Con il risparmio attivo, display e LED si riattivano al pulsante, al cambio di stato o alla scrittura USB. Il LED si spegne dopo il timeout; impostare luminosità a riposo 0% per spegnere la retroilluminazione.</p><div class="display-preview"><div class="dongle"><div class="metal"></div><div class="device-shell"><div id="dev-lcd-preview" class="lcd" style="--lcd-accent:var(--lcd-neutral);--lcd-brightness:1"><div class="lcd-head"><span>ANTEPRIMA</span><span>LCD</span></div><div class="lcd-title">160 × 80</div><div class="lcd-address" id="dev-preview-level">Caricare</div><div class="lcd-foot">Configurazione</div></div><span id="dev-led-preview" class="device-led neutral" style="opacity:0"></span></div></div><small id="dev-preview-note">Caricare la configurazione dal dispositivo.</small></div><form id="device-form"><fieldset id="dev-fields" disabled style="border:0;margin:0;padding:0;min-width:0"><div class="lab-fields"><label><span><input id="dev-save" type="checkbox"> Risparmio energetico display e LED</span></label><label>Timeout display e LED (s)<input id="dev-timeout" type="number" min="1" max="3600" required></label><label>Luminosità LCD (%)<input id="dev-normal" type="number" min="1" max="100" required></label><label>Luminosità a riposo (0% = spento)<input id="dev-dim" type="number" min="0" max="100" required></label><label>Rotazione LCD<select id="dev-rotation"><option value="0">0°</option><option value="180">180°</option></select></label><label>Luminosità LED (0–31)<input id="dev-led" type="number" min="0" max="31" required></label><label><span><input id="dev-led-on" type="checkbox"> LED di stato attivo</span></label></div></fieldset><div class="lab-files"><button type="button" class="btn secondary" id="dev-load">Carica configurazione</button><button type="submit" class="btn primary" id="dev-store" disabled>Salva configurazione display</button></div></form><p id="dev-msg" role="status">Caricare prima la configurazione corrente.</p>';
 let deviceRevision=null,deviceBusy=false,deviceCapabilities=null;
 function devicePreview(){
   const lcd=$("#dev-lcd-preview"),led=$("#dev-led-preview");
@@ -599,6 +649,7 @@ authBar.append(keyLabel);settingsDialog.querySelector(".dialog-head").after(auth
 const secureAuthPanel=document.createElement("section");secureAuthPanel.className="field-settings-section";secureAuthPanel.hidden=true;secureAuthPanel.style.gridColumn="1/-1";
 secureAuthPanel.innerHTML='<form id="secure-login-form" autocomplete="off"><div class="lab-fields"><label>Credenziale amministrativa<input id="secure-credential" type="password" minlength="64" maxlength="64" pattern="[0-9a-f]{64}" required autocomplete="off"></label><button class="btn primary" type="submit">Accedi</button></div></form><div class="lab-files"><span id="secure-auth-state" class="small muted">Accesso richiesto</span><button id="secure-logout" class="btn secondary" type="button" hidden>Esci</button></div><p id="secure-admin-msg" role="status" class="small muted"></p>';
 authBar.append(secureAuthPanel);
+settingsDialog.querySelector("#settings-session-footer").append(secureAuthPanel.querySelector(".lab-files"));
 // Product categories match the approved mockup; do not expose simulated fields.
 function settingsSection(title,description){
   const node=document.createElement("section");node.className="field-settings-section";
@@ -721,7 +772,7 @@ category(0);
 // HTTPS profile. Session/maintenance tokens live in memory, never in storage.
 const networkNoticeLegacy=networkNotice.querySelector("p").textContent;
 const networkTestIntro=networkPanel.querySelector("p"),networkTestTitle=networkPanel.querySelector("summary");
-const secureMessage=t=>$("#secure-admin-msg").textContent=t;
+const secureMessage=t=>{$("#secure-admin-msg").textContent=t;fieldToast(t,"admin");};
 const otaPhaseLabels={IDLE:"Nessun aggiornamento in corso",HOLD_UNKNOWN:"Manutenzione firmware",PREPARING:"Preparazione",FETCH_MANIFEST:"Verifica manifest",CONNECTING:"Connessione HTTPS",TRANSFERRING:"Trasferimento firmware",VERIFYING:"Verifica del firmware",VERIFIED:"Firmware verificato",REBOOT_SELECTED:"Slot selezionato · riavvio richiesto",PENDING_VERIFY:"Conferma nuovo firmware",CONFIRMED:"Firmware confermato",ROLLED_BACK:"Rollback rilevato",INTERRUPTED:"Aggiornamento interrotto",FAILED:"Aggiornamento non riuscito",CANCELED:"Aggiornamento annullato",CLEANUP_REQUIRED:"Ripristino tecnico richiesto",RELEASED:"Acquisizione ripristinata",BOOTSTRAP_REQUIRED:"Convalida iniziale richiesta",ERROR:"Errore OTA"};
 const otaErrors={RESOURCE:"Risorse non disponibili",TRANSPORT:"Trasferimento o connessione interrotti",CLOCK:"Ora NTP non confermata",GUARD:"Autorizzazione, rete o scadenza non confermate",TIMEOUT:"Tempo massimo raggiunto",MANIFEST:"Manifest non valido o release modificata",WRITE:"Scrittura nello slot non confermata",VERIFY:"Integrità, firma o versione non confermate",CLEANUP:"Chiusura della sessione non confermata",CANCELED:"Annullamento confermato"};
 function otaMonitorAccept(o){
@@ -755,7 +806,11 @@ function otaMonitorAccept(o){
 function settingsAccessSync(){
   const secure=secureMode();
   const readOnly=secure&&!secureCsrf&&otaMonitorReadAllowed&&activeSettingsCategory===firmwareCategory;
-  settingsDialog.querySelector(".settings-grid").hidden=secure&&!secureCsrf&&!readOnly;
+  const locked=secure&&!secureCsrf&&!readOnly;
+  settingsDialog.querySelector(".settings-grid").hidden=locked;
+  settingsDialog.dataset.locked=String(locked);
+  authBar.hidden=secure&&!!secureCsrf;
+  settingsDialog.querySelector("#settings-session-footer").hidden=!secure||!secureCsrf;
   for(const [i,button] of categoryButtons.entries())button.disabled=readOnly&&i!==firmwareCategory;
   secureFirmwarePanel.hidden=!secure||!secureCsrf;
   firmwareUnavailable.hidden=secure;
@@ -1270,29 +1325,28 @@ gear.addEventListener("click",()=>{
   category(0);settingsDialog.showModal();secureUiSync();if(c3Mode())void draftLoad(true);
 });
 $("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
-settingsDialog.addEventListener("close",()=>{gear.focus();});
+settingsDialog.addEventListener("close",()=>{document.body.append(fieldToastRoot);gear.focus();});
 document.querySelector(".nav-caption").textContent="Pre-rilascio";
 // Operator workspace: same DOM controls/core, without engineering panels in the work area.
 const measurements=$("#measurements-view"),archiveView=$("#archive-view");
 const reportCard=$("#report-grid").closest("section"),rawCard=$("#raw-files").closest("details");
 const localImport=$("#csv-input").closest("section"),localMessage=$("#message");
 const diagnosticTools=document.createElement("details");diagnosticTools.className="card lab-config";
-diagnosticTools.innerHTML='<summary>Importazioni ed esportazioni di prova</summary><div class="field-diagnostic-tools"></div>';
+diagnosticTools.innerHTML='<summary>Importazione ed esportazione diagnostica</summary><div class="field-diagnostic-tools"></div>';
 technicalPanel.append(diagnosticTools);
 const toolsBox=diagnosticTools.querySelector("div");
 toolsBox.append(localImport,$("#field-export"),$("#field-originals"),$("#field-raw-exports"));
 const archiveLocal=$("#archive-folder").closest(".lab-files");toolsBox.append(archiveLocal);
 const safety=measurements.querySelector(".lab-notice"),archiveSafety=archiveView.querySelector(".lab-notice");
-safety.querySelector("strong").textContent="Consultazione solo PC";
-safety.querySelector("p").textContent="Non usare sul TL2310. Chiusura e backup disponibili esclusivamente per il collaudo PC autorizzato.";
-archiveSafety.querySelector("strong").textContent="Archivio in sola lettura";
-archiveSafety.querySelector("p").textContent="Consultazione solo PC. Chiusura e backup non autorizzati per uso produttivo.";
+// Presentation only: PC trial restrictions remain enforced by the device
+// and are disclosed in the action confirmations and diagnostics.
+safety.hidden=true;archiveSafety.hidden=true;
 const reportHead=reportCard.querySelector(".card-head"),sectionTitle=reportHead.firstElementChild;
 sectionTitle.classList.add("section-title");
 const titleText=document.createElement("div");titleText.append(...sectionTitle.childNodes);
 sectionTitle.innerHTML=fieldIcon("table");sectionTitle.append(titleText);
 const reportActions=document.createElement("div");reportActions.className="inline-actions";
-const closeTest=document.createElement("button");closeTest.type="button";closeTest.id="c3-close-test";closeTest.className="btn primary";closeTest.textContent="Archivia e torna in acquisizione (PC test)";closeTest.hidden=true;closeTest.disabled=true;
+const closeTest=document.createElement("button");closeTest.type="button";closeTest.id="c3-close-test";closeTest.className="btn primary";closeTest.textContent="Archivia e torna in acquisizione";closeTest.hidden=true;closeTest.disabled=true;
 let closePending=null;
 reportActions.append(closeTest);
 closeTest.addEventListener("click",async()=>{
@@ -1514,7 +1568,7 @@ archiveMonths.addEventListener("click",e=>{const b=e.target.closest("[data-archi
 drawArchiveFiles();
 // Field-only rules: author styles must not override state-driven hidden attributes.
 const operatorStyle=document.createElement("style");
-operatorStyle.textContent="#field-gate[hidden],.field-workspace[hidden],#field-gate-action[hidden],#field-notices[hidden]{display:none!important}.field-diagnostic-tools{display:grid;gap:12px;padding:12px}.field-diagnostic-tools .lab-card{margin:0}#field-message:empty,#message:empty,#field-gate-message:empty{display:none}#field-message,#message{margin:0 0 10px}#field-months .month-toggle{cursor:pointer;list-style:none}#field-months .month-toggle::-webkit-details-marker{display:none}#field-months details:not([open]) .month-tail svg{transform:rotate(-90deg)}#field-months .session-file{padding:8px 0;border-top:1px solid var(--line)}";
+operatorStyle.textContent="#field-gate[hidden],.field-workspace[hidden],#field-gate-action[hidden],#field-notices[hidden],.lab-notice[hidden]{display:none!important}.field-diagnostic-tools{display:grid;gap:12px;padding:12px}.field-diagnostic-tools .lab-card{margin:0}#field-message:empty,#message:empty,#field-gate-message:empty{display:none}#field-message,#message{margin:0 0 10px}#field-months .month-toggle{cursor:pointer;list-style:none}#field-months .month-toggle::-webkit-details-marker{display:none}#field-months details:not([open]) .month-tail svg{transform:rotate(-90deg)}#field-months .session-file{padding:8px 0;border-top:1px solid var(--line)}";
 document.head.append(operatorStyle);
 // Reuse a single state card in either tab. Its only action is the existing guarded PC consultation.
 const fieldGate=document.createElement("section");fieldGate.className="card hero acquisition-view";fieldGate.id="field-gate";
@@ -1556,7 +1610,7 @@ function fieldSyncView(auto){
   if(owner==="USB_HOST")closePending=null;
   closeTest.hidden=!c3Mode()||!status?.pc_workflow;
   closeTest.disabled=!consulting||!!status?.busy||field.commanding||field.loading||(!status?.operator_pc_ready&&!secureCsrf)||(!closePending&&(!field.revision||!state.report));
-  closeTest.textContent=closePending?"Riprova chiusura PC":"Archivia e torna in acquisizione (PC test)";
+  closeTest.textContent=closePending?"Riprova archiviazione":"Archivia e torna in acquisizione";
   for(const work of workspaces.values())work.hidden=!consulting;
   view.prepend(fieldGate);fieldGate.hidden=consulting;
   const acquiring=owner==="USB_HOST"&&!status?.busy&&!field.commanding;
@@ -1568,7 +1622,7 @@ function fieldSyncView(auto){
   $("#field-gate-title").textContent=title;
   $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.storage_recovery_required?"Consultazione interrotta. Verificare la SD di prova offline, quindi usare Impostazioni → Sistema e diagnostica.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Firmware o Sistema e diagnostica, secondo il motivo.":"Verificare lo stato del dispositivo.";
   $("#field-gate-action").hidden=!acquiring;
-  $("#field-consult").textContent=archiveActive?"Accedi all’archivio (solo PC)":"Consulta misure (solo PC)";
+  $("#field-consult").textContent=archiveActive?"Accedi all’archivio":"Consulta misure";
   const recoveryReason={
     FAT32_AUDIT_UNSUPPORTED:"Formato o struttura non supportati dal controllo automatico.",
     FAT32_AUDIT_INCONSISTENT:"Filesystem non coerente: nessuna scrittura automatica.",
@@ -1577,8 +1631,8 @@ function fieldSyncView(auto){
     FAT32_AUDIT_CID_MISMATCH:"La microSD non corrisponde a quella della consultazione.",
     AUTO_RECOVERY_WORK_OR_IDENTITY_BLOCKED:"Lavoro o identità non verificabili; dati conservati."
   }[status?.storage_recovery_result]||"Verifica memoria richiesta.";
-  $("#field-gate-hint").textContent=status?.storage_recovery_required?recoveryReason:acquiring?(status?.operator_pc_ready?"microSD di prova autorizzata. Espulsione sicura Windows obbligatoria. Non usare sul TL2310.":"Solo PC e microSD di prova: espulsione sicura Windows obbligatoria. Marcatore PC non rilevato: verificare la SD di prova. Non usare sul TL2310."):"";
-  const notices=[["alert","Consultazione TL2310 non validata","Usare esclusivamente PC e microSD di prova.","amber"],["cloud","Backup di collaudo","Automazione SMB subordinata a NTP e alla consultazione PC.","neutral"]];
+  $("#field-gate-hint").textContent=status?.storage_recovery_required?recoveryReason:acquiring&&!status?.operator_pc_ready?"Consultazione non autorizzata per questa memoria. Verificare i requisiti nelle impostazioni.":"";
+  const notices=[];
   if(status?.last_close_matches_card&&status.last_close_job){
     const labels={PREPARING:"Accettazione non confermata",READY:"Lavoro preparato",ARCHIVED:"Archivio verificato",USB_RESTORED:"Ultima chiusura completata"};
     notices.unshift(["file",labels[status.last_close_phase]||"Esito da verificare","Mese "+status.last_close_month+" · Lavoro "+status.last_close_job+(status.last_close_uncertain?" · Persistenza da verificare":""),"neutral"]);
@@ -1586,8 +1640,8 @@ function fieldSyncView(auto){
   if(owner===null)notices.unshift(["wifi","Dispositivo non raggiungibile","Verificare la connessione.","red"]);
   else if(owner==="ERROR")notices.unshift(["sd","Errore memoria","Controllare la microSD.","red"]);
   else if(!status?.sta_connected&&!status?.ap_active)notices.unshift(["wifi","Rete non confermata","Verificare lo stato di connessione.","amber"]);
-  fieldBell.querySelector(".notification-count")?.remove();const count=document.createElement("span");count.className="notification-count";count.textContent=notices.length;fieldBell.append(count);
-  fieldNotices.innerHTML='<div class="card-head"><h3>Notifiche attive</h3><button class="icon-btn neutral-btn" aria-label="Chiudi notifiche">'+fieldIcon("close")+'</button></div>'+notices.map(([ic,title,text,color])=>'<div class="notice-row"><span class="'+color+'">'+fieldIcon(ic,20)+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>').join("");
+  fieldBell.querySelector(".notification-count")?.remove();const count=document.createElement("span");count.className="notification-count";count.textContent=notices.length;if(notices.length+fieldToastHistory.length){count.textContent=notices.length+fieldToastHistory.length;fieldBell.append(count);}
+  fieldNotices.innerHTML='<div class="card-head"><h3>Notifiche attive</h3><button class="icon-btn neutral-btn" aria-label="Chiudi notifiche">'+fieldIcon("close")+'</button></div>'+notices.map(([ic,title,text,color])=>'<div class="notice-row"><span class="'+color+'">'+fieldIcon(ic,20)+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>').join("")+fieldToastHistory.map(n=>'<div class="notice-row"><span>'+fieldIcon("bell",20)+'</span><div><strong>'+esc(n.time)+'</strong><p>'+esc(n.text)+'</p></div></div>').join("")+(!notices.length&&!fieldToastHistory.length?'<p class="muted small">Nessuna notifica.</p>':"");
   if(auto&&consulting&&!status?.busy&&!field.loading&&!field.commanding){
     const scope=archiveActive?"archive":"logger",button=$(archiveActive?"#field-archive":"#field-load");
     if(!field.auto[scope]&&!button.disabled){field.auto[scope]=true;button.click();}
