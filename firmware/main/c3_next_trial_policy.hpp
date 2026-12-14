@@ -35,6 +35,14 @@ constexpr bool allow_restore(const TrialFacts &f){
         f.slot_matches&&f.previous_verified&&f.compatible&&f.admin&&
         f.storage_quiescent&&f.hold&&!f.busy;
 }
+struct TechnicalFacts {
+    bool controller=false,config=false,guard_clean=false,hold=false;
+    bool quiescent=false,resources=false,pending=false,within_deadline=false;
+};
+constexpr bool technical_ready(const TechnicalFacts &f){
+    return f.controller&&f.config&&f.guard_clean&&f.hold&&f.quiescent&&
+        f.resources&&f.pending&&f.within_deadline;
+}
 constexpr bool native_rollback_due(const TrialFacts &f){
     return f.native==Native::PENDING&&(f.deadline_expired||f.phase==TrialPhase::ERROR);
 }

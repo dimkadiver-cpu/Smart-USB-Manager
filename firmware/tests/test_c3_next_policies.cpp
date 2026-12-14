@@ -71,5 +71,13 @@ int main(){
     assert(!allow_accept(o));
     o.phase=TrialPhase::ACCEPTED;o.hold=true;o.busy=false;
     assert(allow_staging(o));
-    std::puts("PASS SPEC 06/07 pure policies (not integrated)");
+    TechnicalFacts technical;
+    assert(!technical_ready(technical));
+    technical.controller=technical.config=technical.guard_clean=technical.hold=true;
+    technical.quiescent=technical.resources=technical.pending=technical.within_deadline=true;
+    assert(technical_ready(technical)); // no STA/NTP/SMB inputs
+    technical.within_deadline=false;assert(!technical_ready(technical));
+    technical.within_deadline=true;technical.quiescent=false;assert(!technical_ready(technical));
+    technical.quiescent=true;technical.config=false;assert(!technical_ready(technical));
+    std::puts("PASS SPEC 06/07 pure policies and technical self-test admission");
 }

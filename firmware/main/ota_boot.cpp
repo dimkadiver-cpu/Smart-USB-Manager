@@ -183,8 +183,8 @@ bool ota_select_update(Maintenance &maintenance,const OtaStage &stage,uint32_t t
     const bool selected=persisted&&esp_ota_set_boot_partition(target)==ESP_OK;
     return maintenance.commit(token,facts,persisted,selected);
 }
-bool ota_confirm_running(Maintenance &maintenance,const MaintenanceFacts &facts,bool self_tests_ok,bool authenticated_reconnect,uint64_t deadline_ms){
-    if(!held(facts)||!self_tests_ok||!authenticated_reconnect||maintenance.state()!=MaintenanceState::PENDING_VERIFY)return false;
+bool ota_confirm_running(Maintenance &maintenance,const MaintenanceFacts &facts,bool self_tests_ok,bool technical_authorized,uint64_t deadline_ms){
+    if(!held(facts)||!self_tests_ok||!technical_authorized||maintenance.state()!=MaintenanceState::PENDING_VERIFY)return false;
     const auto snapshot=ota_boot_snapshot();const auto d=snapshot.disposition;
     if(d!=BootDisposition::PENDING_BOOTSTRAP&&d!=BootDisposition::PENDING_UPDATE)return false;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED

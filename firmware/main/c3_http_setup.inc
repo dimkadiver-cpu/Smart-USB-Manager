@@ -578,6 +578,32 @@ static bool c3_start_button(httpd_handle_t server){
     if(esp_timer_start_periodic(h,10000)!=ESP_OK){esp_timer_delete(h);return false;}
     return true;
 }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+static bool c3_technical_local_check(){
+    using namespace smartusb::c3;
+    if(!c3_rf_ready||!device_tick_ready||!field_lcd.ready()||!c3_button_available||
+       !device_config_valid||!c3_backup_config_valid||!c3_ntp_config_valid||
+       !c3_consult_config_valid||c3_persistence_uncertain||c3_trial.active())return false;
+    FactoryRecord factory;
+    const bool factory_ok=c3_setup_store.factory(factory)==LoadState::VALID&&
+        factory.admin_configured&&c3_factory.admin_configured&&
+        !strcmp(factory.ap_password,c3_factory.ap_password)&&
+        !memcmp(factory.salt,c3_factory.salt,sizeof(factory.salt))&&
+        !memcmp(factory.digest,c3_factory.digest,sizeof(factory.digest));
+    smartusb::wipe_secret(&factory,sizeof(factory));
+    smartusb::StaProfile saved;
+    const auto network=c3_setup_store.network(saved);
+    const bool network_ok=(network==LoadState::ABSENT&&!c3_has_active)||
+        (network==LoadState::VALID&&c3_has_active&&
+         !strcmp(saved.ssid,c3_active_network.ssid)&&!strcmp(saved.password,c3_active_network.password)&&
+         !strcmp(saved.hostname,c3_active_network.hostname));
+    smartusb::wipe_secret(&saved,sizeof(saved));
+    SmbProfile smb;const bool smb_ok=c3_setup_store.smb(smb)!=LoadState::INVALID;
+    smartusb::wipe_secret(&smb,sizeof(smb));
+    // Credential/configuration readability, not remote network availability.
+    return factory_ok&&network_ok&&smb_ok;
+}
+#endif
 static void c3_tick_work(void *){
     if(!c3_rf_ready){c3_tick_pending.store(false);return;}
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
@@ -592,6 +618,7 @@ static void c3_tick_work(void *){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     c3_clock_tick();
     probe_ota_tick();
+    c3_ota_technical_tick(c3_technical_local_check);
     c3_backup_tick();
     c3_consult_tick();
 #endif

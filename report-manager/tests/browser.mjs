@@ -237,6 +237,16 @@ const test=async function(csv,fieldMode){
           Object.assign(otaFixture,{state:"READY",phase:"HOLD",can_ack:false,can_begin:true,can_release:true});
           return new Response("Reconciled");
         }
+        if(action==="accept"){
+          assert(otaFixture.can_accept&&headers.get("X-OTA-Confirm")===(otaFixture.trial_compatible?"accept":"accept-no-rollback"),"explicit trial acceptance");
+          Object.assign(otaFixture,{trial_phase:"ACCEPTED",trial_compatible:false,can_accept:false,can_restore:false,can_begin:true,can_release:true});
+          return new Response("Accepted");
+        }
+        if(action==="restore"){
+          assert(otaFixture.can_restore&&otaFixture.trial_compatible&&headers.get("X-OTA-Confirm")==="restore"&&headers.get("X-OTA-PC-Ejected")==="yes","explicit verified previous restore");
+          Object.assign(otaFixture,{trial_phase:"RESTORE_REQUESTED",can_restore:false,can_accept:false,can_begin:false,can_release:false});
+          secureLogin=false;return new Response("Restore selected");
+        }
         throw Error("Unexpected OTA action "+action);
       }
       if(url==="/api/admin/logout"){assert(headers.get("X-CSRF-Token")==="b".repeat(64),"secure logout token");secureLogin=false;return json({});}
@@ -459,7 +469,22 @@ const test=async function(csv,fieldMode){
       otaFixture.monitor={...otaFixture.monitor,active:false,phase:"CANCELED",error:"CANCELED",seq:otaFixture.monitor.seq+1};
       await otaMonitorPoll(true);await until(()=>secureFirmware?.can_release);
       assert(otaMonitorLast.phase==="CANCELED"&&!secureOtaToken,"terminal cancel observed from device, lease cleared");
-      $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
+      // Technical VALID is distinct from acceptance, and the server alone
+      // grants trial writes, restore or staging.
+      Object.assign(otaFixture,{trial_phase:"TRIAL_RESTRICTED",trial_compatible:false,can_accept:true,can_restore:false,can_begin:false,can_release:false});
+      await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.trial_phase==="TRIAL_RESTRICTED");
+      assert(!$("#secure-ota-accept").hidden&&$("#secure-ota-accept").textContent.includes("senza rollback")&&$("#secure-ota-restore").hidden&&$("#secure-ota-release").hidden&&$("#secure-ota-enter").hidden,"restricted trial cannot silently release or stage");
+      Object.assign(otaFixture,{trial_phase:"TRIAL",trial_compatible:true,can_accept:true,can_restore:false,can_begin:false,can_release:true});
+      await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.trial_phase==="TRIAL");
+      assert(!$("#secure-ota-accept").disabled&&$("#secure-ota-restore").disabled&&!$("#secure-ota-restore").hidden&&$("#secure-ota-enter").hidden,"compatible trial blocks new OTA and uses server restore guard");
+      $("#secure-ota-accept").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.trial_phase==="ACCEPTED");
+      assert(otaCalls.at(-1)==="accept"&&$("#secure-ota-accept").hidden&&$("#secure-ota-restore").hidden,"accept is explicit and terminal");
+      Object.assign(otaFixture,{trial_phase:"TRIAL",trial_compatible:true,can_accept:true,can_restore:true,can_begin:false,can_release:false});
+      await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.can_restore);
+      $("#secure-ota-restore").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
+      assert(otaCalls.at(-1)==="restore","restore action selects only verified server target");
       $("#field-settings-close").click();
       otaFixture=null;
       // Qualified local operator, no NTP, no admin cookie. One date/closure

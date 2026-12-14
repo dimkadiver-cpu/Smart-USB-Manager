@@ -6,6 +6,7 @@
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 #include "c3_ota_trial_nvs.hpp"
 #include "c3_ota_trial_compat.hpp"
+#include "c3_next_trial_policy.hpp"
 #endif
 static smartusb::Maintenance probe_ota_maintenance{true,smartusb::BootInterlock::HOLD,false};
 static smartusb::OtaStage probe_ota_stage{probe_ota_maintenance};
@@ -15,6 +16,8 @@ static char probe_ota_token[65]{},probe_ota_session[65]{};
 static uint64_t probe_ota_expiry=0,probe_ota_deadline=0;
 static bool probe_ota_timed_out=false;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
+static const char *c3_technical_result="NOT_REQUIRED";
+static bool c3_technical_attempted=false;
 static esp_err_t c3_monitor_status_response(httpd_req_t *,const char *);
 static void c3_monitor_note_ack(smartusb::BootDisposition);
 static void c3_monitor_note_release();
@@ -164,6 +167,42 @@ static void probe_ota_expire(){
 static void probe_ota_tick(){
     ProbeOtaLock lock;if(lock)probe_ota_expire();
 }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+// Runs only on the serialized local controller after the HTTP/tick setup.
+// No external connectivity or login is part of technical VALID. The native
+// deadline task remains the rollback authority if positive evidence is absent.
+static void c3_ota_technical_tick(bool (*local_check)()){
+    ProbeOtaLock lock;if(!lock)return;
+    using D=smartusb::BootDisposition;using M=smartusb::MaintenanceState;
+    if(probe_ota_boot.disposition!=D::PENDING_UPDATE||c3_technical_attempted)return;
+    const auto facts=probe_ota_facts();
+    smartusb::c3::next::TechnicalFacts t;
+    t.controller=local_check!=nullptr;
+    t.guard_clean=smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read());
+    t.hold=smartusb::InterlockNvs::read()==smartusb::BootInterlock::HOLD;
+    t.quiescent=facts.owner==Owner::NONE&&!facts.busy&&!facts.fault&&!facts.unfinished_work&&
+        facts.host_release_verified&&facts.msc_stopped&&facts.fat_unmounted&&!probe_ota_token[0];
+    t.resources=heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>=smartusb::ota_chunk_bytes;
+    t.pending=probe_ota_maintenance.state()==M::PENDING_VERIFY;
+    t.within_deadline=!probe_ota_timed_out&&probe_ota_deadline&&probe_now()<probe_ota_deadline;
+    t.config=t.controller&&local_check();
+    if(!smartusb::c3::next::technical_ready(t)){
+        c3_technical_result="WAITING_LOCAL_SELF_TEST";return;
+    }
+    c3_technical_attempted=true;
+    if(!smartusb::ota_confirm_running(probe_ota_maintenance,facts,true,true,probe_ota_deadline)){
+        probe_ota_boot=smartusb::ota_boot_snapshot();c3_technical_result="TECHNICAL_CONFIRM_FAILED";return;
+    }
+    probe_ota_boot=smartusb::ota_boot_snapshot();
+    // Same exact-image checks and durable trial transition as explicit ACK.
+    // Technical reconciliation never releases storage or accepts the trial.
+    if(!smartusb::ota_acknowledge(probe_ota_maintenance,probe_ota_facts())){
+        probe_ota_boot=smartusb::ota_boot_snapshot();c3_technical_result="ACK_REQUIRED";return;
+    }
+    probe_ota_boot=smartusb::ota_boot_snapshot();c3_technical_result="VALID_RECONCILED";
+    c3_monitor_note_ack(D::CONFIRMED);
+}
+#endif
 static bool probe_ota_network_allowed(){
     ProbeOtaLock lock;if(!lock)return false;
     probe_ota_expire();
@@ -240,6 +279,10 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
 #endif
 #endif
     const bool pending=d==D::PENDING_BOOTSTRAP||d==D::PENDING_UPDATE;
+    bool manual_confirm=pending;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    manual_confirm=d==D::PENDING_BOOTSTRAP;
+#endif
     const auto now=probe_now();
     const auto remaining=pending&&!probe_ota_timed_out&&now<probe_ota_deadline?(probe_ota_deadline-now+999)/1000:0;
     const auto *v=probe_ota_stage.verified();
@@ -265,7 +308,7 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
         probe_ota_disposition(),probe_ota_phase(),lease?"true":"false",begin?"true":"false",
         sta&&lease&&d==D::READY&&state==M::HOLD?"true":"false",
         sta&&lease&&(d==D::REBOOT_SELECTED||(d==D::BOOTSTRAP_REQUIRED&&state==M::HOLD)||(d==D::READY&&state==M::VERIFIED))?"true":"false",
-        sta&&pending&&remaining&&state==M::PENDING_VERIFY?"true":"false",
+        sta&&manual_confirm&&remaining&&state==M::PENDING_VERIFY?"true":"false",
         sta&&lease&&(state==M::HOLD||state==M::VERIFIED)&&d!=D::REBOOT_SELECTED?"true":"false",
         ack?"true":"false",
         static_cast<unsigned long long>(remaining),probe_ota_timed_out?"true":"false",
@@ -274,8 +317,8 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     const auto used=strlen(body);
     if(!used||body[used-1]!='}')return probe_reject(req,"503 Service Unavailable","Firmware status overflow");
     const auto n=snprintf(body+used-1,sizeof(body)-used+1,
-        ",\"trial_phase\":\"%s\",\"can_accept\":%s,\"can_restore\":%s,\"trial_compatible\":%s}",
-        smartusb::c3::trial_label(trial_load,trial),
+        ",\"trial_phase\":\"%s\",\"technical_check\":\"%s\",\"can_accept\":%s,\"can_restore\":%s,\"trial_compatible\":%s}",
+        smartusb::c3::trial_label(trial_load,trial),c3_technical_result,
         sta&&trial_load==smartusb::c3::TrialLoad::VALID&&c3_trial_can_accept(trial)?"true":"false",
         sta&&trial_load==smartusb::c3::TrialLoad::VALID&&c3_trial_can_restore(trial)?"true":"false",
         trial_load==smartusb::c3::TrialLoad::VALID&&trial.compatible()&&smartusb::c3::approved_trial_previous(trial.previous)?"true":"false");
@@ -435,6 +478,10 @@ static esp_err_t probe_ota_confirm(httpd_req_t *req){
     ProbeOtaLock lock;if(!lock)return probe_reject(req,"503 Service Unavailable","OTA busy");
     if(req->content_len||!probe_ota_auth(req,false)||!probe_header(req,"X-OTA-Confirm","confirm"))
         return probe_reject(req,"403 Forbidden","Authenticated STA confirmation required");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(probe_ota_boot.disposition==smartusb::BootDisposition::PENDING_UPDATE)
+        return probe_reject(req,"409 Conflict","Technical confirmation is owned by local self-test");
+#endif
     if(probe_ota_timed_out||!probe_ota_deadline||probe_now()>=probe_ota_deadline)
         return probe_reject(req,"409 Conflict","Confirmation deadline elapsed");
     // Actual TLS/STA reachability, secure store readback, native signed image

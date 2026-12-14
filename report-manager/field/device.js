@@ -917,6 +917,7 @@ function secureRender(){
     o.state==="BOOTSTRAP_REQUIRED"?"Prima convalidare A: manutenzione, riavvio, autenticazione STA e conferma.":
     o.state==="REBOOT_SELECTED"?"Slot già selezionato. Verificare lo stato prima di riavviare; non ripetere l'upload.":
     o.phase==="IDLE"&&field.owner==="USB_HOST"?"Per aggiornare: espellere la SD di prova da Windows e aprire Consulta misure. Non forzare il rilascio del TL2310.":
+    guided&&o.state==="PENDING_UPDATE"&&!o.can_confirm?"Verifica tecnica automatica del dispositivo. Il limite temporale riguarda soltanto questa verifica, non la prova funzionale.":
     guided&&o.can_confirm?"Accedere dalla rete STA e confermare il firmware prima della scadenza.":
     guided&&o.can_ack?"Verificare l'esito del boot e riconciliare il record.":
     guided&&o.can_reboot&&secureOtaToken?"Immagine verificata: controllare SHA-256 e confermare il riavvio.":
