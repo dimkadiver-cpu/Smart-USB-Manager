@@ -373,7 +373,7 @@ const test=async function(csv,fieldMode){
       assert(!settingsDialog.querySelector(".settings-grid").hidden&&testAdminHeaders()["X-CSRF-Token"]==="b".repeat(64),"secure session integrated");
       assert($("#settings-session-footer").contains($("#secure-logout"))&&!$("#settings-session-footer").hidden,"session shown in footer");
       categoryButtons[firmwareCategory].click();
-      assert(!firmwareSettings.hidden&&!secureFirmwarePanel.hidden&&!$("#secure-ota-release").disabled,"OTA controls in dedicated settings category");
+      assert(!firmwareSettings.hidden&&!secureFirmwarePanel.hidden&&systemOperations.contains($("#secure-ota-release"))&&!$("#secure-ota-release").disabled,"release moved to System; OTA controls remain in Firmware");
       assert(!$("#field-ota-monitor")&&otaMonitorPanel.parentElement===firmwareSettings,"no monitor in operator workspace");
       assert($("#field-gate-title").textContent==="Manutenzione firmware","maintenance operator state");
       $("#secure-logout").click();await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
@@ -386,12 +386,16 @@ const test=async function(csv,fieldMode){
       gear.click();
       const cred=$("#secure-credential");
       assert(cred.minLength===8&&cred.maxLength===63&&!cred.hasAttribute("pattern"),"C3 native password validation");
+      const loginRect=settingsDialog.getBoundingClientRect(),passRect=cred.getBoundingClientRect(),loginAction=$("#secure-login-form button").getBoundingClientRect();
+      assert(loginRect.height<Math.min(400,innerHeight-20)&&loginRect.width<=381&&loginAction.top-passRect.bottom>=10,"compact login and input/action separation");
       cred.value="test1234";
       $("#secure-login-form").requestSubmit();
       await until(()=>c3LoginObserved&&!secureBusy&&!secureRefreshing&&secureFirmware?.state==="READY");
       assert(c3Timeout===60000&&!secureLoginPending&&!settingsDialog.querySelector(".settings-grid").hidden,"C3 extended login timeout and unlocked settings");
       assert(ntpStatus?.mode==="dhcp"&&$("#ntp-server").disabled,"DHCP default, no implicit external server");
       categoryButtons[5].click();
+      const smbButton=$("#field-smb-form button"),smbFields=$("#field-smb-form .lab-fields");
+      assert(smbButton.getBoundingClientRect().top-smbFields.getBoundingClientRect().bottom>=10,"SMB input/action gap");
       assert(backupSettings.contains($("#field-smb-form"))&&!c3BackupPanel.hidden&&c3BackupLoaded&&$("#c3-backup-day").value==="7","SMB destination and automatically loaded schedule in one category");
       statusUnavailable=true;await fieldRefresh();
       assert(c3Mode()&&!c3BackupPanel.hidden&&$("#secure-tls-controls").hidden&&$("#c3-backup-save").disabled,"C3 presentation survives failed status; mutations disabled");
@@ -412,16 +416,17 @@ const test=async function(csv,fieldMode){
       categoryButtons[firmwareCategory].click();
       const otaContent=settingsDialog.querySelector(".settings-form");
       const otaCard=secureFirmwarePanel.closest(".card");
-      assert(!$("#secure-ota-release").disabled,"C3 HOLD release available");
+      assert(!$("#secure-ota-release").disabled&&otaMonitorPanel.hidden,"C3 HOLD release available, idle monitor hidden");
       assert(otaCard.scrollHeight<=otaCard.clientHeight+1,"C3 technical card must not shrink and clip its controls");
       assert($("#secure-ota-ack").hidden&&$("#secure-ota-reboot").hidden,"C3 hides unavailable OTA actions");
-      for(const id of ["secure-ota-release","secure-ota-hint"]){
+      for(const id of ["secure-ota-hint"]){
         const el=$("#"+id);el.scrollIntoView({block:"center"});
         const r=el.getBoundingClientRect(),c=otaContent.getBoundingClientRect(),card=otaCard.getBoundingClientRect();
         assert(r.height>0&&r.top>=Math.max(c.top,card.top)-2&&r.bottom<=Math.min(c.bottom,card.bottom)+2,"C3 control reachable by scrolling: "+id);
       }
       categoryButtons[7].click();
-      assert(firmwareSettings.hidden&&!technicalPanel.hidden&&technicalPanel.contains($("#secure-ota-slots")),"technical facts in diagnostics; monitor stays in firmware");
+      assert(firmwareSettings.hidden&&!technicalPanel.hidden&&advancedDiagnostics.contains($("#secure-ota-slots"))&&systemOperations.contains($("#secure-ota-release"))&&!advancedDiagnostics.open&&!systemTests.open,"grouped diagnostics and release; advanced groups closed");
+      const rel=$("#secure-ota-release");rel.scrollIntoView({block:"center"});assert(rel.getBoundingClientRect().height>0,"release reachable in diagnostics");
       categoryButtons[firmwareCategory].click();
       // Guided update: one confirmation prepares+verifies, separate reboot,
       // fresh login confirms+acknowledges. Never release USB automatically.
@@ -527,6 +532,14 @@ const test=async function(csv,fieldMode){
       }
       await until(()=>field.owner==="USB_HOST");
       remoteQualified=false;remoteC3=false;remoteSecure=false;remoteOwner="USB_HOST";await fieldRefresh();
+      if(!fieldNotices.hidden)fieldBell.click();
+      fieldToast("Notifica test lettura","notification-test");
+      assert(fieldNoticeUnread>0,"unread notification badge");
+      const noticeLength=fieldToastHistory.length;fieldToast("Notifica test lettura","notification-test");
+      assert(fieldToastHistory.length===noticeLength,"duplicate notification suppressed");
+      fieldBell.click();assert(fieldNoticeUnread===0&&!fieldBell.querySelector(".notification-count")&&fieldToastHistory.length===noticeLength,"opening marks read and retains history");
+      fieldNotices.querySelector("[data-notice-clear]").click();assert(fieldToastHistory.length===0,"clear recent history");
+      fieldNotices.querySelector("[data-notice-close]").click();
       assert(!settingsDialog.querySelector(".settings-grid").hidden,"restore legacy fixture for responsive checks");
     }finally{globalThis.fetch=originalFetch;AbortSignal.timeout=originalTimeout;}
   }
