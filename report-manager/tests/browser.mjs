@@ -632,8 +632,11 @@ const test=async function(csv,fieldMode){
       for(const key of [...fieldToastActive.keys()])dismissFieldToast(key);
       for(let i=0;i<5;i++)fieldToast("Notifica "+i,"test-"+i,"success");
       assert(fieldToastActive.size===3&&fieldToastHistory.length===5,"max three toasts, retain history");
+      assert(fieldToastDurations.success===3000&&fieldToastDurations.info===4000&&fieldToastDurations.warning===6000&&fieldToastDurations.error===10000&&fieldToastDurations.progress===0,"approved toast timings");
       fieldToast("In corso","operation-test","progress");fieldToast("Errore operazione","operation-test","error");
       assert(fieldToastActive.get("operation-test")?.kind==="error"&&fieldToastActive.size<=3,"progress replaced by explicit error");
+      fieldOutcome("CLOSURE_OUTCOME_UNCERTAIN",false,"Archiviazione");
+      assert(fieldToastHistory[0].kind==="error"&&fieldToastHistory[0].detail==="CLOSURE_OUTCOME_UNCERTAIN"&&!fieldToastHistory[0].text.includes("CLOSURE_OUTCOME_UNCERTAIN"),"localized outcome retains technical detail separately");
       const savedStatus=field.status,savedOwner=field.owner;
       field.owner="FIRMWARE";field.status={...savedStatus,operator_pc_ready:true,consult_timeout_minutes:15,consult_remaining_seconds:832,consult_timer_result:"ACTIVE"};fieldSyncView(false);
       assert(!consultTimer.hidden&&$("#consult-warning-text").textContent==="13:52","header timer uses server seconds");
@@ -704,6 +707,12 @@ try{
         }
       }
       document.querySelector("#field-settings-close").click();
+      const bell=document.querySelector('[aria-label="Notifiche"]'),notices=document.querySelector("#field-notices");
+      if(notices.hidden)bell.click();
+      const nb=notices.getBoundingClientRect(),scroll=notices.querySelector(".notice-scroll");
+      if(nb.left< -1||nb.right>innerWidth+1||nb.top< -1||nb.bottom>innerHeight+1||nb.width>421||nb.height>481||getComputedStyle(scroll).overflowY!=="auto")throw Error("Notifications modal exceeds viewport or lacks scrolling");
+      if(notices.querySelector(".recent svg"))throw Error("Repeated notification icon");
+      notices.querySelector("[data-notice-close]").click();
       return true;
     };
     for(const [width,height] of [[1280,800],[1024,600],[844,390],[390,844],[360,640]]){

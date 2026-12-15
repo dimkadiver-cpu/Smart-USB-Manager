@@ -86,11 +86,11 @@ fieldArchive.className="lab-files";
 fieldArchive.innerHTML='<button id="field-archive" class="btn primary" disabled>Leggi archivio dal dongle</button>';
 $("#archive-view").prepend(fieldArchive);
 document.title="Smart USB Manager — Torbidità";
-document.querySelector(".mode small").textContent="STATO OPERATIVO";
+document.querySelector(".mode small").textContent="MODALITÀ DI LAVORO";
 document.querySelector(".mode strong").textContent="Connessione…";
 const group=document.querySelector(".status-group");
 group.replaceChildren();
-for(const [id,label] of [["usb","USB"],["wifi","Wi-Fi"],["sd","microSD"],["backup","Backup"]]){
+for(const [id,label] of [["usb","USB"],["wifi","Rete"],["sd","microSD"],["backup","SMB"]]){
   const el=document.createElement("span");el.className="status neutral";el.id="field-pill-"+id;
   el.innerHTML=fieldIcon(id==="backup"?"cloud":id,17)+'<span><small>'+label+'</small><strong>—</strong></span>';
   group.append(el);
@@ -114,16 +114,17 @@ function dismissFieldToast(channel){
   if(!entry)return;
   clearTimeout(entry.timer);entry.node.remove();fieldToastActive.delete(channel);
 }
-function fieldToast(t,channel="field",kind="info"){
+function fieldToast(t,channel="field",kind="info",detail=""){
   t=String(t||"").trim();
   if(!t){dismissFieldToast(channel);fieldToastLatest.delete(channel);return;}
   if(!Object.hasOwn(fieldToastDurations,kind))kind="info";
-  const key=kind+"|"+t;
-  if(fieldToastActive.get(channel)?.key===key||fieldToastLatest.get(channel)===key)return;
+  const key=kind+"|"+t+"|"+detail;
+  const now=Date.now(),latest=fieldToastLatest.get(channel);
+  if(fieldToastActive.get(channel)?.key===key||(latest?.key===key&&now-latest.at<3000))return;
   dismissFieldToast(channel);
-  fieldToastLatest.set(channel,key);
+  fieldToastLatest.set(channel,{key,at:now});
   if(kind!=="progress"){
-    fieldToastHistory.unshift({text:t,kind,unread:!fieldNoticeReady||fieldNotices.hidden,time:new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})});
+    fieldToastHistory.unshift({text:t,kind,detail,unread:!fieldNoticeReady||fieldNotices.hidden,time:new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})});
     if(fieldToastHistory.length>12)fieldToastHistory.pop();
     if(fieldNoticeReady)renderFieldNotices();
   }
@@ -131,7 +132,7 @@ function fieldToast(t,channel="field",kind="info"){
   if(fieldToastActive.size>=3){
     const replaceable=[...fieldToastActive].find(([,v])=>v.kind!=="error"&&v.kind!=="progress");
     if(replaceable)dismissFieldToast(replaceable[0]);
-    else if(kind==="error"||kind==="warning")dismissFieldToast(fieldToastActive.keys().next().value);
+    else if(kind==="error"){const victim=[...fieldToastActive].find(([,v])=>v.kind!=="error");dismissFieldToast(victim?.[0]??fieldToastActive.keys().next().value);}
     else return;
   }
   const node=document.createElement("div");node.className="field-toast "+kind;
@@ -164,11 +165,11 @@ const fieldMsg=(t,kind="info",quiet=false)=>{ $("#field-message").textContent=t;
 message=function(t,kind="info"){$("#message").textContent=t;if(!quietReportFeedback)fieldToast(t,"report",kind);};
 function fieldOutcome(raw,ok,action,channel="field"){
   const [label,kind]=fieldFriendlyOutcome(raw,ok,action);
-  // Preserve the exact response for diagnostics; the visible toast starts with the human-readable result.
-  const detail=label+(raw?" Dettaglio: "+raw:"");
-  if(channel==="admin")secureMessage(detail,kind);
-  else if(channel==="settings")fieldToast(detail,channel,kind);
-  else fieldMsg(detail,kind);
+  // Keep the exact response in diagnostic text and recent history, not in the transient toast.
+  const diagnostic=label+(raw?" · "+raw:"");
+  if(channel==="admin")$("#secure-admin-msg").textContent=diagnostic;
+  else if(channel==="field"){$("#field-message").textContent=diagnostic;$("#field-gate-message").textContent=diagnostic;}
+  fieldToast(label,channel,kind,raw);
 }
 let secureCsrf="",secureOtaToken="",secureStatus=null,secureFirmware=null,secureBusy=false,secureRefreshing=false,secureLoginPending=false;
 const secureMode=()=>field.secureMode===true;
@@ -1218,6 +1219,7 @@ async function secureRequest(path,method="GET",body,contentType,extra={},timeout
   if(method==="POST"&&secureCsrf)headers["X-CSRF-Token"]=secureCsrf;
   return fetch(path,{method,headers,body,credentials:"same-origin",cache:"no-store",redirect:"error",mode:"same-origin",signal:AbortSignal.timeout(timeout)});
 }
+let adminRefreshFailure=false;
 async function secureAdminRefresh(){
   if(!secureMode()||!secureCsrf||secureRefreshing||secureBusy)return;
   ++otaReadEpoch;secureRefreshing=true;
@@ -1239,7 +1241,8 @@ async function secureAdminRefresh(){
         if(r.ok)ntpAccept(await r.json());else ntpStatus=null;
       }catch(e){ntpStatus=null;}
     }
-  }catch(e){secureStatus=null;secureFirmware=null;ntpStatus=null;if(otaWatch&&otaMonitorLast)otaMonitorStale=true;secureMessage("Stato non verificato. Aggiornare prima di ripetere comandi.", "error");}
+    adminRefreshFailure=false;
+  }catch(e){secureStatus=null;secureFirmware=null;ntpStatus=null;if(otaWatch&&otaMonitorLast)otaMonitorStale=true;if(!adminRefreshFailure)secureMessage("Stato non verificato. Aggiornare prima di ripetere comandi.", "error");adminRefreshFailure=true;}
   finally{secureRefreshing=false;secureUiSync(false);}
 }
 async function secureExclusive(fn){
@@ -1491,7 +1494,7 @@ $("#secure-ota-reboot").addEventListener("click",()=>void secureExclusive(async(
   if(otaMonitorStale||!secureOtaToken||!secureFirmware?.can_reboot||!await appConfirm("Confermare selezione dello slot e riavvio?"))return;
   const r=await secureRequest("/api/admin/firmware/reboot","POST",undefined,undefined,{"X-OTA-Token":secureOtaToken,"X-OTA-Confirm":"reboot"},60000);
   if(r.ok){secureReset();secureMessage("Riavvio richiesto. Ricollegarsi alla STA e autenticarsi per la conferma.", "info");}
-  else secureMessage("Riavvio non confermato. Controllare lo stato.");
+  else secureMessage("Riavvio non confermato. Controllare lo stato.","error");
 }));
 $("#secure-ota-confirm").addEventListener("click",()=>void secureExclusive(async()=>{
   if(otaMonitorStale||!secureFirmware?.can_confirm||!await appConfirm("Confermare il firmware in esecuzione come VALID?"))return;
@@ -1691,7 +1694,7 @@ document.querySelector(".nav-caption").remove();
 const archiveListCard=$("#archive-files").closest("section"),searchCard=$("#archive-search").closest("section");
 const archiveMonths=document.createElement("div");archiveMonths.className="archive-list";archiveMonths.id="field-months";
 const archiveSummary=document.createElement("div");archiveSummary.className="archive-summary";
-archiveSummary.innerHTML='<span>'+fieldIcon("archive")+' <strong>Archivio mensile</strong></span><span id="field-month-count" class="muted"></span><div class="page-actions archive-actions"><label class="sr-only" for="field-year">Anno</label><select id="field-year"><option value="all">Tutti gli anni</option></select></div>';
+archiveSummary.innerHTML='<span id="field-month-count" class="muted"></span><div class="page-actions archive-actions"><label class="sr-only" for="field-year">Anno</label><select id="field-year"><option value="all">Tutti gli anni</option></select></div>';
 const yearSelect=archiveSummary.querySelector("select");
 const searchMonth=$("#archive-month").closest("label");
 $("#archive-search").insertBefore(searchMonth,$("#archive-search").querySelector("button"));
@@ -1699,11 +1702,12 @@ $("#archive-status").before(archiveSummary);
 searchCard.classList.add("archive-search-compact");searchCard.querySelector(".card-head").hidden=true;
 const archiveBrowser=document.createElement("div");archiveBrowser.className="archive-browser";
 const archiveTree=document.createElement("div");archiveTree.className="archive-tree card";
-archiveTree.append(archiveSummary,$("#archive-status"),archiveMonths);
+const archiveTreeTitle=document.createElement("div");archiveTreeTitle.className="card-head archive-tree-title";archiveTreeTitle.innerHTML='<h3 class="section-title">'+fieldIcon("archive")+' Archivio mensile</h3>';
+archiveTree.append(archiveTreeTitle,archiveSummary,$("#archive-status"),archiveMonths);
 archiveBrowser.append(archiveTree,$("#archive-preview"));searchCard.after(archiveBrowser);
 archiveListCard.hidden=true;archiveListCard.style.display="none";
 const archiveRead=$("#field-archive");archiveRead.className="btn quiet";archiveRead.innerHTML=fieldIcon("refresh")+'<span>Rileggi archivio</span>';
-archiveSummary.querySelector(".archive-actions").append(archiveRead);
+const archiveHeading=document.createElement("div");archiveHeading.className="card-head consult-page-heading";archiveHeading.innerHTML='<div class="section-title"><div><h3>Archivio</h3><p class="small muted">Consultazione dei CSV archiviati sulla microSD</p></div></div>';archiveHeading.append(archiveRead);searchCard.before(archiveHeading);
 fieldArchive.remove();
 const originalDrawArchive=drawArchiveFiles;
 const openFieldMonths=new Set(),openFieldYears=new Set(),openFieldOriginals=new Set();
@@ -1718,13 +1722,13 @@ drawArchiveFiles=function(){
   yearSelect.replaceChildren(new Option("Tutti gli anni","all"),...years.map(y=>new Option(y,y)));
   yearSelect.value=years.includes(old)?old:"all";
   const months=[...new Set(archiveState.entries.map(e=>e.month))].sort().reverse().filter(m=>yearSelect.value==="all"||m.startsWith(yearSelect.value));
-  $("#field-month-count").textContent=months.length+" mesi";
+  $("#field-month-count").textContent=months.length+" mesi · "+archiveState.entries.filter(e=>months.includes(e.month)).length+" CSV";
   rememberTree(openFieldYears,"details[data-year]","year");
   rememberTree(openFieldMonths,"details[data-month]","month");
   rememberTree(openFieldOriginals,"details[data-original-month]","originalMonth");
   if(!archiveTreeInitialized&&months.length){openFieldYears.add(months[0].slice(0,4));openFieldMonths.add(months[0]);archiveTreeInitialized=true;}
   if(!archiveState.entries.length){archiveTreeInitialized=false;openFieldYears.clear();openFieldMonths.clear();openFieldOriginals.clear();}
-  const entryActions=e=>'<div class="archive-file-actions"><button class="btn quiet" data-archive-open="'+esc(e.path)+'" title="Apri CSV">'+fieldIcon("eye")+' <span>Apri</span></button><button class="btn quiet" data-archive-download="'+esc(e.path)+'" title="Scarica CSV">'+fieldIcon("download")+' <span>Scarica</span></button></div>';
+  const entryActions=e=>'<div class="archive-file-actions"><button class="btn quiet" data-archive-open="'+esc(e.path)+'" title="Apri CSV" aria-label="Apri CSV">'+fieldIcon("eye")+' <span>Apri</span></button><button class="btn quiet" data-archive-download="'+esc(e.path)+'" title="Scarica CSV" aria-label="Scarica CSV">'+fieldIcon("download")+' <span>Scarica</span></button></div>';
   const monthMarkup=m=>{
     const entries=archiveState.entries.filter(e=>e.month===m),cumulative=entries.find(e=>e.kind==="cumulative"),raw=entries.filter(e=>e.kind==="raw");
     const name=new Intl.DateTimeFormat("it-IT",{month:"long",timeZone:"UTC"}).format(new Date(m+"-01T00:00:00Z"));
@@ -1775,6 +1779,7 @@ operatorStyle.textContent+=`
 @media(max-width:700px){.archive-browser:has(#archive-preview:not([hidden])){grid-template-columns:minmax(0,1fr)}}
 `;
 operatorStyle.textContent+= "\n/* Approved compact consultation layout; presentation only. */\n#field-toasts{max-height:calc(100dvh - 32px);overflow:auto}\n.field-toast{animation:field-toast-enter .16s ease-out;align-items:flex-start}\n.field-toast.progress{border-left-color:var(--blue)}\n.field-toast>span{min-width:0}\n@keyframes field-toast-enter{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}\n#field-notices{width:min(420px,calc(100vw - 24px));height:min(480px,calc(100dvh - 90px));display:flex;flex-direction:column;right:max(12px,calc((100vw - 1212px)/2));top:70px}\n#field-notices>.card-head{flex:0 0 auto;padding:10px 16px}\n#field-notices .notice-scroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:16px;display:grid;align-content:start;gap:8px}\n#field-notices h4{margin:0;font-size:13px}\n#field-notices .notice-scroll>.card-head{padding:8px 0 0;border:0}\n#field-notices .notice-row{padding:9px 10px;gap:8px;border:1px solid var(--line);border-radius:7px;overflow-wrap:anywhere}\n#field-notices .notice-row.recent{border-left:3px solid var(--blue)}\n#field-notices .notice-row.recent.success{border-left-color:var(--green)}\n#field-notices .notice-row.recent.warning{border-left-color:var(--amber)}\n#field-notices .notice-row.recent.error{border-left-color:var(--red)}\n#field-notices .notice-row p{margin:2px 0 0;color:var(--text)}\n.compact-header .consult-timer{display:flex;align-items:center;gap:7px;background:#ffffff0b;border:1px solid #52677b;border-radius:7px;padding:7px 10px;color:#e7f2ff;white-space:nowrap;line-height:1.25;text-align:left;flex:none}\n.consult-timer small{display:block;color:inherit;font-size:10px}\n.consult-timer strong{display:block;font-variant-numeric:tabular-nums;font-size:15px}\n.compact-header .consult-timer.warning{color:#f3c664;border-color:#ab884c}\n.compact-header .consult-timer.blocked{color:#ff9792;border-color:#bd726d}\n.compact-header .status-group{gap:12px;min-width:0;padding-left:12px}\n.compact-header{gap:12px}\n.main:has(.field-workspace){padding-top:19px;padding-bottom:24px}\n.field-workspace .consult-page-heading{padding:0 0 12px;border:0;align-items:center;flex-wrap:wrap}\n.consult-page-heading .section-title h3{font-size:21px;letter-spacing:-.4px}\n.consult-page-heading .section-title>svg{display:none}\n.consult-page-heading .inline-actions{gap:7px}\n.field-workspace .consult-metrics{gap:0;border:1px solid var(--line);background:var(--surface);border-radius:9px;margin:0 0 13px;overflow:hidden}\n.field-workspace .consult-metrics .metric{border:0;border-radius:0;padding:11px 15px;gap:10px;min-width:0}\n.field-workspace .consult-metrics .metric+.metric{border-left:1px solid var(--line)}\n.field-workspace .consult-metrics .metric-icon{width:31px;height:31px;border-radius:7px}\n.field-workspace .consult-metrics .metric strong{font-size:22px}\n.field-workspace .consult-metrics .metric:nth-child(3) .metric-icon{background:var(--amber-bg);color:var(--amber)}\n.field-workspace .lab-card{margin-bottom:12px;border-radius:9px}\n.field-workspace .report-tools{padding:12px 15px;gap:12px}\n#measurements-view .report-tools{display:grid;grid-template-columns:1.3fr 1fr 1.15fr}\n#measurements-view .report-tools label{min-width:0}\n#measurements-view .report-tools select,#measurements-view .report-tools input{min-width:0;min-height:34px;padding:6px 9px}\n.field-workspace .report-foot{padding:10px 15px}\n.field-workspace .report-source{margin-top:12px;padding:0}\n.field-workspace .report-source summary{padding:10px 15px}\n.field-workspace #report-grid th{padding:7px 8px}\n.field-workspace #report-grid tbody tr,.field-workspace #report-grid tbody td{height:34px}\n.archive-search-compact{padding:0!important}\n.archive-search-compact .report-tools{border:0;padding:12px 15px;gap:10px}\n#archive-search-status:not(:empty),#archive-match-nav:not([hidden]){padding:0 15px 10px;margin:0}\n.archive-browser{gap:14px}\n.archive-browser:has(#archive-preview:not([hidden])){grid-template-columns:minmax(270px,.95fr) minmax(0,2.05fr)}\n.archive-tree .archive-summary{margin:0;padding:10px 13px;border-bottom:1px solid var(--line);gap:8px}\n.archive-tree .archive-summary>.archive-actions{flex-wrap:wrap;gap:6px}\n.archive-tree #archive-status{padding:7px 13px;font-size:12px}\n#field-months{padding:6px 10px 12px;gap:2px}\n#field-months .archive-year,#field-months .month-card,#field-months .archive-originals{border:0;border-radius:0;box-shadow:none;background:transparent;padding:0}\n#field-months .archive-year-body,#field-months .month-body,#field-months .archive-originals{margin-left:10px;padding-left:9px;border-left:1px solid var(--line)}\n#field-months .month-toggle{padding:8px 7px;border-radius:5px}\n#field-months .monthly-file{padding:7px 5px;background:var(--surface2);border:0;border-radius:5px}\n#field-months .file-type{width:27px;height:27px;border-radius:5px}\n#field-months .monthly-file strong{font-size:13px}\n#field-months .session-file{padding:6px 4px}\n#field-months .archive-file-actions .btn{min-height:30px}\n#field-months .archive-selected{background:var(--blue-bg)}\n.archive-browser #archive-preview>.card-head{padding:11px 14px}\n.archive-browser #archive-preview th,.archive-browser #archive-preview td{padding:7px 10px;white-space:nowrap}\n.archive-browser #archive-preview th{position:sticky;top:0;z-index:1}\n#field-settings-dialog .operator-admin{padding:0;margin:0}\n#field-settings-dialog .operator-admin-body{padding:12px;display:grid;gap:10px}\n#field-settings-dialog #report-operator-rows{display:grid;gap:8px;min-width:0}\n#field-settings-dialog .operator-admin-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr) auto;gap:8px;align-items:end;min-width:0}\n#field-settings-dialog .operator-admin-row label{display:grid;gap:4px;min-width:0}\n#field-settings-dialog .operator-admin-row input{min-width:0;width:100%}\n#field-settings-dialog .operator-delete{background:var(--red-bg);color:var(--red);border-color:var(--red);padding:7px 10px;min-height:38px;white-space:nowrap;width:auto}\n#field-settings-dialog .operator-delete:hover:not(:disabled){background:var(--red);color:white}\n@media(max-width:800px){.compact-header .consult-timer{order:1}.compact-header .compact-device{order:1}.field-workspace .consult-metrics .metric:last-child{grid-column:auto}.field-workspace .consult-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}\n@media(max-width:700px){.archive-browser:has(#archive-preview:not([hidden])){grid-template-columns:minmax(0,1fr)}}\n@media(max-width:520px){.compact-header .consult-timer{padding:5px 7px}.compact-header .consult-timer strong{font-size:13px}.field-workspace .consult-metrics .metric{padding:8px;gap:5px;flex-direction:column;align-items:flex-start}.field-workspace .consult-metrics .metric-icon{display:none}.field-workspace .consult-metrics .metric span{font-size:11px}.field-workspace .consult-metrics .metric strong{font-size:20px}#measurements-view .report-tools{grid-template-columns:minmax(0,1fr)}.field-workspace .consult-page-heading .inline-actions{justify-content:flex-start}.field-workspace .consult-page-heading .btn{white-space:normal}.archive-tree .archive-summary>.archive-actions{flex-basis:auto}#field-settings-dialog .operator-admin-body{padding:8px}#field-settings-dialog .operator-admin-row{gap:5px}#field-settings-dialog .operator-admin-row input{padding:6px}#field-settings-dialog .operator-delete{padding:6px}}\n";
+operatorStyle.textContent+= "\n.field-workspace .consult-metrics .metric>div:last-child{display:flex;flex-direction:row-reverse;align-items:center;justify-content:flex-end;gap:10px;min-width:0}\n.field-workspace .consult-metrics .metric>div:last-child span{line-height:1.3}\n#field-notices .notice-detail{margin-top:5px;padding:4px 6px;background:var(--surface2)}\n#field-notices .notice-detail summary{font-size:11px;color:var(--muted)}\n.archive-tree-title{padding:10px 14px}\n.archive-tree .archive-summary{justify-content:space-between;align-items:center}\n.archive-tree .archive-summary .archive-actions{margin-left:auto}\n.archive-tree .archive-summary select{width:auto;min-width:0;max-width:100%;min-height:34px;padding:6px 9px;font-size:12px}\n#archive-preview #archive-close{border-color:transparent;background:transparent;color:var(--blue)}\n.field-workspace #report-grid .choice{max-width:100%}\n.field-workspace .consult-page-heading .btn{min-height:34px}\n@media(min-width:1051px){.compact-header .status-group{flex:1 1 270px}.compact-header .compact-device{gap:7px}.compact-header .device-name{padding-left:12px}}\n@media(max-width:520px){.field-workspace .consult-metrics .metric>div:last-child{flex-direction:column-reverse;align-items:flex-start;gap:3px}.archive-tree .archive-summary{flex-wrap:wrap}}\n";
 document.head.append(operatorStyle);
 // Reuse a single state card in either tab. Its only action is the existing guarded PC consultation.
 const fieldGate=document.createElement("section");fieldGate.className="card hero acquisition-view";fieldGate.id="field-gate";
@@ -1805,13 +1810,17 @@ const fieldBell=document.createElement("button");fieldBell.className="icon-btn";
 const fieldNotices=document.createElement("section");fieldNotices.className="notifications card";fieldNotices.hidden=true;fieldNotices.id="field-notices";document.querySelector("#app").append(fieldNotices);
 fieldNoticeReady=true;
 function readFieldNotices(){fieldToastHistory.forEach(n=>n.unread=false);fieldActiveUnread.clear();}
+let fieldNoticeSignature="";
 function renderFieldNotices(){
   const scroll=fieldNotices.querySelector(".notice-scroll")?.scrollTop||0;
   if(!fieldNotices.hidden)readFieldNotices();
   fieldNoticeUnread=fieldToastHistory.filter(n=>n.unread).length+fieldActiveUnread.size;
   fieldBell.querySelector(".notification-count")?.remove();
   if(fieldNoticeUnread){const count=document.createElement("span");count.className="notification-count";count.textContent=fieldNoticeUnread;fieldBell.append(count);}
-  fieldNotices.innerHTML='<div class="card-head"><h3>Notifiche</h3><button data-notice-close type="button" class="icon-btn neutral-btn" aria-label="Chiudi notifiche">'+fieldIcon("close")+'</button></div><div class="notice-scroll"><h4>Segnalazioni attive</h4>'+fieldActiveNotices.map(([ic,title,text,color])=>'<div class="notice-row"><span class="'+color+'">'+fieldIcon(ic,20)+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>').join("")+(!fieldActiveNotices.length?'<p class="small muted">Nessuna segnalazione attiva.</p>':'')+'<div class="card-head"><h4>Notifiche recenti</h4><button data-notice-clear type="button" class="btn quiet" '+(!fieldToastHistory.length?'disabled':'')+'>Svuota storico</button></div>'+fieldToastHistory.map(n=>'<div class="notice-row recent '+esc(n.kind)+'"><div><strong>'+esc(n.time)+'</strong><p>'+esc(n.text)+'</p></div></div>').join("")+(!fieldToastHistory.length?'<p class="small muted">Nessuna notifica recente.</p>':'')+'</div>';
+  const signature=JSON.stringify([fieldActiveNotices,fieldToastHistory.map(({text,kind,detail,time})=>[text,kind,detail,time])]);
+  if(signature===fieldNoticeSignature)return;
+  fieldNoticeSignature=signature;
+  fieldNotices.innerHTML='<div class="card-head"><h3>Notifiche</h3><button data-notice-close type="button" class="icon-btn neutral-btn" aria-label="Chiudi notifiche">'+fieldIcon("close")+'</button></div><div class="notice-scroll"><h4>Segnalazioni attive</h4>'+fieldActiveNotices.map(([ic,title,text,color])=>'<div class="notice-row"><span class="'+color+'">'+fieldIcon(ic,20)+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>').join("")+(!fieldActiveNotices.length?'<p class="small muted">Nessuna segnalazione attiva.</p>':'')+'<div class="card-head"><h4>Notifiche recenti</h4><button data-notice-clear type="button" class="btn quiet" '+(!fieldToastHistory.length?'disabled':'')+'>Svuota storico</button></div>'+fieldToastHistory.map(n=>'<div class="notice-row recent '+esc(n.kind)+'"><div><strong>'+esc(n.time)+'</strong><p>'+esc(n.text)+'</p>'+(n.detail?'<details class="notice-detail"><summary>Dettaglio tecnico</summary><p>'+esc(n.detail)+'</p></details>':'')+'</div></div>').join("")+(!fieldToastHistory.length?'<p class="small muted">Nessuna notifica recente.</p>':'')+'</div>';
   fieldNotices.querySelector(".notice-scroll").scrollTop=scroll;
 }
 fieldBell.addEventListener("click",()=>{fieldNotices.hidden=!fieldNotices.hidden;fieldBell.setAttribute("aria-expanded",String(!fieldNotices.hidden));renderFieldNotices();});
