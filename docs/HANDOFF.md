@@ -1,3 +1,29 @@
+## 15/12/2026, 21:38 CET — Rifinitura Web app installata; collaudo operativo da completare
+
+L'operatore riferisce di aver installato il firmware della rifinitura Web app, dopo aver ricevuto la procedura di compilazione locale ESP-IDF 5.5.4 con le chiavi RSA esistenti e aggiornamento manuale OTA. Candidato indicato: commit `e205a99fd35605496dc6f1a43a2cfc0cc7bf49ea`, versione attesa `ota-l1-c3-e205a99fd356`, branch `feature/webapp-display-refinement`. Stato installazione: **confermata dall'operatore**. Non sono stati forniti manifest, digest del BIN effettivo, readback versione/slot o JSON dello stato OTA dopo l'installazione: identità dell'immagine, stato trial/accettazione e ripristino acquisizione non verificati indipendentemente. Non dichiarare ancora PASS fisico complessivo.
+
+### Stato delle verifiche
+
+- [CI firmware 49605949879](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49605949879) del candidato: **8/8 job SUCCESS**, incluso build ESP32-S3 generale, native-tests, SMB compile-only, monitor OTA e quattro profili signed-OTA compile-only. Le chiavi CI sono fixture, non prova di firma con la chiave reale o di collaudo sul dongle.
+- [CI Report Manager 49605553977](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/49605553977), commit `9393763fde3951bab2345957d08edf603f2be2fa`: **PASS completo**, 48/48 test core, browser standard e field, cinque risoluzioni, scrolling notifiche con header fisso, PDF e build HTML. Il candidato successivo e205a99 modifica solo test statico firmware e handoff, non i sorgenti operativi del Report Manager.
+- Mockup delle pagine consultazione approvati; albero Archivio ulteriormente rifinito e approvato dall'operatore. Bundle offline riproducibile dai sorgenti. Fedeltà visiva al 100% sul dispositivo reale non misurata.
+
+### Contenuto della versione installata
+
+- Toast: classificazione esplicita, massimo tre simultanei, progress sostituito dall'esito, deduplica e soppressione dei feedback automatici ridondanti; durate 3/4/6/10 s per successo/info/avvertimento/errore, progress fino a esito. Dettagli tecnici disponibili nello storico.
+- Pannello notifiche: 420 × 480 px nominali desktop, limiti viewport responsive, header fisso, corpo scrollabile, storico separato dalle segnalazioni attive, eliminazione delle icone campanello ripetute.
+- Timer: nell'header durante consultazione qualificata con timeout attivo, mm:ss da stato firmware, ambra ultimo minuto, stato sospeso esplicito, azione Continua consultazione. Nessuna nuova policy firmware.
+- Misurazioni: riepilogo compatto, filtri/azioni/tabella e spaziature rivisti. Archivio: albero con frecce a sinistra, cartelle ambra, rientri uniformi, conteggi a destra, azioni solo icona con label accessibili, selezione azzurra, anteprima ampia; ricerca/paginazione/download conservati.
+- Anagrafica operatori: sezione espandibile nel Report Manager, riga Sigla/Nominativo/Elimina rosso compatto, persistenza esistente.
+- Nessuna modifica al C++, alle API, alla logica analitica, al PDF, al cumulativo, alle guardie storage/OTA o al backup.
+
+### Prossimi passi
+
+1. Verificare in Impostazioni → Firmware la versione effettivamente in esecuzione, lo stato di prova/accettazione OTA e lo stato acquisizione; acquisire, se necessario, JSON stato e digest del BIN senza segreti. Se trial ancora aperto, seguire il percorso già previsto, senza forzare accettazione o rilascio.
+2. Collaudo funzionale e visivo su dispositivo in ambiente autorizzato di prova: Toast singoli/multipli e storico, notifiche su PC/tablet/mobile, timer normale/ultimo minuto/prolungamento/ritorno sicuro, Misurazioni e selezioni, Archivio e ricerca/anteprima, anagrafica e persistenza dopo riavvio, ritorno in acquisizione e regressione CSV/PDF/cumulativo. Registrare eventuali difetti e riscontri effettivi; non anticipare PASS.
+3. SPEC 08 resta **ON HOLD**. Backup SMB diretto **NON COLLAUDATO fisicamente**, in attesa di account dedicato autorizzato da IT. Nessuna modifica architetturale o agente Windows.
+4. Nessun merge, release GitHub o promozione produttiva autorizzati. Questa sezione aggiorna gli stati pendenti delle sezioni storiche sottostanti.
+
 ## 15/12/2026 — Verifiche UI: Report Manager PASS, aggiornamento contratto statico firmware
 
 CI Report Manager del commit `9393763fde3951bab2345957d08edf603f2be2fa`, run 49605553977: **PASS completo**, 48/48 test core, Chromium standard e field (incluse cinque risoluzioni, scrolling notifiche con header fisso), regressione PDF e build HTML. L'operatore aveva già approvato l'albero Archivio. CI firmware run 49605553828: test nativi C++ superati fino al controllo statico `test_operator_ui.py`, che falliva perché cercava la vecchia stringa `field.auto[scope]=true;button.click()`. Aggiornato il test al contratto effettivo: auto-read una volta per scope, flag temporaneo per feedback automatici, reset in finally, invocazione dello stesso bottone e distinzione progress/success automatici. Nessun test rimosso; nessuna modifica al codice operativo. Verificata anche la corrispondenza esatta del bundle HTML offline con i moduli sorgente mediante ricostruzione equivalente al bundler. Il nuovo commit modifica esclusivamente test e handoff; Report Manager e sorgenti firmware restano identici al commit verificato. Nuova CI firmware necessaria; build ESP-IDF e firma locale non dichiarate superate. Nessun merge/release. SPEC 08 ON HOLD, SMB fisico non collaudato.
