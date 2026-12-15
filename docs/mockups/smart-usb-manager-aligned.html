@@ -614,6 +614,56 @@ const form=$("#lab-settings");
 // explicit session configuration contract.
 let reportSettingsOverride=null;
 let reportSettingsReadWarning="";
+let reportOperatorChoice=null,reportOperatorMapped=false;
+const reportOperatorInput=$("#report-operator");
+const reportOperatorSelect=document.createElement("select");
+reportOperatorSelect.id="report-operator-select";
+reportOperatorSelect.setAttribute("aria-label","Operatore report");
+reportOperatorSelect.hidden=true;
+reportOperatorInput.after(reportOperatorSelect);
+const reportOperators=()=>reportSettingsOverride?.operators??[];
+function validateReportOperators(value){
+  if(!Array.isArray(value)||value.length>32)throw Error("Anagrafica operatori non valida (massimo 32)");
+  const seen=new Set(),bytes=s=>new TextEncoder().encode(s).length;
+  for(const entry of value){
+    if(!entry||Object.keys(entry).length!==2||typeof entry.code!=="string"||typeof entry.name!=="string"||
+       !entry.code||!entry.name||entry.code!==entry.code.trim()||entry.name!==entry.name.trim()||
+       /[\x00-\x1f\x7f]/.test(entry.code+entry.name)||bytes(entry.code)>32||bytes(entry.name)>120||seen.has(entry.code))
+      throw Error("Sigle univoche e nominativi obbligatori (32/120 byte UTF-8)");
+    seen.add(entry.code);
+  }
+  return value;
+}
+function measurementOperator(source){
+  const code=source.hachOperatorId.trim(),found=reportOperators().find(x=>x.code===code);
+  return found?found.name+" ("+code+")":code?code+" (non in anagrafica)":reportOperators().length?"Operatore non indicato":"";
+}
+function suggestedReportOperator(rows,operators){
+  const included=rows.filter(r=>r.included&&r.valid);
+  const codes=new Set(included.map(r=>r.selected.source.hachOperatorId.trim()));
+  const code=codes.size===1?[...codes][0]:"";
+  return code&&operators.some(x=>x.code===code)?code:"";
+}
+function syncReportOperator(rows){
+  const operators=reportOperators(),mapped=operators.length>0;
+  if(!mapped){
+    if(reportOperatorMapped)reportOperatorInput.value="";
+    reportOperatorMapped=false;reportOperatorSelect.hidden=true;reportOperatorInput.hidden=false;
+    reportOperatorInput.disabled=false;return;
+  }
+  if(!reportOperatorMapped)reportOperatorChoice=null;
+  reportOperatorMapped=true;reportOperatorInput.hidden=true;reportOperatorInput.disabled=true;reportOperatorSelect.hidden=false;
+  if(reportOperatorChoice!==null&&!operators.some(x=>x.code===reportOperatorChoice))reportOperatorChoice=null;
+  const code=reportOperatorChoice??suggestedReportOperator(rows,operators);
+  reportOperatorSelect.replaceChildren(new Option("Selezionare operatore",""),...operators.map(x=>new Option(x.code+" — "+x.name,x.code)));
+  reportOperatorSelect.value=code;
+  reportOperatorInput.value=operators.find(x=>x.code===code)?.name??"";
+}
+reportOperatorSelect.addEventListener("change",()=>{
+  reportOperatorChoice=reportOperatorSelect.value||null;
+  reportOperatorInput.value=reportOperators().find(x=>x.code===reportOperatorSelect.value)?.name??"";
+  reportOperatorInput.dispatchEvent(new Event("input"));
+});
 function reportValue(id){
   if(reportSettingsOverride&&Object.hasOwn(reportSettingsOverride,id)&&id!=="report-order")return reportSettingsOverride[id];
   const el=$("#"+id);return el.type==="checkbox"?el.checked:el.value;
@@ -636,6 +686,7 @@ function render(){
   state.report=null;let error="";
   try{if(state.files.length)state.report=current();}catch(e){error=e.message;}
   const report=state.report,rows=report?.rows??[],valid=rows.filter(r=>r.valid),included=rows.filter(r=>r.included);
+  syncReportOperator(rows);
   $("#counts").innerHTML=[["Campioni validi",report?.counts.samples??0],["Controlli QC",report?.counts.qc??0],["Anomalie da verificare",report?.counts.anomalies??0]].map(([label,n])=>'<div class="metric"><div><span>'+esc(label)+'</span><strong>'+n+'</strong></div></div>').join("");
   $("#file-summary").textContent=state.files.length+" CSV locali · "+(report?.counts.raw??0)+" record nell'elaborazione";
   $("#scope").innerHTML='<option value="all">Tutti i CSV</option>'+state.files.map(f=>'<option value="'+esc(f.fileKey)+'">'+esc(f.fileKey)+'</option>').join("");
@@ -649,12 +700,15 @@ function render(){
   let sampleNumber=0;
   $("#report-body").innerHTML=rows.map((r,i)=>{
     const c=r.selected, notes=[...c.reasons,...c.flags].map(x=>reason[x]||x);
+    const measuredBy=measurementOperator(c.source);
+    if(measuredBy)notes.push(measuredBy);
     if(c.manualNtu)notes.push("NTU manuale");
     if(state.edits.get(c.recordKey)?.id!==undefined)notes.push("ID modificato");
     const options=r.candidates.map(x=>{
       const ts=x.source.timestamp;
       const when=ts?ts.date.split("-").reverse().join("/")+" "+ts.time:"";
-      const label=(x.resultText||"vuota")+(when?" · "+when:"")+(!x.valid?" · non valida":"");
+      const by=measurementOperator(x.source);
+      const label=(x.resultText||"vuota")+(when?" · "+when:"")+(by?" · "+by:"")+(!x.valid?" · non valida":"");
       return '<option value="'+esc(x.recordKey)+'" title="'+esc(x.source.fileKey+":"+x.source.line)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc(label)+'</option>';
     }).join("");
     return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td></tr>';
@@ -669,7 +723,7 @@ function render(){
   $("#raw-files").innerHTML=state.files.map((f,i)=>'<tr><td>'+esc(f.fileKey)+'</td><td>'+f.records.length+'</td><td><button class="btn quiet" data-raw="'+i+'">Apri grezzo</button></td></tr>').join("");
   paintRange();
 }
-function resetEdits(){state.edits.clear();clearSelections();}
+function resetEdits(){state.edits.clear();clearSelections();reportOperatorChoice=null;if(reportOperatorMapped)reportOperatorInput.value="";}
 async function loadFiles(fileList){
   const token=++state.epoch;
   state.importing=true;
@@ -692,7 +746,7 @@ async function loadFiles(fileList){
 }
 $("#csv-input").addEventListener("change",e=>{const files=[...e.target.files];e.target.value="";void loadFiles(files);});
 $("#clear").addEventListener("click",()=>{state.epoch++;state.importing=false;state.files=[];state.scope="all";resetEdits();$("#raw-preview").replaceChildren();$("#print-area").replaceChildren();$("#print-preview").hidden=true;$("#app").inert=false;message("Dati locali rimossi dalla pagina.");render();});
-$("#scope").addEventListener("change",e=>{state.scope=e.target.value;clearSelections();render();});
+$("#scope").addEventListener("change",e=>{state.scope=e.target.value;clearSelections();reportOperatorChoice=null;render();});
 form.addEventListener("submit",e=>{e.preventDefault();if(reportSettingsOverride!==null)return;clearSelections();render();});
 $("#report-order").addEventListener("change",()=>{state.range=null;render();});
 $("#report-operator").addEventListener("input",()=>{$("#print-report").disabled=!state.report||!!state.report.issues.length||!state.report.rows.some(r=>r.included)||!$("#report-operator").value.trim();});
@@ -1225,22 +1279,41 @@ draftPanel.innerHTML='<div class="card-head"><div><h3>Configurazione report</h3>
 fieldPanel.after(draftPanel);
 let draftRevision=null,draftBusy=false,draftReadPromise=null,c3DraftAttempted=false;
 const draftStatus=t=>{$("#draft-status").textContent=t;if(settingsDialog.open)fieldToast(t,"settings");};
-const draftValues=()=>Object.fromEntries(draftIds.map(id=>{const el=$("#"+id);return [id,el.type==="checkbox"?el.checked:el.value];}));
+const draftValues=()=>{
+  const values=Object.fromEntries(draftIds.map(id=>{const el=$("#"+id);return [id,el.type==="checkbox"?el.checked:el.value];}));
+  const rows=$("#report-operator-rows");
+  if(rows&&!$("#report-operator-admin").hidden)values.operators=[...rows.children].map(row=>({code:row.querySelector("[data-code]").value.trim(),name:row.querySelector("[data-name]").value.trim()}));
+  return values;
+};
+function operatorDraftRow(entry={code:"",name:""}){
+  const row=document.createElement("div");row.className="lab-fields";
+  row.innerHTML='<label>Sigla<input data-code maxlength="32"></label><label>Nominativo<input data-name maxlength="120"></label><button type="button" class="btn secondary">Elimina</button>';
+  row.querySelector("[data-code]").value=entry.code;
+  row.querySelector("[data-name]").value=entry.name;
+  row.querySelector("button").onclick=()=>row.remove();
+  $("#report-operator-rows").append(row);
+}
 const emptyC3Draft={...draftValues(),qc10:"",qc02:"",target:"",q10min:"",q10max:"",q02min:"",q02max:"",decimals:"",loq:"",high:"","loq-on":false,"high-on":false,"report-order":"original"};
 function draftValidate(values){
-  if(!values||Object.keys(values).length!==draftIds.length||!draftIds.every(id=>Object.hasOwn(values,id)&&typeof values[id]===($("#"+id).type==="checkbox"?"boolean":"string")))throw Error("Configurazione non compatibile");
-  if(c3Mode())config(settingsFromValues(id=>values[id],true));
+  if(!values||Object.keys(values).some(id=>!draftIds.includes(id)&&!(c3Mode()&&id==="operators"))||!draftIds.every(id=>Object.hasOwn(values,id)&&typeof values[id]===($("#"+id).type==="checkbox"?"boolean":"string")))throw Error("Configurazione non compatibile");
+  if(c3Mode()){validateReportOperators(values.operators??[]);config(settingsFromValues(id=>values[id],true));}
 }
 function draftApply(values){
   draftValidate(values);
   for(const id of draftIds){const el=$("#"+id);if(el.type==="checkbox")el.checked=values[id];else el.value=values[id];}
-  if(c3Mode())reportSettingsOverride={...values};else clearSelections();
+  if(c3Mode()){
+    const operators=validateReportOperators(values.operators??[]);
+    $("#report-operator-rows").replaceChildren();operators.forEach(operatorDraftRow);
+    reportSettingsOverride={...values,operators};
+  }else clearSelections();
   render();
 }
 function draftControls(){
   $("#draft-load").hidden=c3Mode();$("#draft-load").disabled=draftBusy;
   $("#draft-save").disabled=draftBusy||draftRevision===null||(c3Mode()&&(!secureCsrf||!statusFresh()));
   if(c3Mode())for(const id of draftIds)if(id!=="report-order")$("#"+id).disabled=draftBusy;
+  $("#report-operator-admin").hidden=!c3Mode();
+  for(const el of $("#report-operator-admin").querySelectorAll("input,button"))el.disabled=draftBusy||!secureCsrf||!statusFresh();
 }
 async function draftLoad(automatic=false){
   if(draftReadPromise)return draftReadPromise;
@@ -1278,7 +1351,13 @@ $("#draft-load").addEventListener("click",()=>void draftLoad());
 $("#draft-save").addEventListener("click",async()=>{
   if(draftBusy||draftRevision===null||(c3Mode()&&(!secureCsrf||!statusFresh())))return;
   const values=draftValues();
-  try{config(c3Mode()?settingsFromValues(id=>values[id],true):settings());}
+  try{
+    if(c3Mode()){
+      values.operators=validateReportOperators(values.operators??[]);
+      if(new TextEncoder().encode(JSON.stringify(values)).length>3072)throw Error("Configurazione oltre il limite di 3072 byte");
+    }
+    config(c3Mode()?settingsFromValues(id=>values[id],true):settings());
+  }
   catch(e){draftStatus("Configurazione non valida: "+e.message);return;}
   draftBusy=true;draftControls();
   try{
@@ -1288,7 +1367,7 @@ $("#draft-save").addEventListener("click",async()=>{
     if(!rev)throw Error("Conferma di revisione assente");
     if(c3Mode()){
       draftValidate(saved);
-      if(draftIds.some(id=>saved[id]!==values[id]))throw Error("Rilettura differente dalla configurazione inviata");
+      if(draftIds.some(id=>saved[id]!==values[id])||JSON.stringify(saved.operators)!==JSON.stringify(values.operators))throw Error("Rilettura differente dalla configurazione inviata");
       reportSettingsReadWarning="";draftApply(saved);
     }
     draftRevision=rev;draftStatus("Configurazione salvata sul dispositivo"+(c3Mode()?" e risultati aggiornati.":". Verificare dopo riavvio."));
@@ -1749,7 +1828,11 @@ backupSettings.append(c3BackupPanel);let c3BackupLoaded=false,c3BackupAttempted=
 const historyPanel=document.createElement("div");historyPanel.className="lab-fields";historyPanel.hidden=true;
 historyPanel.innerHTML='<p class="small">Solo migrazione: verificare tutte le destinazioni SMB precedenti, anche copie parziali. Indicare il mese massimo interessato, oppure lasciare vuoto se nessuna pubblicazione è mai iniziata.</p><label>Ultimo mese interessato<input id="c3-history-through" type="month"></label><button id="c3-history-save" type="button" class="btn secondary">Conferma storico SMB</button>';
 c3BackupPanel.append(historyPanel);
-const reportSettings=settingsSection("Report Manager","Configurare soglie e valori approvati dal laboratorio. NTU fissa. Operatore e ordinamento corrente restano nella schermata Misurazioni; alias e titolo personalizzato non disponibili.");
+const reportSettings=settingsSection("Report Manager","Configurare operatori, soglie e valori approvati dal laboratorio. NTU fissa. Operatore report e ordinamento corrente restano nella schermata Misurazioni.");
+const reportOperatorAdmin=document.createElement("section");reportOperatorAdmin.id="report-operator-admin";reportOperatorAdmin.hidden=true;
+reportOperatorAdmin.innerHTML='<h3>Anagrafica operatori</h3><p class="small muted">Associazioni sigla → nominativo. La sigla viene letta da ID operatore del CSV Hach. Salvare con la configurazione report.</p><div id="report-operator-rows"></div><button id="report-operator-add" class="btn secondary" type="button">Aggiungi operatore</button>';
+reportOperatorAdmin.querySelector("button").onclick=()=>{if($("#report-operator-rows").children.length<32)operatorDraftRow();else draftStatus("Massimo 32 operatori.");};
+reportSettings.append(reportOperatorAdmin);
 settingsFields(reportSettings,["print-date","print-signature"]);
 reportSettings.append(analytic);
 print.remove();
@@ -1963,7 +2046,9 @@ function secureRender(){
   enable("secure-tls-confirm",!c3Mode()&&configAllowed&&!n.trial&&n.tls_state==="TRIAL");
   enable("secure-tls-cancel",!c3Mode()&&configAllowed&&!n.trial&&n.tls_state==="STAGED");
   const fresh=statusFresh()&&!otaMonitorStale,active=o?.monitor?.active===true;
-  enable("secure-ota-enter",fresh&&!active&&o?.can_begin&&!secureOtaToken);
+  const canPrepare=c3Mode()&&o?.can_prepare===true;
+  const canSelectEarly=c3Mode()&&o?.state==="READY"&&o.phase==="IDLE"&&field.owner==="USB_HOST";
+  enable("secure-ota-enter",fresh&&!active&&(o?.can_begin||canPrepare)&&!secureOtaToken);
   enable("secure-ota-upload",fresh&&!active&&o?.can_upload&&secureOtaToken&&$("#secure-ota-file").files?.[0]);
   enable("secure-ota-reboot",fresh&&!active&&o?.can_reboot&&secureOtaToken);
   enable("secure-ota-confirm",fresh&&!active&&o?.can_confirm);
@@ -1995,10 +2080,10 @@ function secureRender(){
   releaseOtaPanel.hidden=!guided;
   $("#release-ota-check").disabled=!logged||secureBusy||!fresh||active||!n?.via_sta||o?.state!=="READY"||!!o?.lease;
   $("#release-ota-download").hidden=!releaseOta?.different;
-  $("#release-ota-download").disabled=!logged||secureBusy||!fresh||active||!n?.via_sta||!o?.can_begin||!!secureOtaToken;
+  $("#release-ota-download").disabled=!logged||secureBusy||!fresh||active||!n?.via_sta||(!o?.can_begin&&!canPrepare)||!!secureOtaToken;
   if(releaseOta&&o?.version===releaseOta.version)$("#release-ota-download").hidden=true;
   for(const [id,show] of [
-    ["secure-ota-enter",o?.can_begin&&!secureOtaToken],
+    ["secure-ota-enter",(o?.can_begin||canPrepare)&&!secureOtaToken],
     ["secure-ota-upload",o?.can_upload&&secureOtaToken],
     ["secure-ota-reboot",o?.can_reboot&&secureOtaToken],
     ["secure-ota-confirm",o?.can_confirm],
@@ -2006,13 +2091,13 @@ function secureRender(){
     ["secure-ota-ack",o?.can_ack],
     ["secure-ota-release",o?.can_release]
   ])$("#"+id).hidden=guided&&!show;
-  $("#secure-ota-file").closest("label").hidden=guided&&!(o?.state==="READY"&&(o?.can_begin||o?.can_upload));
+  $("#secure-ota-file").closest("label").hidden=guided&&!(o?.state==="READY"&&(o?.can_begin||o?.can_upload||canSelectEarly||canPrepare));
   $("#secure-ota-enter").textContent=guided&&o?.state==="READY"?"Aggiorna firmware":"Attiva manutenzione";
   $("#secure-ota-upload").textContent="Aggiorna firmware";
   firmwareFileName.textContent=firmwareInput.files?.[0]?.name||"Nessun file selezionato";
-  firmwareFilePick.disabled=!fresh||secureBusy||!logged||(!o?.can_begin&&!o?.can_upload);
+  firmwareFilePick.disabled=!fresh||secureBusy||!logged||(!o?.can_begin&&!o?.can_upload&&!canSelectEarly&&!canPrepare);
   $("#firmware-update-state").textContent=releaseOta?releaseOta.different&&releaseOta.version!==o?.version?"Disponibile":"Aggiornato":"Da verificare";
-  $("#firmware-device-state").textContent=!fresh||!o?"Non verificato":active?"Aggiornamento in corso":o.state==="READY"?(o.phase==="HOLD"?"Manutenzione":o.can_begin?"Pronto":"Non disponibile"):o.state==="PENDING_UPDATE"?"Verifica tecnica":o.state==="ERROR"?"Errore":"Operazione da completare";
+  $("#firmware-device-state").textContent=!fresh||!o?"Non verificato":active?"Aggiornamento in corso":o.state==="READY"?(o.phase==="HOLD"?"Manutenzione":(o.can_begin||canPrepare)?"Pronto":"Non disponibile"):o.state==="PENDING_UPDATE"?"Verifica tecnica":o.state==="ERROR"?"Errore":"Operazione da completare";
   firmwareTrial.hidden=!trialPhase||["LEGACY","ACCEPTED","ABORTED","RESTORED","SERIAL_RECONCILED"].includes(trialPhase);
   $("#firmware-rollback-state").textContent=o?.trial_compatible?"Ripristino consentito soltanto quando il dispositivo lo autorizza.":"Ripristino non disponibile per questa prova.";
   const serialMismatch=o?.trial_identity==="MISMATCH";
@@ -2029,7 +2114,7 @@ function secureRender(){
   $("#secure-ota-hint").textContent=serialMismatch?"Riconciliare il firmware installato prima di aggiornare o avviare l’acquisizione.":!o||!fresh?"Stato OTA non verificabile.":active?"Aggiornamento in corso. Seguire il monitor; nessun altro comando autorizzato salvo annullamento.":o.lease&&!secureOtaToken?"Sessione già attiva. Uscire e autenticarsi nuovamente per annullare una sessione non più accessibile.":
     o.state==="BOOTSTRAP_REQUIRED"?"Prima convalidare A: manutenzione, riavvio, autenticazione STA e conferma.":
     o.state==="REBOOT_SELECTED"?"Slot già selezionato. Verificare lo stato prima di riavviare; non ripetere l'upload.":
-    o.phase==="IDLE"&&field.owner==="USB_HOST"?"Per aggiornare: espellere la SD di prova da Windows e aprire Consulta misure. Non forzare il rilascio del TL2310.":
+    o.phase==="IDLE"&&field.owner==="USB_HOST"?(canPrepare?"Espellere in sicurezza la memoria da Windows, quindi avviare l’aggiornamento. Il passaggio in manutenzione è interno.":"Selezione BIN possibile; avvio non autorizzato. Usare un PC e una memoria qualificati con espulsione sicura. Non forzare il rilascio del TL2310."):
     guided&&o.state==="PENDING_UPDATE"&&!o.can_confirm?"Verifica tecnica automatica del dispositivo. Il limite temporale riguarda soltanto questa verifica, non la prova funzionale.":
     guided&&o.can_confirm?"Accedere dalla rete STA e confermare il firmware prima della scadenza.":
     guided&&o.can_ack?"Verificare l'esito del boot e riconciliare il record.":
@@ -2251,12 +2336,43 @@ $("#release-ota-check").addEventListener("click",()=>void secureExclusive(async(
   releaseOta=m;
   $("#release-ota-info").textContent=m.version+(m.different?" · versione pubblicata diversa da quella installata":" · già installata")+" · "+m.bytes+" byte";
 }));
+function otaCanPrepare(){return c3Mode()&&secureFirmware?.can_prepare===true;}
+async function prepareOtaPcHandoff(){
+  if(!otaCanPrepare())return !!secureFirmware?.can_begin;
+  if(field.loading||field.commanding)throw Error("Memoria occupata");
+  field.commanding=true;++field.refreshSeq;
+  const current=await secureRequest("/api/admin/firmware");
+  if(!current.ok)throw Error("Stato OTA non verificato");
+  secureFirmware=await current.json();
+  if(!otaCanPrepare())throw Error("Preparazione non autorizzata");
+  const status=await fetch("/api/status",{cache:"no-store"});
+  if(!status.ok)throw Error("Stato memoria non verificato");
+  const before=await status.json();
+  if(before.owner!=="USB_HOST"||before.busy||before.error||!before.operator_pc_ready||!before.revision)throw Error("PC non qualificato o stato cambiato");
+  const response=await fetch("/api/operator/consult",{method:"POST",cache:"no-store",headers:{"X-Field-Revision":before.revision,"X-PoC-Host-Ejected":"yes",...await c3OperatorHeaders()}});
+  if(!response.ok){secureMessage("Sospensione acquisizione non autorizzata: "+response.status+" "+await response.text());return false;}
+  const after=await fetch("/api/status",{cache:"no-store"});
+  if(!after.ok)throw Error("Rilettura memoria non riuscita");
+  const memory=await after.json();
+  if(memory.owner!=="FIRMWARE"||memory.busy||memory.error||!memory.operator_pc_ready)throw Error("Rilascio PC non confermato");
+  const verified=await secureRequest("/api/admin/firmware");
+  if(!verified.ok)throw Error("Rilettura OTA non riuscita");
+  secureFirmware=await verified.json();
+  if(!secureFirmware.can_begin||secureFirmware.phase!=="IDLE"||secureFirmware.lease){secureMessage("Memoria sospesa; manutenzione OTA non autorizzata.");return false;}
+  return true;
+}
+async function withOtaPreparation(fn){
+  const preparing=otaCanPrepare();
+  try{if(preparing&&!await prepareOtaPcHandoff())return;await fn();}
+  finally{if(preparing){field.commanding=false;++field.refreshSeq;}}
+}
 $("#release-ota-download").addEventListener("click",()=>void secureExclusive(async()=>{
   const m=releaseOta;
-  if(!m?.different||!secureFirmware?.can_begin||secureFirmware.state!=="READY"||secureOtaToken)return;
+  if(!m?.different||(!secureFirmware?.can_begin&&!otaCanPrepare())||secureFirmware.state!=="READY"||secureOtaToken)return;
   const offline=secureFirmware.offline_ota_entry===true;
   const pc=secureFirmware.phase==="IDLE"&&!offline;
-  if(!await appConfirm("Scaricare e verificare "+m.version+" da GitHub? "+(offline?"Memoria non disponibile: acquisizione sospesa. ":pc?"Confermare espulsione sicura Windows già eseguita e consultazione aperta. ":"")+"Il riavvio è separato."))return;
+  if(!await appConfirm("Scaricare e verificare "+m.version+" da GitHub? "+(offline?"Memoria non disponibile: acquisizione sospesa. ":pc?"Solo PC qualificato: confermare espulsione sicura Windows già eseguita. La memoria sarà sospesa. Non usare sul TL2310. ":"")+"Il riavvio è separato."))return;
+  await withOtaPreparation(async()=>{
   const r=await secureRequest("/api/admin/firmware/maintenance","POST",undefined,undefined,pc?{"X-OTA-PC-Ejected":"yes"}:{},60000);
   if(!r.ok){secureMessage("Manutenzione non autorizzata.");return;}
   const j=await r.json();if(typeof j.token!=="string"||!/^[0-9a-f]{64}$/.test(j.token))throw Error("maintenance token");
@@ -2273,6 +2389,7 @@ $("#release-ota-download").addEventListener("click",()=>void secureExclusive(asy
     },250000);
     secureMessage(download.status===202?"Download ammesso. Attendere la verifica sul dispositivo.":download.ok?"Risposta ricevuta. Verificare lo stato prima del riavvio.":"Download non verificato; controllare HOLD. Caricamento manuale disponibile quando autorizzato.");
   }finally{otaEndTransfer();}
+  });
 }));
 $("#secure-ota-file").addEventListener("change",secureRender);
 function validOtaFile(file){return !!file&&file.size>=8192&&file.size<=3145728&&file.size%4096===0;}
@@ -2287,15 +2404,16 @@ async function uploadVerifiedOta(file){
   }finally{if(monitored)otaEndTransfer();}
 }
 $("#secure-ota-enter").addEventListener("click",()=>void secureExclusive(async()=>{
-  if(!secureFirmware?.can_begin)return;
+  if(!secureFirmware?.can_begin&&!otaCanPrepare())return;
   const offline=secureFirmware.offline_ota_entry===true;
   const pc=secureFirmware.phase==="IDLE"&&!offline;
   const combined=c3Mode()&&secureFirmware.state==="READY";
   const file=$("#secure-ota-file").files?.[0];
   if(combined&&!validOtaFile(file)){secureMessage("Selezionare un BIN firmato di dimensione valida.");return;}
   if(combined){
-    if(!await appConfirm("Preparare e verificare "+file.name+" nello slot inattivo? "+(offline?"Memoria non disponibile: acquisizione sospesa. ":pc?"Confermare espulsione sicura Windows già eseguita e consultazione aperta. ":"")+"Il riavvio richiede conferma separata."))return;
+    if(!await appConfirm("Preparare e verificare "+file.name+" nello slot inattivo? "+(offline?"Memoria non disponibile: acquisizione sospesa. ":pc?"Solo PC qualificato: confermare espulsione sicura Windows già eseguita. La memoria sarà sospesa. Non usare sul TL2310. ":"")+"Il riavvio richiede conferma separata."))return;
   }else if(pc&&!await appConfirm("Solo PC e SD di prova: espulsione sicura Windows già completata e consultazione aperta? Non usare sul TL2310."))return;
+  await withOtaPreparation(async()=>{
   const r=await secureRequest("/api/admin/firmware/maintenance","POST",undefined,undefined,pc?{"X-OTA-PC-Ejected":"yes"}:{},60000);
   if(!r.ok){secureMessage("Manutenzione non autorizzata.");return;}
   const j=await r.json();if(typeof j.token!=="string"||!/^[0-9a-f]{64}$/.test(j.token))throw Error("maintenance token");
@@ -2310,6 +2428,7 @@ $("#secure-ota-enter").addEventListener("click",()=>void secureExclusive(async()
     }
     await uploadVerifiedOta(file);
   }
+  });
 }));
 $("#secure-ota-upload").addEventListener("click",()=>void secureExclusive(async()=>{
   const file=$("#secure-ota-file").files?.[0];

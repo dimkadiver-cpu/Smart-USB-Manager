@@ -226,6 +226,7 @@ const test=async function(csv,fieldMode){
         if(action==="maintenance"){
           assert(otaFixture.can_begin,"OTA maintenance permission");
           if(otaFixture.offline_ota_entry)assert(!headers.has("X-OTA-PC-Ejected"),"offline OTA does not invent PC ejection");
+          if(remoteQualified&&remoteOwner==="FIRMWARE"){assert(headers.get("X-OTA-PC-Ejected")==="yes","qualified PC maintenance requires release confirmation");remoteOwner="NONE";}
           Object.assign(otaFixture,{phase:"HOLD",offline_ota_entry:false,can_begin:false,can_release:false,lease:true,can_upload:true,can_cancel:true});
           return json({token:"e".repeat(64)});
         }
@@ -278,8 +279,14 @@ const test=async function(csv,fieldMode){
       }
       if(url==="/api/admin/logout"){assert(headers.get("X-CSRF-Token")==="b".repeat(64),"secure logout token");secureLogin=false;return json({});}
       if(url==="/api/operator/challenge"){
-        assert(remoteQualified&&!secureLogin&&headers.get("X-C3-Request")==="yes","operator challenge without admin");
+        assert(remoteQualified&&headers.get("X-C3-Request")==="yes","qualified operator challenge");
         return json({challenge:"d".repeat(64)});
+      }
+      if(url==="/api/operator/consult"){
+        assert(remoteQualified&&secureLogin&&remoteOwner==="USB_HOST"&&headers.get("X-C3-Operator")==="d".repeat(64)&&headers.get("X-Field-Revision")===remoteRev&&headers.get("X-PoC-Host-Ejected")==="yes","OTA internal qualified PC handoff");
+        remoteOwner="FIRMWARE";remoteRev="a124";
+        Object.assign(otaFixture,{can_prepare:false,can_begin:true});
+        return new Response("FAT mounted");
       }
       if(url==="/api/operator/close"){
         assert(remoteQualified&&!secureLogin&&headers.get("X-C3-Operator")==="d".repeat(64)&&!headers.has("X-CSRF-Token"),"operator closure without admin");
@@ -428,9 +435,26 @@ const test=async function(csv,fieldMode){
       categoryButtons[7].click();
       categoryButtons[6].click();
       assert($("#draft-load").hidden&&$("#lab-settings button[type=submit]").hidden,"C3 single save action");
+      $("#report-operator-add").click();let opRow=$("#report-operator-rows").lastElementChild;
+      opRow.querySelector("[data-code]").value="DN";opRow.querySelector("[data-name]").value="Operatore Uno";
+      assert(!reportOperators().length,"unsaved operator draft isolated");
       $("#decimals").value="3";assert(settings().decimals===null,"unsaved decimals not applied");
       $("#draft-save").click();await until(()=>!draftBusy);
       assert(settingsValue?.decimals==="3"&&settings().decimals===3,"C3 save applies confirmed values");
+      assert(settingsValue.operators[0].code==="DN"&&reportOperators()[0].name==="Operatore Uno","C3 persistent operator map");
+      const source={hachOperatorId:"DN",hachSampleId:"OTHER"};
+      assert(measurementOperator(source)==="Operatore Uno (DN)","operator resolved from Hach operator field");
+      assert(measurementOperator({hachOperatorId:"",hachSampleId:"DN"})==="Operatore non indicato","sample ID never used as operator fallback");
+      const picked=code=>({included:true,valid:true,selected:{source:{hachOperatorId:code}}});
+      assert(suggestedReportOperator([picked("DN"),picked("DN")],reportOperators())==="DN","unambiguous report operator");
+      assert(suggestedReportOperator([picked("DN"),picked("OTHER")],reportOperators())===""&&suggestedReportOperator([picked("DN"),picked("")],reportOperators())==="","ambiguous or missing report operator");
+      let duplicateRejected=false;try{validateReportOperators([{code:"DN",name:"Uno"},{code:"DN",name:"Due"}]);}catch{duplicateRejected=true;}
+      assert(duplicateRejected,"duplicate aliases rejected");
+      $("#report-operator-rows").lastElementChild.querySelector("[data-name]").value="Unsaved";
+      await draftLoad(true);assert($("#report-operator-rows").lastElementChild.querySelector("[data-name]").value==="Operatore Uno","saved map reload");
+      // Restore empty operator configuration before older report/closure fixtures.
+      $("#report-operator-rows").replaceChildren();$("#draft-save").click();await until(()=>!draftBusy);
+      assert(!reportOperators().length&&!reportOperatorInput.hidden,"manual fallback when map empty");
       $("#decimals").value="1";assert(settings().decimals===3,"unsaved editing isolated");
       categoryButtons[firmwareCategory].click();
       const otaContent=settingsDialog.querySelector(".settings-form");
@@ -460,6 +484,17 @@ const test=async function(csv,fieldMode){
       await until(()=>!secureBusy&&!secureRefreshing&&$("#secure-admin-msg").textContent.includes("SD unavailable"));
       assert($("#secure-admin-msg").textContent.includes("409")&&field.owner==="NONE","release failure shows backend cause; no automatic recovery");
       categoryButtons[firmwareCategory].click();otaCalls.length=0;
+      // Qualified PC preparation is distinct from staging and does not read CSV.
+      remoteOwner="USB_HOST";remoteQualified=true;
+      otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"IDLE",lease:false,can_begin:false,can_prepare:true,can_release:false};
+      await fieldRefresh();await until(()=>!secureRefreshing);await secureAdminRefresh();
+      assert(!firmwareFilePick.disabled&&!$("#secure-ota-file").closest("label").hidden&&!secureFirmware.can_begin,"early BIN selection distinct from staging");
+      const readsBeforePrepare=reads;
+      await withOtaPreparation(async()=>{
+        assert(secureFirmware.can_begin&&remoteOwner==="FIRMWARE"&&field.commanding,"confirmed internal handoff permits maintenance only after reread");
+      });
+      assert(reads===readsBeforePrepare&&!field.commanding,"internal OTA preparation does not read CSV");
+      remoteQualified=false;remoteOwner="NONE";await fieldRefresh();
       // Guided update: one confirmation prepares+verifies, separate reboot,
       // fresh login confirms+acknowledges. Never release USB automatically.
       otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"IDLE",lease:false,can_begin:true,can_release:false,offline_ota_entry:true};

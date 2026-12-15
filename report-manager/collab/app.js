@@ -8,6 +8,56 @@ const form=$("#lab-settings");
 // explicit session configuration contract.
 let reportSettingsOverride=null;
 let reportSettingsReadWarning="";
+let reportOperatorChoice=null,reportOperatorMapped=false;
+const reportOperatorInput=$("#report-operator");
+const reportOperatorSelect=document.createElement("select");
+reportOperatorSelect.id="report-operator-select";
+reportOperatorSelect.setAttribute("aria-label","Operatore report");
+reportOperatorSelect.hidden=true;
+reportOperatorInput.after(reportOperatorSelect);
+const reportOperators=()=>reportSettingsOverride?.operators??[];
+function validateReportOperators(value){
+  if(!Array.isArray(value)||value.length>32)throw Error("Anagrafica operatori non valida (massimo 32)");
+  const seen=new Set(),bytes=s=>new TextEncoder().encode(s).length;
+  for(const entry of value){
+    if(!entry||Object.keys(entry).length!==2||typeof entry.code!=="string"||typeof entry.name!=="string"||
+       !entry.code||!entry.name||entry.code!==entry.code.trim()||entry.name!==entry.name.trim()||
+       /[\x00-\x1f\x7f]/.test(entry.code+entry.name)||bytes(entry.code)>32||bytes(entry.name)>120||seen.has(entry.code))
+      throw Error("Sigle univoche e nominativi obbligatori (32/120 byte UTF-8)");
+    seen.add(entry.code);
+  }
+  return value;
+}
+function measurementOperator(source){
+  const code=source.hachOperatorId.trim(),found=reportOperators().find(x=>x.code===code);
+  return found?found.name+" ("+code+")":code?code+" (non in anagrafica)":reportOperators().length?"Operatore non indicato":"";
+}
+function suggestedReportOperator(rows,operators){
+  const included=rows.filter(r=>r.included&&r.valid);
+  const codes=new Set(included.map(r=>r.selected.source.hachOperatorId.trim()));
+  const code=codes.size===1?[...codes][0]:"";
+  return code&&operators.some(x=>x.code===code)?code:"";
+}
+function syncReportOperator(rows){
+  const operators=reportOperators(),mapped=operators.length>0;
+  if(!mapped){
+    if(reportOperatorMapped)reportOperatorInput.value="";
+    reportOperatorMapped=false;reportOperatorSelect.hidden=true;reportOperatorInput.hidden=false;
+    reportOperatorInput.disabled=false;return;
+  }
+  if(!reportOperatorMapped)reportOperatorChoice=null;
+  reportOperatorMapped=true;reportOperatorInput.hidden=true;reportOperatorInput.disabled=true;reportOperatorSelect.hidden=false;
+  if(reportOperatorChoice!==null&&!operators.some(x=>x.code===reportOperatorChoice))reportOperatorChoice=null;
+  const code=reportOperatorChoice??suggestedReportOperator(rows,operators);
+  reportOperatorSelect.replaceChildren(new Option("Selezionare operatore",""),...operators.map(x=>new Option(x.code+" — "+x.name,x.code)));
+  reportOperatorSelect.value=code;
+  reportOperatorInput.value=operators.find(x=>x.code===code)?.name??"";
+}
+reportOperatorSelect.addEventListener("change",()=>{
+  reportOperatorChoice=reportOperatorSelect.value||null;
+  reportOperatorInput.value=reportOperators().find(x=>x.code===reportOperatorSelect.value)?.name??"";
+  reportOperatorInput.dispatchEvent(new Event("input"));
+});
 function reportValue(id){
   if(reportSettingsOverride&&Object.hasOwn(reportSettingsOverride,id)&&id!=="report-order")return reportSettingsOverride[id];
   const el=$("#"+id);return el.type==="checkbox"?el.checked:el.value;
@@ -30,6 +80,7 @@ function render(){
   state.report=null;let error="";
   try{if(state.files.length)state.report=current();}catch(e){error=e.message;}
   const report=state.report,rows=report?.rows??[],valid=rows.filter(r=>r.valid),included=rows.filter(r=>r.included);
+  syncReportOperator(rows);
   $("#counts").innerHTML=[["Campioni validi",report?.counts.samples??0],["Controlli QC",report?.counts.qc??0],["Anomalie da verificare",report?.counts.anomalies??0]].map(([label,n])=>'<div class="metric"><div><span>'+esc(label)+'</span><strong>'+n+'</strong></div></div>').join("");
   $("#file-summary").textContent=state.files.length+" CSV locali · "+(report?.counts.raw??0)+" record nell'elaborazione";
   $("#scope").innerHTML='<option value="all">Tutti i CSV</option>'+state.files.map(f=>'<option value="'+esc(f.fileKey)+'">'+esc(f.fileKey)+'</option>').join("");
@@ -43,12 +94,15 @@ function render(){
   let sampleNumber=0;
   $("#report-body").innerHTML=rows.map((r,i)=>{
     const c=r.selected, notes=[...c.reasons,...c.flags].map(x=>reason[x]||x);
+    const measuredBy=measurementOperator(c.source);
+    if(measuredBy)notes.push(measuredBy);
     if(c.manualNtu)notes.push("NTU manuale");
     if(state.edits.get(c.recordKey)?.id!==undefined)notes.push("ID modificato");
     const options=r.candidates.map(x=>{
       const ts=x.source.timestamp;
       const when=ts?ts.date.split("-").reverse().join("/")+" "+ts.time:"";
-      const label=(x.resultText||"vuota")+(when?" · "+when:"")+(!x.valid?" · non valida":"");
+      const by=measurementOperator(x.source);
+      const label=(x.resultText||"vuota")+(when?" · "+when:"")+(by?" · "+by:"")+(!x.valid?" · non valida":"");
       return '<option value="'+esc(x.recordKey)+'" title="'+esc(x.source.fileKey+":"+x.source.line)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc(label)+'</option>';
     }).join("");
     return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td></tr>';
@@ -63,7 +117,7 @@ function render(){
   $("#raw-files").innerHTML=state.files.map((f,i)=>'<tr><td>'+esc(f.fileKey)+'</td><td>'+f.records.length+'</td><td><button class="btn quiet" data-raw="'+i+'">Apri grezzo</button></td></tr>').join("");
   paintRange();
 }
-function resetEdits(){state.edits.clear();clearSelections();}
+function resetEdits(){state.edits.clear();clearSelections();reportOperatorChoice=null;if(reportOperatorMapped)reportOperatorInput.value="";}
 async function loadFiles(fileList){
   const token=++state.epoch;
   state.importing=true;
@@ -86,7 +140,7 @@ async function loadFiles(fileList){
 }
 $("#csv-input").addEventListener("change",e=>{const files=[...e.target.files];e.target.value="";void loadFiles(files);});
 $("#clear").addEventListener("click",()=>{state.epoch++;state.importing=false;state.files=[];state.scope="all";resetEdits();$("#raw-preview").replaceChildren();$("#print-area").replaceChildren();$("#print-preview").hidden=true;$("#app").inert=false;message("Dati locali rimossi dalla pagina.");render();});
-$("#scope").addEventListener("change",e=>{state.scope=e.target.value;clearSelections();render();});
+$("#scope").addEventListener("change",e=>{state.scope=e.target.value;clearSelections();reportOperatorChoice=null;render();});
 form.addEventListener("submit",e=>{e.preventDefault();if(reportSettingsOverride!==null)return;clearSelections();render();});
 $("#report-order").addEventListener("change",()=>{state.range=null;render();});
 $("#report-operator").addEventListener("input",()=>{$("#print-report").disabled=!state.report||!!state.report.issues.length||!state.report.rows.some(r=>r.included)||!$("#report-operator").value.trim();});

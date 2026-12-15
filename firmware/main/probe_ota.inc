@@ -344,7 +344,13 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     // response; it cannot start another stage.
     const bool offline_begin=sta&&!lease&&c3_can_enter_offline_ota();
     begin=begin||offline_begin;
-    if(d!=D::REBOOT_SELECTED)begin=begin&&c3_trial_terminal_slot();
+    const bool terminal=d!=D::REBOOT_SELECTED&&c3_trial_terminal_slot();
+    if(d!=D::REBOOT_SELECTED)begin=begin&&terminal;
+    // Preparation is NOT staging permission. The existing qualified-PC
+    // consultation route must still verify revision, ejection and ownership.
+    const bool prepare=sta&&!lease&&d==D::READY&&state==M::IDLE&&terminal&&
+        runtime_storage_allowed&&c3_pc_qualified&&ownership.owner()==Owner::USB_HOST&&
+        !ownership.busy()&&!ownership.failed();
 #endif
 #endif
     const bool pending=d==D::PENDING_BOOTSTRAP||d==D::PENDING_UPDATE;
@@ -401,8 +407,8 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     char actual_hash[65]{};
     if(actual_ok)for(unsigned i=0;i<32;++i){actual_hash[2*i]=digits[actual.sha256[i]>>4];actual_hash[2*i+1]=digits[actual.sha256[i]&15];}
     const auto n=snprintf(body+used-1,sizeof(body)-used+1,
-        ",\"offline_ota_entry\":%s,\"trial_phase\":\"%s\",\"technical_check\":\"%s\",\"can_accept\":%s,\"can_restore\":%s,\"trial_compatible\":%s,\"trial_previous_slot\":%u,\"trial_previous_bytes\":%u,\"trial_previous_sha256\":\"%s\",\"trial_candidate_bytes\":%u,\"trial_candidate_sha256\":\"%s\",\"trial_identity\":\"%s\",\"can_reconcile_serial\":%s,\"running_bytes\":%u,\"running_sha256\":\"%s\"}",
-        offline_begin?"true":"false",
+        ",\"offline_ota_entry\":%s,\"can_prepare\":%s,\"trial_phase\":\"%s\",\"technical_check\":\"%s\",\"can_accept\":%s,\"can_restore\":%s,\"trial_compatible\":%s,\"trial_previous_slot\":%u,\"trial_previous_bytes\":%u,\"trial_previous_sha256\":\"%s\",\"trial_candidate_bytes\":%u,\"trial_candidate_sha256\":\"%s\",\"trial_identity\":\"%s\",\"can_reconcile_serial\":%s,\"running_bytes\":%u,\"running_sha256\":\"%s\"}",
+        offline_begin?"true":"false",prepare?"true":"false",
         pair&&smartusb::c3::pc_test_trial(trial)?"TRIAL_PC_ONLY":smartusb::c3::trial_label(trial_load,trial),c3_technical_result,
         sta&&trial_load==smartusb::c3::TrialLoad::VALID&&c3_trial_can_accept(trial)?"true":"false",
         sta&&trial_load==smartusb::c3::TrialLoad::VALID&&c3_trial_can_restore(trial)?"true":"false",
