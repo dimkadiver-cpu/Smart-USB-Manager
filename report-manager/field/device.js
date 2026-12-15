@@ -769,6 +769,9 @@ const firmwareTechnical=document.createElement("section");firmwareTechnical.clas
 firmwareTechnical.innerHTML='<h3>Diagnostica aggiornamento</h3>';
 firmwareTechnical.append(technicalFacts,secureFirmwarePanel.querySelector("#secure-ota-digest"));
 diagnosticsBody.append(firmwareTechnical);
+const serialRecoveryPanel=document.createElement("section");serialRecoveryPanel.className="settings-block";serialRecoveryPanel.hidden=true;
+serialRecoveryPanel.innerHTML='<h3>Registro OTA non coerente</h3><p id="serial-recovery-info" class="small muted"></p><form id="serial-recovery-form"><label>SHA-256 del BIN locale verificato con la chiave del progetto<input id="serial-recovery-hash" type="text" maxlength="64" pattern="[0-9a-fA-F]{64}" required autocomplete="off" spellcheck="false"></label><button id="serial-recovery-run" class="btn primary" type="submit" disabled>Riconcilia firmware installato</button></form><p class="small muted">Solo dopo flash seriale autorizzato. La riconciliazione non riabilita il rollback e mantiene la memoria in pausa.</p>';
+firmwareTrial.before(serialRecoveryPanel);
 const otaMonitorPanel=document.createElement("section");otaMonitorPanel.id="ota-monitor-panel";otaMonitorPanel.hidden=true;
 otaMonitorPanel.innerHTML='<div class="eyebrow">MONITOR OTA</div><h3>Aggiornamento firmware</h3><div class="ota-monitor-versions"><div><span class="small muted">In esecuzione</span><strong id="ota-monitor-running">—</strong></div><div><span class="small muted">Versione target</span><strong id="ota-monitor-target">—</strong></div></div><p class="small muted" id="ota-monitor-source">Sorgente: —</p><p id="ota-monitor-phase" role="status" aria-live="polite">Stato non verificato</p><div id="ota-monitor-progress" hidden><div class="lab-files"><strong id="ota-monitor-percent">—</strong><span class="small muted" id="ota-monitor-bytes"></span></div><progress id="ota-monitor-bar" max="100" aria-label="Byte firmware accettati"></progress></div><p id="ota-monitor-detail" class="small muted"></p><p id="ota-monitor-warning">Non scollegare la chiavetta.</p><p id="ota-monitor-connection" class="small muted"></p><div id="ota-monitor-actions" class="lab-files" hidden></div>';
 secureFirmwarePanel.prepend(otaMonitorPanel);
@@ -1043,7 +1046,7 @@ function secureRender(){
   enable("secure-ota-release",fresh&&!active&&o?.can_release);
   const trialPhase=o?.trial_phase;
   const trialText=$("#secure-ota-trial"),trialAccept=$("#secure-ota-accept"),trialRestore=$("#secure-ota-restore");
-  trialText.hidden=!trialPhase||["LEGACY","ACCEPTED","ABORTED","RESTORED"].includes(trialPhase);
+  trialText.hidden=!trialPhase||["LEGACY","ACCEPTED","ABORTED","RESTORED","SERIAL_RECONCILED"].includes(trialPhase);
   trialText.textContent=trialPhase==="TRIAL_PC_ONLY"?"Prova operativa su PC e SD di prova prima dell’accettazione. Nessuna garanzia di rollback: il firmware precedente non gestisce la scheda grande.":trialPhase==="TRIAL"?"Prova funzionale senza scadenza. Lo slot precedente è protetto. Per il ripristino, passare prima alla consultazione sicura su PC di prova.":trialPhase==="TRIAL_RESTRICTED"?"Verifica tecnica conclusa. Compatibilità non attestata: nessuna prova con scritture e nessun ripristino promesso.":trialPhase==="RESTORE_FAILED"?"Ripristino non confermato. HOLD mantenuto; verificare il firmware effettivo.":trialPhase==="PREPARED"||trialPhase==="RESTORE_REQUESTED"?"Transizione da riconciliare. Slot precedente protetto.":"Record prova non verificabile: HOLD mantenuto.";
   trialAccept.hidden=!o?.can_accept;
   trialAccept.textContent=o?.trial_compatible?"Accetta firmware":trialPhase==="TRIAL_PC_ONLY"?"Accetta firmware (senza rollback)":"Accetta senza rollback (solo ponte di prova)";
@@ -1055,8 +1058,8 @@ function secureRender(){
   $("#secure-ota-slots").textContent=o?slot(o.running)+" / "+slot(o.selected):"—";
   $("#secure-ota-state").textContent=o?o.state+" · "+o.phase:"—";
   $("#secure-ota-remaining").textContent=o?.timed_out?"Scaduta":o?.remaining_s?o.remaining_s+" s":"—";
-  const trialPair=o?.trial_previous_sha256&&o?.trial_candidate_sha256&&!["LEGACY","ACCEPTED","ABORTED","RESTORED"].includes(trialPhase);
-  $("#secure-ota-digest").textContent=trialPair?
+  const trialPair=o?.trial_previous_sha256&&o?.trial_candidate_sha256&&!["LEGACY","ACCEPTED","ABORTED","RESTORED","SERIAL_RECONCILED"].includes(trialPhase);
+  $("#secure-ota-digest").textContent=o?.trial_identity==="MISMATCH"?"Registro non coerente · SHA-256 attuale "+(o.running_sha256||"—")+" · SHA-256 registrato "+(o.trial_candidate_sha256||"—"):trialPhase==="SERIAL_RECONCILED"?"Immagine seriale riconciliata: "+(o.running_bytes||"—")+" byte · SHA-256 "+(o.running_sha256||"—")+" · Nessuna compatibilità rollback attestata":trialPair?
     "Record prova: precedente "+slot(o.trial_previous_slot)+" · "+o.trial_previous_bytes+" byte · SHA-256 "+o.trial_previous_sha256+" | candidato "+o.trial_candidate_bytes+" byte · SHA-256 "+o.trial_candidate_sha256:
     o?.sha256?o.bytes+" byte · SHA-256 "+o.sha256:"Nessuna immagine verificata";
   // Guided C3 controls: the backend's can_* flags remain the only authority.
@@ -1083,15 +1086,20 @@ function secureRender(){
   firmwareFilePick.disabled=!fresh||secureBusy||!logged||(!o?.can_begin&&!o?.can_upload);
   $("#firmware-update-state").textContent=releaseOta?releaseOta.different&&releaseOta.version!==o?.version?"Disponibile":"Aggiornato":"Da verificare";
   $("#firmware-device-state").textContent=!fresh||!o?"Non verificato":active?"Aggiornamento in corso":o.state==="READY"?(o.phase==="HOLD"?"Manutenzione":o.can_begin?"Pronto":"Non disponibile"):o.state==="PENDING_UPDATE"?"Verifica tecnica":o.state==="ERROR"?"Errore":"Operazione da completare";
-  firmwareTrial.hidden=!trialPhase||["LEGACY","ACCEPTED","ABORTED","RESTORED"].includes(trialPhase);
+  firmwareTrial.hidden=!trialPhase||["LEGACY","ACCEPTED","ABORTED","RESTORED","SERIAL_RECONCILED"].includes(trialPhase);
   $("#firmware-rollback-state").textContent=o?.trial_compatible?"Ripristino consentito soltanto quando il dispositivo lo autorizza.":"Ripristino non disponibile per questa prova.";
-  $("#firmware-last-state").textContent=trialPhase==="ACCEPTED"?"Firmware accettato · "+(o?.version||""):otaMonitorLast?otaPhaseLabels[otaMonitorLast.phase]+(otaMonitorLast.target_version?" · "+otaMonitorLast.target_version:""):"Nessun esito verificabile.";
+  const serialMismatch=o?.trial_identity==="MISMATCH";
+  serialRecoveryPanel.hidden=!serialMismatch&&o?.trial_identity!=="UNVERIFIED";
+  $("#serial-recovery-info").textContent=serialMismatch?"Immagine installata diversa dal registro OTA. SHA-256 rilevato: "+(o.running_sha256||"—")+(o.can_reconcile_serial?"":" · Riconciliazione non disponibile in questo stato."):"Identità del firmware non verificata; nessun rilascio autorizzato.";
+  $("#serial-recovery-run").disabled=!fresh||!logged||secureBusy||!o?.can_reconcile_serial||!/^[a-fA-F0-9]{64}$/.test($("#serial-recovery-hash").value);
+  if(!serialMismatch)$("#serial-recovery-hash").value="";
+  $("#firmware-last-state").textContent=serialMismatch?"Registro precedente non corrispondente al firmware installato":trialPhase==="SERIAL_RECONCILED"?"Firmware seriale riconciliato · "+(o?.version||""):trialPhase==="ACCEPTED"?"Firmware accettato · "+(o?.version||""):otaMonitorLast?otaPhaseLabels[otaMonitorLast.phase]+(otaMonitorLast.target_version?" · "+otaMonitorLast.target_version:""):"Nessun esito verificabile.";
   firmwareTechnical.hidden=!logged;
   firmwareManual.hidden=guided&&active;
   releaseOtaPanel.hidden=!guided||active;
   $("#secure-ota-reboot").textContent="Riavvia dispositivo";
   if(guided&&o?.state==="READY"&&!$("#secure-ota-file").files?.[0])$("#secure-ota-enter").disabled=true;
-  $("#secure-ota-hint").textContent=!o||!fresh?"Stato OTA non verificabile.":active?"Aggiornamento in corso. Seguire il monitor; nessun altro comando autorizzato salvo annullamento.":o.lease&&!secureOtaToken?"Sessione già attiva. Uscire e autenticarsi nuovamente per annullare una sessione non più accessibile.":
+  $("#secure-ota-hint").textContent=serialMismatch?"Riconciliare il firmware installato prima di aggiornare o avviare l’acquisizione.":!o||!fresh?"Stato OTA non verificabile.":active?"Aggiornamento in corso. Seguire il monitor; nessun altro comando autorizzato salvo annullamento.":o.lease&&!secureOtaToken?"Sessione già attiva. Uscire e autenticarsi nuovamente per annullare una sessione non più accessibile.":
     o.state==="BOOTSTRAP_REQUIRED"?"Prima convalidare A: manutenzione, riavvio, autenticazione STA e conferma.":
     o.state==="REBOOT_SELECTED"?"Slot già selezionato. Verificare lo stato prima di riavviare; non ripetere l'upload.":
     o.phase==="IDLE"&&field.owner==="USB_HOST"?"Per aggiornare: espellere la SD di prova da Windows e aprire Consulta misure. Non forzare il rilascio del TL2310.":
@@ -1442,6 +1450,15 @@ $("#secure-ota-restore").addEventListener("click",()=>void secureExclusive(async
   if(r.ok){secureReset();secureMessage("Ripristino richiesto; ricollegarsi e verificare lo slot.");}
   else secureMessage("Ripristino non confermato; rileggere lo stato, non ripetere alla cieca.");
 }));
+$("#serial-recovery-hash").addEventListener("input",secureRender);
+$("#serial-recovery-form").addEventListener("submit",e=>{e.preventDefault();void secureExclusive(async()=>{
+  const hash=$("#serial-recovery-hash").value.trim().toLowerCase();
+  if(otaMonitorStale||!statusFresh()||!secureFirmware?.can_reconcile_serial||!(/^[a-f0-9]{64}$/.test(hash)))return;
+  if(hash!==secureFirmware.running_sha256){secureMessage("SHA-256 del BIN locale non corrispondente al firmware installato.");return;}
+  if(!await appConfirm("Confermi di avere eseguito il flash seriale e verificato il BIN locale con la chiave pubblica del progetto? Riconciliare solo questo firmware; nessun rollback, acquisizione ancora sospesa."))return;
+  const r=await secureRequest("/api/admin/firmware/acknowledge","POST",undefined,undefined,{"X-OTA-Confirm":"reconcile-serial","X-OTA-Image-SHA256":hash},60000);
+  const detail=await r.text();secureMessage(r.ok?"Firmware riconciliato. Avviare acquisizione da Sistema e diagnostica.":"Riconciliazione non confermata ("+r.status+"): "+detail);
+});});
 $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async()=>{
   if(otaMonitorStale||!secureFirmware?.can_release)return;
   const pcTrial=secureFirmware.trial_phase==="TRIAL_PC_ONLY";
