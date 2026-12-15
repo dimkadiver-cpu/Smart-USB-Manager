@@ -23,6 +23,10 @@ const test=async function(csv,fieldMode){
   // confirmed consultation. Exercise the visible DOM with a read-only
   // fixture before the shared analytical/UI checks; do not bypass visibility.
   if(fieldMode){
+    assert(localStorage.getItem("smartusb.consult.draft.v1")===null,"obsolete consultation draft purged on startup");
+    assert(localStorage.getItem("smartusb.test.unrelated")==="keep","unrelated browser data preserved");
+    localStorage.removeItem("smartusb.test.unrelated");
+    assert(!document.querySelector("#local-draft-restore")&&!document.querySelector("#local-draft-export")&&!document.querySelector("#local-draft-discard"),"no consultation draft controls");
     globalThis.fetch=async (url,options={})=>{
       const json=v=>new Response(JSON.stringify(v),{headers:{"Content-Type":"application/json"}});
       if(url==="/api/status")return json({owner:"FIRMWARE",busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true});
@@ -559,6 +563,7 @@ const test=async function(csv,fieldMode){
         if(attempt===0)await until(()=>!closeTest.disabled);
       }
       await until(()=>field.owner==="USB_HOST");
+      assert(localStorage.getItem("smartusb.consult.draft.v1")===null,"consultation and closure do not recreate local draft");
       remoteQualified=false;remoteC3=false;remoteSecure=false;remoteOwner="USB_HOST";await fieldRefresh();
       if(!fieldNotices.hidden)fieldBell.click();
       fieldToast("Notifica test lettura","notification-test");
@@ -575,7 +580,7 @@ const test=async function(csv,fieldMode){
  }catch(e){done.textContent="BROWSER_TEST_FAIL "+e.message;}
  finally{globalThis.fetch=startupFetch;}
 };
-const html=readFileSync(page,"utf8").replace("</script>",()=>"\nawait ("+test.toString()+")("+JSON.stringify(csv)+","+JSON.stringify(fieldMode)+");\n</script>").replace('<script type="module">',()=>'<script>window.addEventListener("error",e=>{if(!document.querySelector("#browser-test-result"))window.__browserStartupError=e.message||"module startup error";});</script><script type="module">');
+const html=readFileSync(page,"utf8").replace("</script>",()=>"\nawait ("+test.toString()+")("+JSON.stringify(csv)+","+JSON.stringify(fieldMode)+");\n</script>").replace('<script type="module">',()=>'<script>'+ (fieldMode?'localStorage.setItem("smartusb.consult.draft.v1","obsolete fixture");localStorage.setItem("smartusb.test.unrelated","keep");':'') +'window.addEventListener("error",e=>{if(!document.querySelector("#browser-test-result"))window.__browserStartupError=e.message||"module startup error";});</script><script type="module">');
 writeFileSync(page,html);
 const browser=process.env.BROWSER||"google-chrome";
 // Real-time CDP polling: virtual-time dump-dom can finish before FileReader/image
