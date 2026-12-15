@@ -439,7 +439,7 @@ static bool json(const Snapshot &s,char *out,size_t cap){
     return n>0&&size_t(n)<cap;
 }
 static esp_err_t status_with(httpd_req_t *req,const char *base,const Snapshot &s){
-    char mon[1024]{},body[2048]{};
+    char mon[1024]{},body[2304]{};
     const size_t len=strlen(base);
     if(!len||base[len-1]!='}'||!json(s,mon,sizeof(mon)))return probe_reject(req,"503 Service Unavailable","Monitor unavailable");
     const int n=snprintf(body,sizeof(body),"%.*s,\"monitor\":%s}",int(len-1),base,mon);
