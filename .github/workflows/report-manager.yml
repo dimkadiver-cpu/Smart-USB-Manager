@@ -18,7 +18,16 @@ jobs:
       - run: node report-manager/tests/run.mjs
       - run: node report-manager/tests/browser.mjs
       - run: FIELD_TEST=1 node report-manager/tests/browser.mjs
-      - run: sudo apt-get update -qq && sudo apt-get install -y poppler-utils
+      - name: Ensure Poppler PDF tools
+        run: |
+          if ! command -v pdfinfo >/dev/null || ! command -v pdftotext >/dev/null; then
+            # Only Ubuntu's signed repositories are needed. A failing
+            # unrelated vendor repository must not block PDF regression.
+            sudo apt-get update -qq -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
+            sudo apt-get install -y poppler-utils -o Dir::Etc::sourcelist=sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
+          fi
+          command -v pdfinfo
+          command -v pdftotext
       - run: node report-manager/tests/print-pdf.mjs
       - run: node report-manager/collab/build.mjs
       - uses: actions/upload-artifact@v4

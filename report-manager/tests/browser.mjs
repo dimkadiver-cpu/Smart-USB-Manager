@@ -142,6 +142,7 @@ const test=async function(csv,fieldMode){
   if(fieldMode){
     let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false,remoteC3=false,c3LoginObserved=false,c3Timeout=0;
     let remoteQualified=false,closeRequests=0,otaFixture=null,releaseClock=false,statusUnavailable=false;
+    let otaHandoffCalls=0,rejectOtaHandoff=false;
     let manualComplete=null,pullCount=0,monitorUnavailable=false;
     const versionA="ota-l1-c3-123456789abc",versionB="ota-l1-c3-fedcba987654",versionPull="ota-l1-c3-0123456789ab";
     function monitorState(phase,{source="MANUAL",id="0000000000000001",seq=3,active=false,written=8192,target=versionB,cancel=false,error="NONE"}={}){
@@ -284,6 +285,8 @@ const test=async function(csv,fieldMode){
       }
       if(url==="/api/operator/consult"){
         assert(remoteQualified&&secureLogin&&remoteOwner==="USB_HOST"&&headers.get("X-C3-Operator")==="d".repeat(64)&&headers.get("X-Field-Revision")===remoteRev&&headers.get("X-PoC-Host-Ejected")==="yes","OTA internal qualified PC handoff");
+        otaHandoffCalls++;
+        if(rejectOtaHandoff)return new Response("Release not verified",{status:409});
         remoteOwner="FIRMWARE";remoteRev="a124";
         Object.assign(otaFixture,{can_prepare:false,can_begin:true});
         return new Response("FAT mounted");
@@ -485,10 +488,23 @@ const test=async function(csv,fieldMode){
       assert($("#secure-admin-msg").textContent.includes("409")&&field.owner==="NONE","release failure shows backend cause; no automatic recovery");
       categoryButtons[firmwareCategory].click();otaCalls.length=0;
       // Qualified PC preparation is distinct from staging and does not read CSV.
-      remoteOwner="USB_HOST";remoteQualified=true;
-      otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"IDLE",lease:false,can_begin:false,can_prepare:true,can_release:false};
+      remoteOwner="USB_HOST";remoteQualified=false;
+      otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"IDLE",lease:false,can_begin:false,can_prepare:false,can_release:false};
+      await fieldRefresh();await until(()=>!secureRefreshing);await secureAdminRefresh();
+      assert(!firmwareFilePick.disabled&&!$("#secure-ota-file").closest("label").hidden&&$("#secure-ota-enter").disabled,"unqualified host can choose BIN but cannot start");
+      remoteQualified=true;otaFixture.can_prepare=true;
       await fieldRefresh();await until(()=>!secureRefreshing);await secureAdminRefresh();
       assert(!firmwareFilePick.disabled&&!$("#secure-ota-file").closest("label").hidden&&!secureFirmware.can_begin,"early BIN selection distinct from staging");
+      const prepFile=new DataTransfer();prepFile.items.add(new File([new Uint8Array(8192)],"candidate.bin",{type:"application/octet-stream"}));
+      $("#secure-ota-file").files=prepFile.files;$("#secure-ota-file").dispatchEvent(new Event("change"));
+      $("#secure-ota-enter").click();await until(()=>operationDialog.open);$("#field-operation-cancel").click();
+      await until(()=>!secureBusy&&!secureRefreshing);
+      assert(otaHandoffCalls===0&&otaCalls.length===0&&remoteOwner==="USB_HOST","cancel does not suspend acquisition");
+      rejectOtaHandoff=true;
+      $("#secure-ota-enter").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>!secureBusy&&!secureRefreshing);
+      assert(otaHandoffCalls===1&&otaCalls.length===0&&remoteOwner==="USB_HOST"&&!field.commanding,"failed handoff blocks maintenance and upload");
+      rejectOtaHandoff=false;
       const readsBeforePrepare=reads;
       await withOtaPreparation(async()=>{
         assert(secureFirmware.can_begin&&remoteOwner==="FIRMWARE"&&field.commanding,"confirmed internal handoff permits maintenance only after reread");

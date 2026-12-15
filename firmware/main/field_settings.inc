@@ -65,32 +65,115 @@ static bool field_settings_valid(const cJSON *root) {
     for(bool value:seen)if(!value)return false;
     return true;
 }
-static esp_err_t field_settings_read(char *buffer,bool &present) {
-    present=false;
-    nvs_handle_t handle;
-    auto err=nvs_open(FIELD_SETTINGS_NAMESPACE,NVS_READONLY,&handle);
-    if(err==ESP_ERR_NVS_NOT_FOUND)return ESP_OK;
-    if(err!=ESP_OK)return err;
-    size_t size=FIELD_SETTINGS_MAX+1;
-#ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    err=nvs_get_str(handle,FIELD_SETTINGS_KEY_V2,buffer,&size);
-    if(err==ESP_ERR_NVS_NOT_FOUND){
-        size=FIELD_SETTINGS_MAX+1;
-        err=nvs_get_str(handle,FIELD_SETTINGS_KEY,buffer,&size);
-    }
-#else
-    err=nvs_get_str(handle,FIELD_SETTINGS_KEY,buffer,&size);
-#endif
-    nvs_close(handle);
-    if(err==ESP_ERR_NVS_NOT_FOUND)return ESP_OK;
-    if(err==ESP_OK)present=true;
-    return err;
-}
 static void field_settings_revision(const char *text,bool present,char (&out)[16]){
     if(!present){strcpy(out,"none");return;}
     uint32_t hash=2166136261u;
     for(const unsigned char *p=reinterpret_cast<const unsigned char*>(text);*p;++p)hash=(hash^*p)*16777619u;
     snprintf(out,sizeof(out),"%08lx",static_cast<unsigned long>(hash));
+}
+static esp_err_t field_settings_read_key(const char *key,char *buffer,size_t capacity,bool &present){
+    present=false;
+    nvs_handle_t handle;
+    auto err=nvs_open(FIELD_SETTINGS_NAMESPACE,NVS_READONLY,&handle);
+    if(err==ESP_ERR_NVS_NOT_FOUND)return ESP_OK;
+    if(err!=ESP_OK)return err;
+    size_t size=capacity;
+    err=nvs_get_str(handle,key,buffer,&size);
+    nvs_close(handle);
+    if(err==ESP_ERR_NVS_NOT_FOUND)return ESP_OK;
+    if(err==ESP_OK)present=true;
+    return err;
+}
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+// One atomic v2 NVS value: revision of the untouched legacy record, then
+// newline, then the complete report JSON. The HTTP contract remains JSON.
+// If a rollback to old firmware changed v1, preserve that newer common
+// configuration on re-upgrade and recover the operator map from v2.
+static constexpr size_t FIELD_SETTINGS_V2_CAP=FIELD_SETTINGS_MAX+17;
+static bool field_settings_legacy_rev_valid(const char *s){
+    if(!strcmp(s,"none"))return true;
+    if(strlen(s)!=8)return false;
+    for(;*s;++s)if(!((*s>='0'&&*s<='9')||(*s>='a'&&*s<='f')))return false;
+    return true;
+}
+#endif
+static esp_err_t field_settings_read(char *buffer,bool &present) {
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    present=false;
+    auto *stored=new(std::nothrow) char[FIELD_SETTINGS_V2_CAP]{};
+    if(!stored)return ESP_FAIL;
+    bool v2_present=false;
+    auto err=field_settings_read_key(FIELD_SETTINGS_KEY_V2,stored,FIELD_SETTINGS_V2_CAP,v2_present);
+    if(err!=ESP_OK){delete[] stored;return err;}
+    if(!v2_present){
+        delete[] stored;
+        return field_settings_read_key(FIELD_SETTINGS_KEY,buffer,FIELD_SETTINGS_MAX+1,present);
+    }
+    auto *separator=strchr(stored,'\n');
+    if(!separator){delete[] stored;return ESP_FAIL;}
+    *separator=0;
+    const char *json=separator+1;
+    auto *v2=cJSON_ParseWithOpts(json,nullptr,true);
+    const auto *operators=cJSON_GetObjectItemCaseSensitive(v2,"operators");
+    if(!field_settings_legacy_rev_valid(stored)||strlen(json)>FIELD_SETTINGS_MAX||
+       !field_settings_valid(v2)||!operators){
+        if(v2)cJSON_Delete(v2);
+        delete[] stored;return ESP_FAIL;
+    }
+    bool legacy_present=false;
+    err=field_settings_read_key(FIELD_SETTINGS_KEY,buffer,FIELD_SETTINGS_MAX+1,legacy_present);
+    char legacy_rev[16];field_settings_revision(buffer,legacy_present,legacy_rev);
+    if(err==ESP_OK&&!strcmp(legacy_rev,stored)){
+        strcpy(buffer,json);present=true;
+    }else if(err==ESP_OK&&legacy_present){
+        auto *legacy=cJSON_ParseWithOpts(buffer,nullptr,true);
+        // Old firmware cannot manage the map. Only a valid legacy report
+        // configuration can supersede the common fields of v2.
+        if(!field_settings_valid(legacy)||cJSON_GetObjectItemCaseSensitive(legacy,"operators"))err=ESP_FAIL;
+        else{
+            auto *copy=cJSON_Duplicate(operators,true);
+            if(!copy)err=ESP_FAIL;
+            else if(!cJSON_AddItemToObject(legacy,"operators",copy)){cJSON_Delete(copy);err=ESP_FAIL;}
+            else{
+                char *merged=cJSON_PrintUnformatted(legacy);
+                if(!merged||strlen(merged)>FIELD_SETTINGS_MAX)err=ESP_FAIL;
+                else{strcpy(buffer,merged);present=true;}
+                if(merged)cJSON_free(merged);
+            }
+        }
+        if(legacy)cJSON_Delete(legacy);
+    }else if(err==ESP_OK)err=ESP_FAIL; // legacy record disappeared, not a normal rollback edit
+    cJSON_Delete(v2);delete[] stored;return err;
+#else
+    return field_settings_read_key(FIELD_SETTINGS_KEY,buffer,FIELD_SETTINGS_MAX+1,present);
+#endif
+}
+static esp_err_t field_settings_write(const char *normalized){
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    auto *stored=new(std::nothrow) char[FIELD_SETTINGS_V2_CAP]{};
+    if(!stored)return ESP_FAIL;
+    bool legacy_present=false;
+    auto err=field_settings_read_key(FIELD_SETTINGS_KEY,stored,FIELD_SETTINGS_MAX+1,legacy_present);
+    char legacy_rev[16];field_settings_revision(stored,legacy_present,legacy_rev);
+    if(err!=ESP_OK){delete[] stored;return err;}
+    const int n=snprintf(stored,FIELD_SETTINGS_V2_CAP,"%s\n%s",legacy_rev,normalized);
+    if(n<0||size_t(n)>=FIELD_SETTINGS_V2_CAP){delete[] stored;return ESP_FAIL;}
+    const char *key=FIELD_SETTINGS_KEY_V2,*value=stored;
+#else
+    esp_err_t err=ESP_OK;
+    const char *key=FIELD_SETTINGS_KEY,*value=normalized;
+#endif
+    nvs_handle_t handle;
+    err=nvs_open(FIELD_SETTINGS_NAMESPACE,NVS_READWRITE,&handle);
+    if(err==ESP_OK){
+        err=nvs_set_str(handle,key,value);
+        if(err==ESP_OK)err=nvs_commit(handle);
+        nvs_close(handle);
+    }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    delete[] stored;
+#endif
+    return err;
 }
 static esp_err_t field_settings_response(httpd_req_t *req,const char *saved,bool present){
     char revision[16];
@@ -161,17 +244,7 @@ static esp_err_t field_settings_post(httpd_req_t *req){
     delete[] buffer;
     if(!normalized)return reply(req,"400 Bad Request","Invalid or unsupported draft fields");
     if(strlen(normalized)>FIELD_SETTINGS_MAX){cJSON_free(normalized);return reply(req,"400 Bad Request","Draft too large");}
-    nvs_handle_t handle;
-    err=nvs_open(FIELD_SETTINGS_NAMESPACE,NVS_READWRITE,&handle);
-    if(err==ESP_OK){
-#ifdef CONFIG_SMART_USB_C3_INTEGRATED
-        err=nvs_set_str(handle,FIELD_SETTINGS_KEY_V2,normalized);
-#else
-        err=nvs_set_str(handle,FIELD_SETTINGS_KEY,normalized);
-#endif
-        if(err==ESP_OK)err=nvs_commit(handle);
-        nvs_close(handle);
-    }
+    err=field_settings_write(normalized);
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     if(err==ESP_OK){
         auto *check=new(std::nothrow) char[FIELD_SETTINGS_MAX+1]{};

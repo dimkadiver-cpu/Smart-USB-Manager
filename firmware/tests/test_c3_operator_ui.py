@@ -129,7 +129,10 @@ for path in ('/api/admin/ntp/settings','/api/admin/ntp/sync'):
 # Operator map uses existing report revision/authorization and preserves legacy record.
 assert 'FIELD_SETTINGS_KEY_V2="report_v2"' in settings_cpp
 assert 'field_operators_valid(item)' in settings_cpp and 'operators_seen' in settings_cpp
-assert 'err==ESP_ERR_NVS_NOT_FOUND' in settings_cpp and 'nvs_set_str(handle,FIELD_SETTINGS_KEY_V2,normalized)' in settings_cpp
+assert 'err==ESP_ERR_NVS_NOT_FOUND' in settings_cpp and 'nvs_set_str(handle,key,value)' in settings_cpp
+assert 'const char *key=FIELD_SETTINGS_KEY_V2,*value=stored;' in settings_cpp
+assert 'if(!v2_present)' in settings_cpp and 'field_settings_read_key(FIELD_SETTINGS_KEY,buffer' in settings_cpp
+assert 'strcmp(legacy_rev,stored)' in settings_cpp and 'cJSON_Duplicate(operators,true)' in settings_cpp
 assert 'measurementOperator' in Path("../report-manager/collab/app.js").read_text()
 # OTA preparation only grants existing qualified-PC handoff, never staging.
 ota_src=Path("main/probe_ota.inc").read_text()
