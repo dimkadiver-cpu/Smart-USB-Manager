@@ -102,7 +102,9 @@ document.querySelector(".nav-caption").textContent="";
 document.querySelector(".lab-notice strong").textContent="Versione pre-rilascio — operazioni limitate";
 document.querySelector(".lab-notice p").textContent="Usare solo PC e microSD di prova; consultazione TL2310 non validata. Report e download sono locali. Archiviazione e backup operativi non ancora disponibili.";
 // One transient notification per channel; persistent device state remains in the workspace.
-const fieldToastHistory=[],fieldToastActive=new Map();
+const fieldToastHistory=[],fieldToastActive=new Map(),fieldToastLatest=new Map();
+let fieldNoticeUnread=0,fieldActiveNotices=[],fieldActiveKeys=new Set(),fieldActiveUnread=new Set();
+let fieldNoticeReady=false;
 const fieldToastRoot=document.createElement("div");fieldToastRoot.id="field-toasts";
 fieldToastRoot.setAttribute("aria-label","Notifiche recenti");
 document.body.append(fieldToastRoot);
@@ -118,7 +120,7 @@ function fieldToast(t,channel="field"){
   const old=fieldToastActive.get(channel);
   if(old?.text===t)return;
   if(old){clearTimeout(old.timer);old.node.remove();fieldToastActive.delete(channel);}
-  if(!t)return;
+  if(!t){fieldToastLatest.delete(channel);return;}
   const kind=fieldToastKind(t),node=document.createElement("div");node.className="field-toast "+kind;
   node.setAttribute("role",kind==="error"?"alert":"status");
   const text=document.createElement("span");text.textContent=t;
@@ -130,9 +132,12 @@ function fieldToast(t,channel="field"){
   close.onclick=dismiss;
   const duration={success:3000,info:5000,warning:8000,progress:0,error:0}[kind];
   fieldToastActive.set(channel,{text:t,node,timer:duration?setTimeout(dismiss,duration):null});
-  if(kind!=="progress"){
-    fieldToastHistory.unshift({text:t,kind,time:new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})});
+  if(kind==="progress")fieldToastLatest.delete(channel);
+  else if(fieldToastLatest.get(channel)!==t){
+    fieldToastLatest.set(channel,t);
+    fieldToastHistory.unshift({text:t,kind,unread:!fieldNoticeReady||fieldNotices.hidden,time:new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})});
     if(fieldToastHistory.length>12)fieldToastHistory.pop();
+    if(fieldNoticeReady)renderFieldNotices();
   }
 }
 const fieldMsg=t=>{ $("#field-message").textContent=t;const gate=$("#field-gate-message");if(gate)gate.textContent=t;fieldToast(t,"field"); };
@@ -840,7 +845,7 @@ const firmwareCategory=categoryNodes.length-1;
 let activeSettingsCategory=0;
 const categoryButtons=[];
 function category(index){
-  if(secureMode()&&!secureCsrf&&otaMonitorReadAllowed&&index!==firmwareCategory)return;
+  if(secureMode()&&!secureCsrf&&otaMonitorReadAllowed&&otaMonitorNeeded()&&index!==firmwareCategory)return;
   activeSettingsCategory=index;
   categoryNodes.forEach(([, ,nodes],i)=>{for(const n of nodes)n.hidden=i!==index;categoryButtons[i].classList.toggle("active",i===index);categoryButtons[i].setAttribute("aria-current",i===index?"true":"false");});
   // One real report record spans these three categories; never imply an atomic save of unrelated APIs.
@@ -892,9 +897,13 @@ function otaMonitorAccept(o){
   if(important)otaWatch=true; // Polling never opens or changes the settings category.
   return true;
 }
+function otaMonitorNeeded(){
+  const m=otaMonitorLast,o=secureFirmware;
+  return !!(otaTransferInFlight||m?.active||o?.can_reboot||o?.can_confirm||o?.can_ack||["PREPARING","FETCH_MANIFEST","CONNECTING","TRANSFERRING","VERIFYING","VERIFIED","REBOOT_SELECTED","PENDING_VERIFY","CLEANUP_REQUIRED"].includes(m?.phase));
+}
 function settingsAccessSync(){
   const secure=secureMode();
-  const readOnly=secure&&!secureCsrf&&otaMonitorReadAllowed&&activeSettingsCategory===firmwareCategory;
+  const readOnly=secure&&!secureCsrf&&otaMonitorReadAllowed&&otaMonitorNeeded()&&activeSettingsCategory===firmwareCategory;
   const locked=secure&&!secureCsrf&&!readOnly;
   settingsDialog.querySelector(".settings-grid").hidden=locked;
   settingsDialog.dataset.locked=String(locked);
@@ -908,8 +917,8 @@ function settingsAccessSync(){
 function otaMonitorRender(){
   const m=otaMonitorLast,stale=otaMonitorStale;
   settingsAccessSync();
-  otaMonitorButton.hidden=!c3Mode();
-  otaMonitorPanel.hidden=!otaWatch||(!c3Mode()&&!m)||(!secureCsrf&&!otaMonitorReadAllowed);
+  otaMonitorButton.hidden=!c3Mode()||!otaMonitorNeeded();
+  otaMonitorPanel.hidden=!otaMonitorNeeded()||(!c3Mode()&&!m)||(!secureCsrf&&!otaMonitorReadAllowed);
   const move=!!m&&!otaMonitorPanel.hidden&&!!secureCsrf&&secureMode();
   for(const id of otaMonitorActionIds){
     const button=$("#"+id),home=move?$("#ota-monitor-actions"):otaMonitorActionHomes.get(id);
@@ -1442,7 +1451,7 @@ $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async
   secureMessage(r.ok?"MSC disponibile; verificare sul PC.":"Rilascio non confermato ("+r.status+"): "+detail);
 }));
 gear.addEventListener("click",()=>{
-  if(c3Mode()&&(field.status?.ota_active||secureFirmware?.monitor?.active||(!secureCsrf&&otaMonitorReadAllowed))){openOtaMonitor();return;}
+  if(c3Mode()&&(field.status?.ota_active||secureFirmware?.monitor?.active||(!secureCsrf&&otaMonitorReadAllowed&&otaMonitorNeeded()))){openOtaMonitor();return;}
   category(0);settingsDialog.showModal();secureUiSync();if(c3Mode()&&statusFresh())void draftLoad(true);
 });
 $("#field-settings-close").addEventListener("click",()=>settingsDialog.close());
@@ -1765,8 +1774,17 @@ for(const view of [measurements,archiveView])for(const event of ["input","change
   view.addEventListener(event,e=>{if(e.isTrusted&&e.target.closest("button,input,select,textarea"))void consultActivity();});
 const fieldBell=document.createElement("button");fieldBell.className="icon-btn";fieldBell.type="button";fieldBell.setAttribute("aria-label","Notifiche");fieldBell.setAttribute("aria-expanded","false");fieldBell.innerHTML=fieldIcon("bell",22);actions.prepend(fieldBell);
 const fieldNotices=document.createElement("section");fieldNotices.className="notifications card";fieldNotices.hidden=true;fieldNotices.id="field-notices";document.querySelector("#app").append(fieldNotices);
-fieldBell.addEventListener("click",()=>{fieldNotices.hidden=!fieldNotices.hidden;fieldBell.setAttribute("aria-expanded",String(!fieldNotices.hidden));});
-fieldNotices.addEventListener("click",e=>{if(e.target.closest("button")){fieldNotices.hidden=true;fieldBell.setAttribute("aria-expanded","false");fieldBell.focus();}});
+fieldNoticeReady=true;
+function readFieldNotices(){fieldToastHistory.forEach(n=>n.unread=false);fieldActiveUnread.clear();}
+function renderFieldNotices(){
+  if(!fieldNotices.hidden)readFieldNotices();
+  fieldNoticeUnread=fieldToastHistory.filter(n=>n.unread).length+fieldActiveUnread.size;
+  fieldBell.querySelector(".notification-count")?.remove();
+  if(fieldNoticeUnread){const count=document.createElement("span");count.className="notification-count";count.textContent=fieldNoticeUnread;fieldBell.append(count);}
+  fieldNotices.innerHTML='<div class="card-head"><h3>Notifiche</h3><button data-notice-close type="button" class="icon-btn neutral-btn" aria-label="Chiudi notifiche">'+fieldIcon("close")+'</button></div><h4>Segnalazioni attive</h4>'+fieldActiveNotices.map(([ic,title,text,color])=>'<div class="notice-row"><span class="'+color+'">'+fieldIcon(ic,20)+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>').join("")+(!fieldActiveNotices.length?'<p class="small muted">Nessuna segnalazione attiva.</p>':'')+'<div class="card-head"><h4>Notifiche recenti</h4><button data-notice-clear type="button" class="btn quiet" '+(!fieldToastHistory.length?'disabled':'')+'>Svuota storico</button></div>'+fieldToastHistory.map(n=>'<div class="notice-row"><span>'+fieldIcon("bell",20)+'</span><div><strong>'+esc(n.time)+'</strong><p>'+esc(n.text)+'</p></div></div>').join("")+(!fieldToastHistory.length?'<p class="small muted">Nessuna notifica recente.</p>':'');
+}
+fieldBell.addEventListener("click",()=>{fieldNotices.hidden=!fieldNotices.hidden;fieldBell.setAttribute("aria-expanded",String(!fieldNotices.hidden));renderFieldNotices();});
+fieldNotices.addEventListener("click",e=>{if(e.target.closest("[data-notice-clear]")){fieldToastHistory.length=0;fieldToastLatest.clear();renderFieldNotices();return;}if(e.target.closest("[data-notice-close]")){fieldNotices.hidden=true;fieldBell.setAttribute("aria-expanded","false");fieldBell.focus();}});
 function fieldSyncView(auto){
   const archiveActive=!archiveView.hidden,view=archiveActive?archiveView:measurements,owner=field.owner,status=field.status;
   const consulting=owner==="FIRMWARE";
@@ -1807,10 +1825,13 @@ function fieldSyncView(auto){
     notices.unshift(["file",labels[status.last_close_phase]||"Esito da verificare","Mese "+status.last_close_month+" · Lavoro "+status.last_close_job+(status.last_close_uncertain?" · Persistenza da verificare":""),"neutral"]);
   }
   if(owner===null)notices.unshift(["wifi","Dispositivo non raggiungibile","Verificare la connessione.","red"]);
+  else if(status?.storage_recovery_required)notices.unshift(["sd","Ripristino memoria richiesto",recoveryReason,"amber"]);
   else if(owner==="ERROR")notices.unshift(["sd","Errore memoria","Controllare la microSD.","red"]);
   else if(!status?.sta_connected&&!status?.ap_active)notices.unshift(["wifi","Rete non confermata","Verificare lo stato di connessione.","amber"]);
-  fieldBell.querySelector(".notification-count")?.remove();const count=document.createElement("span");count.className="notification-count";count.textContent=notices.length;if(notices.length+fieldToastHistory.length){count.textContent=notices.length+fieldToastHistory.length;fieldBell.append(count);}
-  fieldNotices.innerHTML='<div class="card-head"><h3>Notifiche attive</h3><button class="icon-btn neutral-btn" aria-label="Chiudi notifiche">'+fieldIcon("close")+'</button></div>'+notices.map(([ic,title,text,color])=>'<div class="notice-row"><span class="'+color+'">'+fieldIcon(ic,20)+'</span><div><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p></div></div>').join("")+fieldToastHistory.map(n=>'<div class="notice-row"><span>'+fieldIcon("bell",20)+'</span><div><strong>'+esc(n.time)+'</strong><p>'+esc(n.text)+'</p></div></div>').join("")+(!notices.length&&!fieldToastHistory.length?'<p class="muted small">Nessuna notifica.</p>':"");
+  const keys=new Set(notices.map(n=>JSON.stringify(n)));
+  for(const key of keys)if(!fieldActiveKeys.has(key)&&fieldNotices.hidden)fieldActiveUnread.add(key);
+  for(const key of fieldActiveUnread)if(!keys.has(key))fieldActiveUnread.delete(key);
+  fieldActiveKeys=keys;fieldActiveNotices=notices;renderFieldNotices();
   if(auto&&consulting&&!status?.busy&&!field.loading&&!field.commanding){
     const scope=archiveActive?"archive":"logger",button=$(archiveActive?"#field-archive":"#field-load");
     if(!field.auto[scope]&&!button.disabled){field.auto[scope]=true;button.click();}
