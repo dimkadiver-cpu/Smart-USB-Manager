@@ -4,7 +4,7 @@ assert '["Sistema e diagnostica","cpu",[technicalPanel]]' in src
 assert 'systemTests.querySelector("div").append(networkPanel,archiveTestPanel,smbPanel)' in src
 assert 'systemOperations.append(otaMonitorReleaseHome)' in src
 assert 'diagnosticsBody.append(firmwareTechnical)' in src
-assert 'technicalPanel.querySelector(".lab-files").append($("#test-settings"))' in src
+assert 'technicalOriginal.querySelector(".lab-files").append($("#test-settings"))' in src
 assert 'authBar.append(keyLabel)' in src
 assert 'fieldPill("backup","Non operativo","neutral")' in src
 assert 'Solo PC e SD di prova: espulsione sicura Windows già completata? Non usare sul TL2310.' in src
