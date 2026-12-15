@@ -644,6 +644,8 @@ const test=async function(csv,fieldMode){
       assert(fieldToastActive.get("operation-test")?.kind==="error"&&fieldToastActive.size<=3,"progress replaced by explicit error");
       fieldOutcome("CLOSURE_OUTCOME_UNCERTAIN",false,"Archiviazione");
       assert(fieldToastHistory[0].kind==="error"&&fieldToastHistory[0].detail==="CLOSURE_OUTCOME_UNCERTAIN"&&!fieldToastHistory[0].text.includes("CLOSURE_OUTCOME_UNCERTAIN"),"localized outcome retains technical detail separately");
+      for(let i=0;i<12;i++)fieldToast("Notifica di verifica dello scorrimento "+i+" · "+ "Dettaglio dimostrativo. ".repeat(8),"scroll-test-"+i,"info");
+      for(const key of [...fieldToastActive.keys()])dismissFieldToast(key);
       const savedStatus=field.status,savedOwner=field.owner;
       field.owner="FIRMWARE";field.status={...savedStatus,operator_pc_ready:true,consult_timeout_minutes:15,consult_remaining_seconds:832,consult_timer_result:"ACTIVE"};fieldSyncView(false);
       assert(!consultTimer.hidden&&$("#consult-warning-text").textContent==="13:52","header timer uses server seconds");
@@ -717,17 +719,26 @@ try{
       const bell=document.querySelector('[aria-label="Notifiche"]'),notices=document.querySelector("#field-notices");
       if(notices.hidden)bell.click();
       const nb=notices.getBoundingClientRect(),scroll=notices.querySelector(".notice-scroll");
-      if(nb.left< -1||nb.right>innerWidth+1||nb.top< -1||nb.bottom>innerHeight+1||nb.width>421||nb.height>481||getComputedStyle(scroll).overflowY!=="auto")throw Error("Notifications modal exceeds viewport or lacks scrolling");
+      const viewport={width:document.documentElement.clientWidth,height:document.documentElement.clientHeight};
+      const expectedWidth=Math.min(420,viewport.width-24),expectedHeight=Math.min(480,viewport.height-82);
+      const head=notices.querySelector(".card-head"),headTop=head.getBoundingClientRect().top;
+      const geometry={viewport,innerWidth,innerHeight,bounds:nb.toJSON(),expectedWidth,expectedHeight,overflowY:getComputedStyle(scroll).overflowY,scrollHeight:scroll.scrollHeight,clientHeight:scroll.clientHeight};
+      if(notices.hidden||nb.left< -1||nb.right>viewport.width+1||nb.top< -1||nb.bottom>viewport.height+1||Math.abs(nb.width-expectedWidth)>1||Math.abs(nb.height-expectedHeight)>1||getComputedStyle(scroll).overflowY!=="auto")throw Error("Notifications geometry: "+JSON.stringify(geometry));
+      if(scroll.scrollHeight<=scroll.clientHeight)throw Error("Notifications overflow fixture did not overflow: "+JSON.stringify(geometry));
+      scroll.scrollTop=scroll.scrollHeight;
+      if(scroll.scrollTop<=0||Math.abs(head.getBoundingClientRect().top-headTop)>1)throw Error("Notifications scrolling must leave header fixed: "+JSON.stringify(geometry));
+      scroll.scrollTop=0;
       if(notices.querySelector(".recent svg"))throw Error("Repeated notification icon");
       notices.querySelector("[data-notice-close]").click();
       return true;
     };
     for(const [width,height] of [[1280,800],[1024,600],[844,390],[390,844],[360,640]]){
       await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
-      if(!await evaluate("("+inspect.toString()+")()"))throw Error("Settings responsive test failed");
+      const inspected=await cdp("Runtime.evaluate",{expression:"new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(("+inspect.toString()+")()))))",awaitPromise:true,returnByValue:true});
+      if(!inspected.result.value)throw Error("Settings/notifications responsive test failed");
     }
     await cdp("Emulation.clearDeviceMetricsOverride",{});
-    console.log("PASS Chromium settings responsive bounds, scrolling and category navigation: desktop, small desktop, landscape, mobile");
+    console.log("PASS Chromium settings and notifications responsive bounds, fixed header, scrolling and category navigation: desktop, small desktop, landscape, mobile");
   }
 }finally{
   ws?.close();
