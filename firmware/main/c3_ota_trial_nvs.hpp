@@ -21,6 +21,17 @@ public:
         TrialRecord old;const auto state=read(old);
         if(!trial_transition(state,old,next))return false;
         if(state==TrialLoad::VALID&&old==next)return true;
+        return persist(next);
+    }
+    // Called only by the authenticated, quiescent serial recovery adapter.
+    // Generic OTA transitions cannot reach this path.
+    static bool reconcile_serial(const TrialRecord &observed,const ExpectedImage &actual){
+        TrialRecord old,next;
+        if(read(old)!=TrialLoad::VALID||!(old==observed)||!serial_reconciled_record(old,actual,next))return false;
+        return persist(next);
+    }
+private:
+    static bool persist(const TrialRecord &next){
         const auto b=encode_trial(next);
         nvs_handle_t h;auto e=nvs_open("c3_config",NVS_READWRITE,&h);
         if(e!=ESP_OK)return false;
