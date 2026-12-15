@@ -133,20 +133,20 @@ async function loadFiles(fileList){
       incoming.push(parseTl2310(text,f.name));
     }
     if(token!==state.epoch)return;
-    state.files=incoming;state.scope="all";resetEdits();$("#raw-preview").replaceChildren();message("Importazione riuscita. File originali non modificati.");
+    state.files=incoming;state.scope="all";resetEdits();$("#raw-preview").replaceChildren();message("Importazione riuscita. File originali non modificati.", "success");
     render();
-  }catch(e){if(token===state.epoch)message("Importazione rifiutata; dati precedenti conservati. "+e.message);}
+  }catch(e){if(token===state.epoch)message("Importazione rifiutata; dati precedenti conservati. "+e.message, "error");}
   finally{if(token===state.epoch)state.importing=false;}
 }
 $("#csv-input").addEventListener("change",e=>{const files=[...e.target.files];e.target.value="";void loadFiles(files);});
-$("#clear").addEventListener("click",()=>{state.epoch++;state.importing=false;state.files=[];state.scope="all";resetEdits();$("#raw-preview").replaceChildren();$("#print-area").replaceChildren();$("#print-preview").hidden=true;$("#app").inert=false;message("Dati locali rimossi dalla pagina.");render();});
+$("#clear").addEventListener("click",()=>{state.epoch++;state.importing=false;state.files=[];state.scope="all";resetEdits();$("#raw-preview").replaceChildren();$("#print-area").replaceChildren();$("#print-preview").hidden=true;$("#app").inert=false;message("Dati locali rimossi dalla pagina.", "info");render();});
 $("#scope").addEventListener("change",e=>{state.scope=e.target.value;clearSelections();reportOperatorChoice=null;render();});
 form.addEventListener("submit",e=>{e.preventDefault();if(reportSettingsOverride!==null)return;clearSelections();render();});
 $("#report-order").addEventListener("change",()=>{state.range=null;render();});
 $("#report-operator").addEventListener("input",()=>{$("#print-report").disabled=!state.report||!!state.report.issues.length||!state.report.rows.some(r=>r.included)||!$("#report-operator").value.trim();});
 $("#test-settings").addEventListener("click",()=>{
   for(const [k,v] of Object.entries({qc10:"QC_10",qc02:"QC_02",target:"10",q10min:"9",q10max:"11",q02min:"",q02max:"0.20",loq:"0.10",decimals:"2",high:"2"}))$("#"+k).value=v;
-  $("#loq-on").checked=true;$("#high-on").checked=true;if(reportSettingsOverride!==null){message("Valori DIMOSTRATIVI inseriti nella configurazione, da salvare solo per collaudo.");return;}clearSelections();message("Valori DIMOSTRATIVI applicati: non criteri di laboratorio approvati.");render();
+  $("#loq-on").checked=true;$("#high-on").checked=true;if(reportSettingsOverride!==null){message("Valori DIMOSTRATIVI inseriti nella configurazione, da salvare solo per collaudo.", "warning");return;}clearSelections();message("Valori DIMOSTRATIVI applicati: non criteri di laboratorio approvati.", "warning");render();
 });
 $("#include-all").addEventListener("change",e=>{for(const r of state.report.rows.filter(r=>r.valid)){if(e.target.checked)state.excluded.delete(r.key);else state.excluded.add(r.key);}render();});
 $("#report-body").addEventListener("change",e=>{
@@ -183,25 +183,25 @@ $("#report-grid").addEventListener("keydown",e=>{const h=e.target.closest("[data
 $("#report-body").addEventListener("dblclick",e=>{
   const cell=e.target.closest("[data-cell]");if(!cell||cell.querySelector("input"))return;
   const [i,c]=cell.dataset.cell.split(",").map(Number),row=state.report.rows[i],selected=row.selected;
-  if(c===1&&(selected.reasons.includes("INVALID_UNIT")||selected.reasons.includes("HACH_ERROR"))){message("Unità/errore strumentale non correggibile come NTU.");return;}
+  if(c===1&&(selected.reasons.includes("INVALID_UNIT")||selected.reasons.includes("HACH_ERROR"))){message("Unità/errore strumentale non correggibile come NTU.", "warning");return;}
   const input=document.createElement("input");input.className="cell-editor";input.value=c===0?row.id:selected.resultText;input.setAttribute("aria-label",c===0?"Modifica ID":"Modifica valore");cell.replaceChildren(input);input.focus();input.select();
   let cancelled=false;
   input.addEventListener("keydown",ev=>{if(ev.key==="Escape"){cancelled=true;ev.stopPropagation();input.blur();}if(ev.key==="Enter"){ev.preventDefault();input.blur();}});
   input.addEventListener("blur",()=>{if(!cancelled){
     const ed={...(state.edits.get(selected.recordKey)||{recordKey:selected.recordKey})};
-    if(c===0){ed.id=input.value.trim();if(ed.id!==row.id){clearSelections();message("ID modificato: scelte/inclusioni azzerate, verificare i gruppi.");}}
+    if(c===0){ed.id=input.value.trim();if(ed.id!==row.id){clearSelections();message("ID modificato: scelte/inclusioni azzerate, verificare i gruppi.", "warning");}}
     else{ed.ntu=input.value.trim()||null;delete state.choices[row.key];}
     state.edits.set(selected.recordKey,ed);
   }state.range=null;render();},{once:true});
 });
 document.addEventListener("copy",e=>{
   if(!state.range||document.activeElement?.matches("input,textarea,select"))return;
-  try{e.clipboardData.setData("text/plain",rangeText());e.preventDefault();message("Intervallo copiato.");}catch(err){e.preventDefault();message(err.message);}
+  try{e.clipboardData.setData("text/plain",rangeText());e.preventDefault();message("Intervallo copiato.", "success");}catch(err){e.preventDefault();message(err.message, "error");}
 });
 async function copyText(value){
-  try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(value);else{const t=document.createElement("textarea");t.value=value;t.style.position="fixed";t.style.opacity="0";document.body.append(t);t.select();const ok=document.execCommand("copy");t.remove();if(!ok)throw Error("Clipboard non disponibile");}message("Copiato negli appunti.");}catch(e){message("Copia non disponibile: "+e.message);}
+  try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(value);else{const t=document.createElement("textarea");t.value=value;t.style.position="fixed";t.style.opacity="0";document.body.append(t);t.select();const ok=document.execCommand("copy");t.remove();if(!ok)throw Error("Clipboard non disponibile");}message("Copiato negli appunti.", "success");}catch(e){message("Copia non disponibile: "+e.message, "error");}
 }
-for(const mode of ["results","table"])$("#copy-"+mode).addEventListener("click",()=>{try{void copyText(copyIncluded(state.report,mode));}catch(e){message(e.message);}});
+for(const mode of ["results","table"])$("#copy-"+mode).addEventListener("click",()=>{try{void copyText(copyIncluded(state.report,mode));}catch(e){message(e.message, "error");}});
 let printLogo="",printLogoEpoch=0,printLogoPending=false;
 function localReportDate(){
   const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
@@ -211,13 +211,13 @@ $("#print-logo").addEventListener("change",async e=>{
   const file=e.target.files?.[0],token=++printLogoEpoch;
   e.target.value="";
   if(!file){printLogoPending=false;return;}
-  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>1000000){printLogoPending=false;message("Logo: PNG, JPEG o WebP fino a 1 MB.");return;}
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>1000000){printLogoPending=false;message("Logo: PNG, JPEG o WebP fino a 1 MB.", "warning");return;}
   printLogoPending=true;
   try{
     const data=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=fail;reader.readAsDataURL(file);});
     const image=new Image();image.src=data;await image.decode();
-    if(token===printLogoEpoch){printLogo=data;$("#print-logo-status").textContent="Logo caricato";message("Logo pronto per la stampa.");}
-  }catch{if(token===printLogoEpoch)message("Logo non leggibile; logo precedente conservato.");}
+    if(token===printLogoEpoch){printLogo=data;$("#print-logo-status").textContent="Logo caricato";message("Logo pronto per la stampa.", "success");}
+  }catch{if(token===printLogoEpoch)message("Logo non leggibile; logo precedente conservato.", "error");}
   finally{if(token===printLogoEpoch)printLogoPending=false;}
 });
 $("#remove-print-logo").addEventListener("click",()=>{++printLogoEpoch;printLogoPending=false;printLogo="";$("#print-logo-status").textContent="Nessun logo";});
@@ -266,7 +266,7 @@ function renderPrint(){
     $("#print-preview-scroll").scrollTop=0;$("#close-print").focus();
   }catch(e){closePrint();throw e;}
 }
-$("#print-report").addEventListener("click",()=>{try{renderPrint();}catch(e){message(e.message);}});
+$("#print-report").addEventListener("click",()=>{try{renderPrint();}catch(e){message(e.message, "error");}});
 $("#close-print").addEventListener("click",closePrint);
 $("#confirm-print").addEventListener("click",()=>window.print());
 $("#print-preview").addEventListener("keydown",e=>{

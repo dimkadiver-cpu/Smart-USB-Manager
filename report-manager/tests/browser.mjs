@@ -438,7 +438,8 @@ const test=async function(csv,fieldMode){
       categoryButtons[7].click();
       categoryButtons[6].click();
       assert($("#draft-load").hidden&&$("#lab-settings button[type=submit]").hidden,"C3 single save action");
-      $("#report-operator-add").click();let opRow=$("#report-operator-rows").lastElementChild;
+      $("#report-operator-admin").open=true;$("#report-operator-add").click();let opRow=$("#report-operator-rows").lastElementChild;
+      assert($("#report-operator-admin").tagName==="DETAILS"&&opRow.classList.contains("operator-admin-row")&&opRow.querySelector("button").classList.contains("operator-delete"),"collapsible operator settings with dedicated three-column row");
       opRow.querySelector("[data-code]").value="DN";opRow.querySelector("[data-name]").value="Operatore Uno";
       assert(!reportOperators().length,"unsaved operator draft isolated");
       $("#decimals").value="3";assert(settings().decimals===null,"unsaved decimals not applied");
@@ -620,13 +621,26 @@ const test=async function(csv,fieldMode){
       assert(localStorage.getItem("smartusb.consult.draft.v1")===null,"consultation and closure do not recreate local draft");
       remoteQualified=false;remoteC3=false;remoteSecure=false;remoteOwner="USB_HOST";await fieldRefresh();
       if(!fieldNotices.hidden)fieldBell.click();
-      fieldToast("Notifica test lettura","notification-test");
+      for(const key of [...fieldToastActive.keys()])dismissFieldToast(key);
+      fieldToast("Notifica test lettura","notification-test","info");
       assert(fieldNoticeUnread>0,"unread notification badge");
       const noticeLength=fieldToastHistory.length;fieldToast("Notifica test lettura","notification-test");
       assert(fieldToastHistory.length===noticeLength,"duplicate notification suppressed");
       fieldBell.click();assert(fieldNoticeUnread===0&&!fieldBell.querySelector(".notification-count")&&fieldToastHistory.length===noticeLength,"opening marks read and retains history");
       fieldNotices.querySelector("[data-notice-clear]").click();assert(fieldToastHistory.length===0,"clear recent history");
       fieldNotices.querySelector("[data-notice-close]").click();
+      for(const key of [...fieldToastActive.keys()])dismissFieldToast(key);
+      for(let i=0;i<5;i++)fieldToast("Notifica "+i,"test-"+i,"success");
+      assert(fieldToastActive.size===3&&fieldToastHistory.length===5,"max three toasts, retain history");
+      fieldToast("In corso","operation-test","progress");fieldToast("Errore operazione","operation-test","error");
+      assert(fieldToastActive.get("operation-test")?.kind==="error"&&fieldToastActive.size<=3,"progress replaced by explicit error");
+      const savedStatus=field.status,savedOwner=field.owner;
+      field.owner="FIRMWARE";field.status={...savedStatus,operator_pc_ready:true,consult_timeout_minutes:15,consult_remaining_seconds:832,consult_timer_result:"ACTIVE"};fieldSyncView(false);
+      assert(!consultTimer.hidden&&$("#consult-warning-text").textContent==="13:52","header timer uses server seconds");
+      field.status.consult_remaining_seconds=45;fieldSyncView(false);assert(consultTimer.classList.contains("warning"),"last minute warning");
+      field.status.consult_timer_result="WORK_BLOCKED";fieldSyncView(false);assert(consultTimer.classList.contains("blocked"),"blocked timer visible");
+      field.status.consult_timeout_minutes=0;fieldSyncView(false);assert(consultTimer.hidden,"disabled timer hidden");
+      field.owner=savedOwner;field.status=savedStatus;fieldSyncView(false);
       assert(!settingsDialog.querySelector(".settings-grid").hidden,"restore legacy fixture for responsive checks");
     }finally{globalThis.fetch=originalFetch;AbortSignal.timeout=originalTimeout;}
   }
