@@ -2487,7 +2487,6 @@ closeTest.addEventListener("click",async()=>{
     // These server results are returned before a NEW job is admitted.
     // Reopen the confirmation only after a definite rejection; keep the
     // exact body on transport failure or ambiguous/partly completed work.
-    if(response.ok&&result==="ARCHIVE_DONE_USB_RESTORED"&&localDraftRevision===closePending?.rev)localDraftDiscard();
     if(response.ok||result==="ARCHIVE_DONE_USB_NOT_RESTORED"||result==="ARCHIVE_DONE_CLEANUP_PENDING"||
        ["CLOSURE_DATE_REQUIRED_OR_CHANGED","BACKUP_HISTORY_REQUIRED","BACKUP_MONTH_CONFLICT","JOB_ALREADY_ARCHIVED","JOB_RECEIPT_CONFLICT","LEGACY_JOB_ID_RESERVED"].includes(result))closePending=null;
   }catch(e){fieldMsg("Chiusura non confermata ("+phase+"): "+e.message+" · Verificare stato e archivio prima di ripetere.");}
@@ -2501,99 +2500,11 @@ $("#copy-table").innerHTML=fieldIcon("table")+'<span>Copia tabella</span>';
 rawCard.querySelector("summary").textContent="CSV originali";
 reportCard.before(localMessage,$("#field-message"));
 toolsBox.append($("#field-status"),archiveNotice);fieldPanel.remove();
-// Local draft, never an archive command. HTTP on a LAN may not provide
-// crypto.subtle, so store a bounded exact-byte proof instead of a weak hash.
-// A different source set or analytical configuration must not be replayed.
-const localDraftKey="smartusb.consult.draft.v1",localDraftLimit=1024*1024,localDraftLifetime=86400000;
-let localDraftEpoch=0,localDraftRevision=null,localDraftSignature="",localDraftSaving=false;
-const localDraftPanel=document.createElement("section");localDraftPanel.className="card lab-card";localDraftPanel.hidden=true;
-localDraftPanel.innerHTML='<h3>Bozza locale</h3><p class="small muted">Le modifiche sono conservate in questo browser per 24 ore (max 1 MiB, inclusa prova delle sorgenti). Non usare su PC condivisi senza cancellarle. Nessun invio al dispositivo.</p><div class="lab-files"><button id="local-draft-restore" type="button" class="btn secondary">Ripristina bozza</button><button id="local-draft-discard" type="button" class="btn quiet">Elimina bozza</button><button id="local-draft-export" type="button" class="btn quiet">Esporta modifiche</button></div><p id="local-draft-msg" role="status" class="small muted"></p>';
-reportCard.before(localDraftPanel);
-const localDraftMsg=t=>localDraftPanel.querySelector("#local-draft-msg").textContent=t;
-function localDraftRead(){
-  const raw=localStorage.getItem(localDraftKey);if(!raw)return null;
-  if(raw.length>localDraftLimit)throw Error("Bozza oltre limite");
-  const x=JSON.parse(raw);
-  if(x.version!==1||!Number.isFinite(x.saved)||!Array.isArray(x.sources)||!Array.isArray(x.edits)||!Array.isArray(x.excluded)||!x.choices||typeof x.choices!=="object")throw Error("Bozza non compatibile");
-  if(Date.now()-x.saved>localDraftLifetime||x.saved>Date.now()+60000){localStorage.removeItem(localDraftKey);return null;}
-  return x;
-}
-function localDraftValues(){
-  return {edits:[...state.edits.values()],choices:state.choices,excluded:[...state.excluded],scope:state.scope,
-    order:$("#report-order").value,operator:$("#report-operator").value,reportDate:$("#print-date").value,settings:JSON.stringify(settings())};
-}
-function localDraftChanged(v){return v.edits.length||Object.keys(v.choices).length||v.excluded.length||v.scope!=="all"||v.operator.trim();}
-function localDraftBytes(bytes){
-  let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-  return btoa(binary);
-}
-async function localDraftSave(){
-  if(!c3Mode()||field.owner!=="FIRMWARE"||!field.revision||field.revision!==field.status?.revision||!state.files.length)return;
-  const values=localDraftValues(),signature=JSON.stringify(values),revision=field.revision;
-  if(!localDraftChanged(values)&&localDraftRevision!==revision)return;
-  if(signature===localDraftSignature&&localDraftRevision===revision)return;
-  if(localDraftSaving)return;
-  localDraftSaving=true;
-  const epoch=++localDraftEpoch,files=state.files;
-  try{
-    const previous=localDraftRead();
-    if(previous&&localDraftRevision!==revision){localDraftMsg("Bozza precedente presente: ripristinarla o eliminarla prima di sostituirla.");return;}
-    const originals=[...field.originals.values()].sort((a,b)=>a.name.localeCompare(b.name));
-    if(originals.length!==files.length||originals.reduce((n,f)=>n+f.size,0)>localDraftLimit*3/4)throw Error("Sorgenti oltre limite locale; esportare le modifiche.");
-    const sources=[];
-    for(const f of originals)sources.push({name:f.name,bytes:localDraftBytes(new Uint8Array(await f.arrayBuffer()))});
-    if(epoch!==localDraftEpoch||state.files!==files||field.revision!==revision||JSON.stringify(localDraftValues())!==signature)return;
-    const raw=JSON.stringify({version:1,saved:Date.now(),sources,...values});
-    if(raw.length>localDraftLimit)throw Error("Bozza oltre 1 MiB; esportare le modifiche.");
-    localStorage.setItem(localDraftKey,raw);
-    if(localStorage.getItem(localDraftKey)!==raw)throw Error("Rilettura bozza non confermata");
-    localDraftRevision=revision;localDraftSignature=signature;localDraftMsg("Bozza salvata in questo browser.");
-  }catch(e){localDraftMsg("Bozza non salvata: "+e.message);}
-  finally{localDraftSaving=false;}
-}
-function localDraftDiscard(){
-  ++localDraftEpoch;localDraftRevision=null;localDraftSignature="";
-  try{localStorage.removeItem(localDraftKey);localDraftMsg("Bozza eliminata.");}catch(e){localDraftMsg("Eliminazione non confermata: "+e.message);}
-}
-localDraftPanel.querySelector("#local-draft-discard").onclick=async()=>{if(await appConfirm("Eliminare la bozza conservata nel browser?"))localDraftDiscard();};
-localDraftPanel.querySelector("#local-draft-export").onclick=()=>{
-  const text=JSON.stringify({version:1,sourceNames:state.files.map(f=>f.fileKey),...localDraftValues()},null,2);
-  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));a.download="bozza-modifiche.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-  localDraftMsg("Esportazione modifiche per verifica manuale; non è un archivio né una bozza ripristinabile automaticamente.");
-};
-localDraftPanel.querySelector("#local-draft-restore").onclick=async()=>{
-  if(field.loading||field.commanding||field.owner!=="FIRMWARE"||!field.revision)return;
-  try{
-    const x=localDraftRead();if(!x)throw Error("Nessuna bozza disponibile");
-    const revision=field.revision,files=state.files;
-    if(field.status?.revision!==revision||x.settings!==JSON.stringify(settings()))throw Error("Revisione o configurazione analitica cambiata; verificare manualmente.");
-    const list=await fieldList("logger");
-    if(list.revision!==revision||list.entries.length!==x.sources.length||files.length!==x.sources.length)throw Error("Elenco sorgenti differente");
-    for(const entry of list.entries){
-      const name=entry.path.split("/").pop(),source=x.sources.find(f=>f.name===name),local=field.originals.get(name);
-      if(!source||!local||entry.size!==local.size||entry.size>localDraftLimit*3/4)throw Error("Sorgenti differenti");
-      const bytes=await fieldBytes(entry,revision);
-      if(localDraftBytes(bytes)!==source.bytes||localDraftBytes(new Uint8Array(await local.arrayBuffer()))!==source.bytes)throw Error("Contenuto sorgente differente");
-    }
-    if(field.owner!=="FIRMWARE"||field.revision!==revision||field.status?.revision!==revision||state.files!==files)throw Error("Consultazione cambiata");
-    const keys=new Set(files.flatMap(f=>f.records.map(r=>r.key)));
-    if(x.edits.some(e=>!e||!keys.has(e.recordKey))||!(x.scope==="all"||files.some(f=>f.fileKey===x.scope)))throw Error("Modifiche incompatibili");
-    if(!await appConfirm("Ripristinare le modifiche della bozza dopo verifica delle sorgenti?"))return;
-    if(field.owner!=="FIRMWARE"||field.revision!==revision||state.files!==files)throw Error("Consultazione cambiata");
-    const previous={edits:state.edits,choices:state.choices,excluded:state.excluded,scope:state.scope};
-    try{
-      state.edits=new Map(x.edits.map(e=>[e.recordKey,e]));state.choices=x.choices;state.excluded=new Set(x.excluded);state.scope=x.scope;
-      current(); // core validation before updating UI
-    }catch(e){Object.assign(state,previous);throw e;}
-    $("#report-operator").value=String(x.operator||"");$("#print-date").value=String(x.reportDate||"");
-    localDraftRevision=revision;localDraftSignature="";render();localDraftMsg("Bozza ripristinata. Verificare i risultati prima della chiusura.");
-  }catch(e){localDraftMsg("Ripristino rifiutato: "+e.message);}
-};
-$("#report-operator").addEventListener("input",()=>void localDraftSave());
+// Retired browser consultation draft: purge only its legacy storage key.
+try{localStorage.removeItem("smartusb.consult.draft.v1");}catch(e){console.warn("Legacy consultation draft cleanup unavailable",e);}
 const fieldCoreRender=render;
 render=function(){
   fieldCoreRender();
-  if(c3Mode())void localDraftSave();
   const metrics=[...$("#counts").children];
   metrics.forEach((metric,i)=>{const pic=document.createElement("div");pic.className="metric-icon";pic.innerHTML=fieldIcon(["list","flask","file"][i],22);metric.prepend(pic);});
   $("#file-summary").textContent=state.files.length+" CSV disponibili · "+(state.report?.counts.raw??0)+" misure grezze";
@@ -2732,8 +2643,6 @@ fieldNotices.addEventListener("click",e=>{if(e.target.closest("[data-notice-clea
 function fieldSyncView(auto){
   const archiveActive=!archiveView.hidden,view=archiveActive?archiveView:measurements,owner=field.owner,status=field.status;
   const consulting=owner==="FIRMWARE";
-  localDraftPanel.hidden=!consulting||!c3Mode();
-  if(consulting&&c3Mode()&&field.revision)void localDraftSave();
   const seconds=status?.consult_remaining_seconds;
   view.prepend(consultWarning);
   consultWarning.hidden=!consulting||!status?.consult_timeout_minutes||!Number.isFinite(seconds)||seconds>60;
