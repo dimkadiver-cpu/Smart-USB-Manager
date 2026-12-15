@@ -528,7 +528,26 @@ style.textContent=`
 #field-settings-dialog::backdrop{background:#192c40aa}
 #field-settings-dialog [hidden]{display:none!important}
 #field-settings-dialog[open]{display:flex;flex-direction:column;width:min(980px,calc(100vw - 24px));height:min(740px,calc(100dvh - 24px));max-height:calc(100dvh - 24px);overflow:hidden}
-#field-settings-dialog[open][data-locked="true"]{width:min(440px,calc(100vw - 24px));height:auto;overflow:auto}
+#field-settings-dialog[open][data-locked="true"]{width:min(380px,calc(100vw - 24px));height:fit-content!important;min-height:0!important;max-height:calc(100dvh - 24px);overflow:auto;align-self:center;inset:0;margin:auto!important}
+#field-settings-dialog[data-locked="true"]>.lab-fields{display:block;padding:18px 20px 20px!important;border-bottom:0!important}
+#field-settings-dialog[data-locked="true"] .dialog-head{padding:16px 20px}
+#field-settings-dialog[data-locked="true"] .dialog-head .eyebrow{display:none}
+#field-settings-dialog[data-locked="true"] #secure-login-form .lab-fields{gap:16px}
+#field-settings-dialog[data-locked="true"] #secure-login-form label{display:grid;gap:8px}
+#field-settings-dialog[data-locked="true"] #secure-admin-msg:not(:empty){display:block!important;margin:10px 0 0}
+#field-settings-dialog .settings-form :is(form,fieldset,details,section)>.lab-files{gap:12px;row-gap:12px}
+#field-settings-dialog .settings-form form>fieldset+ .lab-files{margin-top:0}
+#field-settings-dialog .settings-form .lab-fields{row-gap:14px;column-gap:12px}
+#field-settings-dialog .settings-form :is(label,.lab-fields)+:is(button,.lab-files){margin-top:4px}
+#field-settings-dialog .settings-form .settings-block>.lab-files{margin:0}
+#field-settings-dialog .settings-form .settings-block{padding:16px;gap:14px}
+#field-settings-dialog .settings-form .diagnostic-group{display:grid;gap:14px}
+#field-settings-dialog .settings-form details.diagnostic-group{display:block;padding:14px;border:1px solid var(--line);border-radius:10px}
+#field-settings-dialog .settings-form details.diagnostic-group[open]>summary{margin-bottom:14px}
+#field-settings-dialog .settings-form details.diagnostic-group>div{display:grid;gap:14px;min-width:0}
+#field-settings-dialog .settings-form #system-status-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+#field-settings-dialog #system-status-grid strong{display:block;overflow-wrap:anywhere}
+@media(max-width:480px){#field-settings-dialog .settings-form #system-status-grid{grid-template-columns:1fr}}
 #field-settings-dialog .dialog-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px}
 #field-settings-dialog .dialog-foot .lab-files{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0;padding:0}
 #field-settings-dialog .settings-form{padding:18px 20px;gap:12px}
@@ -659,7 +678,21 @@ devicePanel.querySelector("#device-form").addEventListener("submit",e=>{e.preven
 // out of operator pages. This is presentation separation, not authorization.
 const technicalPanel=document.createElement("section");technicalPanel.className="card lab-config";
 technicalPanel.innerHTML='<div style="padding:14px"><h3>Diagnostica e collaudo</h3><p class="small muted">Consultazione TL2310 non validata. Backup di collaudo. Funzioni riservate alla verifica tecnica: solo PC e dati sintetici, nessuna autorizzazione produttiva.</p><p id="field-technical-status" role="status">Connessione…</p><div class="lab-files"><a class="btn secondary" href="/diagnostics">Diagnostica firmware</a></div></div>';
-technicalPanel.querySelector(".lab-files").append($("#test-settings"));
+const technicalOriginal=technicalPanel.firstElementChild;
+const advancedDiagnostics=document.createElement("details");advancedDiagnostics.className="diagnostic-group";
+advancedDiagnostics.innerHTML='<summary>Diagnostica avanzata</summary><div></div>';
+const diagnosticsBody=advancedDiagnostics.querySelector("div");diagnosticsBody.append(technicalOriginal);
+technicalOriginal.querySelector(".lab-files").append($("#test-settings"));
+const systemOverview=document.createElement("section");systemOverview.className="settings-block";
+systemOverview.innerHTML='<h3>Stato del dispositivo</h3><div id="system-status-grid"><div><span class="small muted">Stato operativo</span><strong id="system-mode">—</strong></div><div><span class="small muted">Memoria</span><strong id="system-storage">—</strong></div><div><span class="small muted">Rete</span><strong id="system-network">—</strong></div><div><span class="small muted">Ora</span><strong id="system-clock">—</strong></div><div><span class="small muted">RAM disponibile</span><strong id="system-heap">—</strong></div></div>';
+const systemOperations=document.createElement("section");systemOperations.className="settings-block";
+systemOperations.innerHTML='<h3>Gestione operativa</h3><p class="small muted" id="system-operation-hint"></p>';
+const systemAdmin=document.createElement("details");systemAdmin.className="diagnostic-group";
+systemAdmin.innerHTML='<summary>Amministrazione · Cambia password</summary><div></div>';
+const systemTests=document.createElement("details");systemTests.className="diagnostic-group";
+systemTests.innerHTML='<summary>Strumenti di collaudo</summary><div></div>';
+technicalPanel.style.cssText="display:grid;gap:14px;padding:14px";
+technicalPanel.append(systemOverview,systemOperations,systemAdmin,advancedDiagnostics,systemTests);
 const keyLabel=$("#field-admin-key").closest("label");
 const authBar=document.createElement("div");authBar.className="lab-fields";
 authBar.style.cssText="padding:10px 14px;border-bottom:1px solid var(--line)";
@@ -730,13 +763,14 @@ firmwareTrial.after(firmwareLast);
 const firmwareTechnical=document.createElement("section");firmwareTechnical.className="settings-block";firmwareTechnical.id="firmware-technical";
 firmwareTechnical.innerHTML='<h3>Diagnostica aggiornamento</h3>';
 firmwareTechnical.append(technicalFacts,secureFirmwarePanel.querySelector("#secure-ota-digest"));
-technicalPanel.append(firmwareTechnical);
+diagnosticsBody.append(firmwareTechnical);
 const otaMonitorPanel=document.createElement("section");otaMonitorPanel.id="ota-monitor-panel";otaMonitorPanel.hidden=true;
 otaMonitorPanel.innerHTML='<div class="eyebrow">MONITOR OTA</div><h3>Aggiornamento firmware</h3><div class="ota-monitor-versions"><div><span class="small muted">In esecuzione</span><strong id="ota-monitor-running">—</strong></div><div><span class="small muted">Versione target</span><strong id="ota-monitor-target">—</strong></div></div><p class="small muted" id="ota-monitor-source">Sorgente: —</p><p id="ota-monitor-phase" role="status" aria-live="polite">Stato non verificato</p><div id="ota-monitor-progress" hidden><div class="lab-files"><strong id="ota-monitor-percent">—</strong><span class="small muted" id="ota-monitor-bytes"></span></div><progress id="ota-monitor-bar" max="100" aria-label="Byte firmware accettati"></progress></div><p id="ota-monitor-detail" class="small muted"></p><p id="ota-monitor-warning">Non scollegare la chiavetta.</p><p id="ota-monitor-connection" class="small muted"></p><div id="ota-monitor-actions" class="lab-files" hidden></div>';
 secureFirmwarePanel.prepend(otaMonitorPanel);
-const otaMonitorActionIds=["secure-ota-cancel","secure-ota-reboot","secure-ota-confirm","secure-ota-ack","secure-ota-release"];
+const otaMonitorActionIds=["secure-ota-cancel","secure-ota-reboot","secure-ota-confirm","secure-ota-ack"];
 const otaMonitorActionHomes=new Map(otaMonitorActionIds.map(id=>[id,secureFirmwarePanel.querySelector("#"+id).parentElement]));
 const otaMonitorReleaseHome=secureFirmwarePanel.querySelector("#secure-ota-release").parentElement;
+systemOperations.append(otaMonitorReleaseHome);
 const otaMonitorButton=document.createElement("button");otaMonitorButton.id="ota-monitor-open";otaMonitorButton.type="button";otaMonitorButton.className="btn secondary";otaMonitorButton.textContent="Apri monitor aggiornamento";firmwareLast.append(otaMonitorButton);otaMonitorButton.textContent="Dettagli aggiornamento";
 let otaWatch=false,otaMonitorReadAllowed=false,otaMonitorLast=null,otaMonitorStale=false,otaMonitorSupported=null;
 let otaMonitorFetching=false,otaMonitorNext=0,otaReadEpoch=0,otaTransferInFlight=false,otaCancelPending=false;
@@ -747,10 +781,10 @@ const firmwareUnavailable=document.createElement("p");firmwareUnavailable.classN
 firmwareSettings.append(firmwareUnavailable);
 const c3PasswordPanel=document.createElement("section");c3PasswordPanel.className="field-settings-section";
 c3PasswordPanel.innerHTML='<h3>Password amministratore</h3><p class="small muted">Cambio password solo da AP protetto. Se dimenticata, tenere premuto il pulsante fisico per almeno 15 s, rilasciare e aprire 192.168.4.1 dall’AP.</p><form id="c3-password-form" autocomplete="off"><div class="lab-fields"><label>Password attuale<input id="c3-current-pw" type="password" minlength="8" maxlength="63" required></label><label>Nuova password<input id="c3-new-pw" type="password" minlength="8" maxlength="63" required></label><label>Conferma nuova password<input id="c3-again-pw" type="password" minlength="8" maxlength="63" required></label></div><button id="c3-password-save" class="btn primary" type="submit" disabled>Cambia password</button></form>';
-c3PasswordPanel.hidden=true;technicalPanel.append(c3PasswordPanel);
+c3PasswordPanel.hidden=true;systemAdmin.querySelector("div").append(c3PasswordPanel);
 const c3RecoveryPanel=document.createElement("section");c3RecoveryPanel.className="field-settings-section";c3RecoveryPanel.hidden=true;
 c3RecoveryPanel.innerHTML='<h3>Consultazione interrotta — solo SD di prova</h3><p class="small muted">USB resta bloccata. Ispezionare la SD di prova fuori dal dongle, quindi reinserirla. Il recupero ripete soltanto il lavoro già preparato e verificabile, senza aggiungere nuovi risultati. Se i dati sono ambigui si ferma. Richiede ispezione offline e amministratore. Il recupero della memoria è indipendente da OTA; un HOLD precedente richiede ancora AP e rilascio esplicito.</p><button id="c3-recover-test" class="btn secondary" type="button" disabled>Recupera lavoro di prova e mantieni HOLD</button>';
-technicalPanel.append(c3RecoveryPanel);
+systemOperations.append(c3RecoveryPanel);
 const instrumentSettings=settingsSection("Configurazione strumento","Identità usata nell’intestazione del report. Cartella di acquisizione ed estensioni non configurabili in questa build.");
 settingsFields(instrumentSettings,["print-site","print-instrument","print-asset"]);
 const behaviorSettings=settingsSection("Comportamento operativo","L’apertura dell’interfaccia non sospende l’acquisizione. Ritorno automatico configurabile per inattività, senza archiviazione implicita. Consultazione e ritorno restano limitati alle prove PC autorizzate.");
@@ -798,9 +832,10 @@ const categoryNodes=[
   ["Personalizzazione","building",[brandingSettings]],
   ["Backup SMB","cloud",[backupSettings]],
   ["Report Manager","table",[reportSettings]],
-  ["Sistema e diagnostica","cpu",[technicalPanel,networkPanel,archiveTestPanel,smbPanel]],
+  ["Sistema e diagnostica","cpu",[technicalPanel]],
   ["Firmware","cpu",[firmwareSettings]],
 ];
+systemTests.querySelector("div").append(networkPanel,archiveTestPanel,smbPanel);
 const firmwareCategory=categoryNodes.length-1;
 let activeSettingsCategory=0;
 const categoryButtons=[];
@@ -863,6 +898,7 @@ function settingsAccessSync(){
   const locked=secure&&!secureCsrf&&!readOnly;
   settingsDialog.querySelector(".settings-grid").hidden=locked;
   settingsDialog.dataset.locked=String(locked);
+  settingsDialog.querySelector(".dialog-head h2").textContent=locked?"Accesso amministrativo":"Impostazioni";
   authBar.hidden=secure&&!!secureCsrf;
   settingsDialog.querySelector("#settings-session-footer").hidden=!secure||!secureCsrf;
   for(const [i,button] of categoryButtons.entries())button.disabled=readOnly&&i!==firmwareCategory;
@@ -879,7 +915,7 @@ function otaMonitorRender(){
     const button=$("#"+id),home=move?$("#ota-monitor-actions"):otaMonitorActionHomes.get(id);
     if(button.parentElement!==home)home.append(button);
   }
-  otaMonitorReleaseHome.hidden=move;
+  otaMonitorReleaseHome.hidden=secureMode()&&(!secureCsrf||!secureFirmware?.can_release);
   $("#ota-monitor-actions").hidden=!move||!otaMonitorActionIds.some(id=>!$("#"+id).hidden);
   if(otaMonitorPanel.hidden)return;
   otaMonitorPanel.dataset.stale=String(stale);
@@ -972,7 +1008,14 @@ function secureRender(){
   $("#secure-network-confirm").disabled=!configAllowed||!confirmable||secureBusy;
   $("#c3-ap-off").hidden=!c3Mode()||!n?.via_sta||!n?.ap_active||!!n?.trial;
   $("#c3-ap-off").disabled=!configAllowed||secureBusy||!n?.sta_ip||!n?.ap_active||!!n?.trial;
-  c3PasswordPanel.hidden=!c3Mode();
+  c3PasswordPanel.hidden=!c3Mode();systemAdmin.hidden=!c3Mode();
+  const d=field.status;
+  $("#system-mode").textContent=!d?"Non verificato":d.error?"Errore":d.maintenance_hold?"Manutenzione":d.owner==="USB_HOST"?"Acquisizione":d.owner==="FIRMWARE"?"Consultazione":"Memoria non assegnata";
+  $("#system-storage").textContent=!d?"Non verificata":d.storage_recovery_required?"Ripristino richiesto":d.owner==="USB_HOST"?"Assegnata allo strumento":d.owner==="FIRMWARE"?"In consultazione":"Non assegnata";
+  $("#system-network").textContent=d?.sta_connected?"Connessa · "+d.ip:d?.ap_active?"Access Point · "+d.ip:"Non verificata";
+  $("#system-clock").textContent=d?.clock_ready?"Sincronizzata":"Non confermata";
+  $("#system-heap").textContent=Number.isFinite(d?.heap_free)?Math.round(d.heap_free/1024)+" KiB":"—";
+  $("#system-operation-hint").textContent=o?.trial_identity==="MISMATCH"?"Registro OTA non coerente. Aprire Firmware per riconciliare.":d?.maintenance_hold?"Acquisizione sospesa. Il rilascio richiede le verifiche del dispositivo.":d?.owner==="USB_HOST"?"Acquisizione attiva.":"Verificare lo stato operativo.";
   $("#c3-password-save").disabled=!configAllowed||secureBusy||n?.via_sta!==false||!!n?.trial;
   $("#secure-network-cancel").disabled=!configAllowed||!n.trial||secureBusy||(c3Mode()&&n.via_sta);
   const enable=(id,condition)=>{$("#"+id).disabled=!logged||!condition||secureBusy;};
@@ -1049,7 +1092,7 @@ function secureRender(){
     guided&&o.can_reboot&&secureOtaToken?"Immagine verificata: controllare SHA-256 e confermare il riavvio.":
     guided&&o.offline_ota_entry===true?"Memoria non disponibile. È possibile aggiornare il firmware senza SD; l’acquisizione resta sospesa. Selezionare il BIN firmato.":
     guided&&o.can_begin&&o.state==="READY"?"Selezionare il BIN firmato per preparare l'aggiornamento; l'acquisizione si avvia solo con il pulsante dedicato.":
-    guided&&o.can_release?"Avviare l'acquisizione su PC e SD di prova solo dopo verifica del firmware.":
+    guided&&o.can_release?"Per avviare l’acquisizione: Sistema e diagnostica.":
     "Il ritorno in acquisizione richiede VALID, riconciliazione e rilascio esplicito.";
   otaMonitorRender();
 }
@@ -1395,7 +1438,8 @@ $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async
   const pcTrial=secureFirmware.trial_phase==="TRIAL_PC_ONLY";
   if(!await appConfirm(pcTrial?"Avviare la prova prima dell’accettazione, esclusivamente su PC e SD di prova? Il rollback non è disponibile.":"Rilasciare HOLD e avviare USB su PC e SD di prova autorizzati?"))return;
   const r=await secureRequest("/api/admin/firmware/release","POST",undefined,undefined,{"X-OTA-Confirm":pcTrial?"release-test":"release",...(c3Mode()?{"X-OTA-PC-Ejected":"yes"}:{})},60000);
-  secureMessage(r.ok?"MSC disponibile; verificare sul PC.":"Rilascio non confermato.");
+  const detail=await r.text();
+  secureMessage(r.ok?"MSC disponibile; verificare sul PC.":"Rilascio non confermato ("+r.status+"): "+detail);
 }));
 gear.addEventListener("click",()=>{
   if(c3Mode()&&(field.status?.ota_active||secureFirmware?.monitor?.active||(!secureCsrf&&otaMonitorReadAllowed))){openOtaMonitor();return;}
@@ -1410,7 +1454,7 @@ const reportCard=$("#report-grid").closest("section"),rawCard=$("#raw-files").cl
 const localImport=$("#csv-input").closest("section"),localMessage=$("#message");
 const diagnosticTools=document.createElement("details");diagnosticTools.className="card lab-config";
 diagnosticTools.innerHTML='<summary>Importazione ed esportazione diagnostica</summary><div class="field-diagnostic-tools"></div>';
-technicalPanel.append(diagnosticTools);
+systemTests.querySelector("div").append(diagnosticTools);
 const toolsBox=diagnosticTools.querySelector("div");
 toolsBox.append(localImport,$("#field-export"),$("#field-originals"),$("#field-raw-exports"));
 const archiveLocal=$("#archive-folder").closest(".lab-files");toolsBox.append(archiveLocal);
