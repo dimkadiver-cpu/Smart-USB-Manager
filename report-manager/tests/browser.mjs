@@ -494,11 +494,11 @@ const test=async function(csv,fieldMode){
         assert(secureFirmware.can_begin&&remoteOwner==="FIRMWARE"&&field.commanding,"confirmed internal handoff permits maintenance only after reread");
       });
       assert(reads===readsBeforePrepare&&!field.commanding,"internal OTA preparation does not read CSV");
-      remoteQualified=false;remoteOwner="NONE";await fieldRefresh();
+      remoteQualified=false;remoteOwner="NONE";await fieldRefresh();await until(()=>!secureRefreshing);
       // Guided update: one confirmation prepares+verifies, separate reboot,
       // fresh login confirms+acknowledges. Never release USB automatically.
       otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"IDLE",lease:false,can_begin:true,can_release:false,offline_ota_entry:true};
-      await secureAdminRefresh();
+      await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.offline_ota_entry===true);
       assert(secureFirmware.offline_ota_entry&&!$("#secure-ota-file").closest("label").hidden,"offline storage failure permits manual BIN selection");
       const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(8192)],"candidate.bin",{type:"application/octet-stream"}));
       $("#secure-ota-file").files=dt.files;$("#secure-ota-file").dispatchEvent(new Event("change"));

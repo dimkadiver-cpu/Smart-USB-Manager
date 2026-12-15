@@ -1358,8 +1358,6 @@ $("#release-ota-check").addEventListener("click",()=>void secureExclusive(async(
 function otaCanPrepare(){return c3Mode()&&secureFirmware?.can_prepare===true;}
 async function prepareOtaPcHandoff(){
   if(!otaCanPrepare())return !!secureFirmware?.can_begin;
-  if(field.loading||field.commanding)throw Error("Memoria occupata");
-  field.commanding=true;++field.refreshSeq;
   const current=await secureRequest("/api/admin/firmware");
   if(!current.ok)throw Error("Stato OTA non verificato");
   secureFirmware=await current.json();
@@ -1382,8 +1380,12 @@ async function prepareOtaPcHandoff(){
 }
 async function withOtaPreparation(fn){
   const preparing=otaCanPrepare();
+  if(preparing){
+    if(field.loading||field.commanding)throw Error("Memoria occupata");
+    field.commanding=true;++field.refreshSeq;fieldSyncView(false);
+  }
   try{if(preparing&&!await prepareOtaPcHandoff())return;await fn();}
-  finally{if(preparing){field.commanding=false;++field.refreshSeq;}}
+  finally{if(preparing){field.commanding=false;++field.refreshSeq;fieldSyncView(false);}}
 }
 $("#release-ota-download").addEventListener("click",()=>void secureExclusive(async()=>{
   const m=releaseOta;

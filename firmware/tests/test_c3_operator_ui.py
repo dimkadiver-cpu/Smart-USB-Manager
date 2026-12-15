@@ -125,3 +125,16 @@ assert 'esp_sntp_servermode_dhcp(!c3_ntp_host[0])' in ntp
 assert 'c3_clock_deinit();' in ntp and 'c3_ntp_wait_dhcp' in ntp
 for path in ('/api/admin/ntp/settings','/api/admin/ntp/sync'):
     assert f'"{path}"' in setup and f'"{path}"' in src
+
+# Operator map uses existing report revision/authorization and preserves legacy record.
+assert 'FIELD_SETTINGS_KEY_V2="report_v2"' in settings_cpp
+assert 'field_operators_valid(item)' in settings_cpp and 'operators_seen' in settings_cpp
+assert 'err==ESP_ERR_NVS_NOT_FOUND' in settings_cpp and 'nvs_set_str(handle,FIELD_SETTINGS_KEY_V2,normalized)' in settings_cpp
+assert 'measurementOperator' in Path("../report-manager/collab/app.js").read_text()
+# OTA preparation only grants existing qualified-PC handoff, never staging.
+ota_src=Path("main/probe_ota.inc").read_text()
+prepare=ota_src.split('const bool prepare=',1)[1].split(';',1)[0]
+assert 'c3_pc_qualified' in prepare and 'Owner::USB_HOST' in prepare and 'storage_boot_allowed' in prepare and 'BootInterlock::RELEASED' in prepare
+assert 'before.operator_pc_ready' in src and 'memory.operator_pc_ready' in src
+assert 'if(!secureFirmware.can_begin||secureFirmware.phase!=="IDLE"||secureFirmware.lease)' in src
+print("PASS operator map and qualified OTA preparation contracts (static)")

@@ -350,7 +350,9 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     // consultation route must still verify revision, ejection and ownership.
     const bool prepare=sta&&!lease&&d==D::READY&&state==M::IDLE&&terminal&&
         runtime_storage_allowed&&c3_pc_qualified&&ownership.owner()==Owner::USB_HOST&&
-        !ownership.busy()&&!ownership.failed();
+        !ownership.busy()&&!ownership.failed()&&
+        smartusb::InterlockNvs::read()==smartusb::BootInterlock::RELEASED&&
+        smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read());
 #endif
 #endif
     const bool pending=d==D::PENDING_BOOTSTRAP||d==D::PENDING_UPDATE;
