@@ -589,6 +589,9 @@ const test=async function(csv,fieldMode){
       // confirmation; an explicit pre-admission rejection allows re-entry.
       remoteQualified=true;remoteOwner="FIRMWARE";await fieldRefresh();
       await until(()=>!field.loading&&!closeTest.disabled&&field.revision===remoteRev);
+      // The previous test removed the map; the real UI intentionally requires
+      // manual operator entry instead of retaining a removed operator's name.
+      $("#report-operator").value="TEST";$("#report-operator").dispatchEvent(new Event("input"));
       for(let attempt=0;attempt<2;attempt++){
         closeTest.click();await until(()=>operationDialog.open);
         assert($("#field-operation-month").type==="date","manual date input without admin");
