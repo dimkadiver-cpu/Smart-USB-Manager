@@ -32,7 +32,12 @@ assert '.compact-header .mode-action[hidden]{display:none!important}' in mockup
 print("PASS compact header and preserved experimental return gate")
 
 assert 'work.hidden=!consulting' in src
-assert 'field.auto[scope]=true;button.click()' in src
+# Auto-read still invokes the real button exactly once per scope; the
+# transient UI flag suppresses redundant toast feedback, not the read.
+assert 'if(!field.auto[scope]&&!button.disabled){field.auto[scope]=true;automaticFieldRead=true;try{button.click();}finally{automaticFieldRead=false;}}' in src
+assert 'const automatic=automaticFieldRead;' in src
+assert 'fieldMsg("Lettura CSV…", "progress",automatic)' in src
+assert 'fieldMsg("CSV caricati.", "success",automatic)' in src
 assert 'field.owner!=="FIRMWARE"||field.status?.busy' in src
 assert 'field-months' in src and 'originalDrawArchive()' in src
 assert 'fieldNotices' in src and 'Backup di collaudo' in src
