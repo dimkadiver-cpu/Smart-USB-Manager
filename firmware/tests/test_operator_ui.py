@@ -1,6 +1,9 @@
 from pathlib import Path
 src = Path("..", "report-manager", "field", "device.js").read_text()
-assert '["Sistema e diagnostica","cpu",[technicalPanel,networkPanel,archiveTestPanel,smbPanel]]' in src
+assert '["Sistema e diagnostica","cpu",[technicalPanel]]' in src
+assert 'systemTests.querySelector("div").append(networkPanel,archiveTestPanel,smbPanel)' in src
+assert 'systemOperations.append(otaMonitorReleaseHome)' in src
+assert 'diagnosticsBody.append(firmwareTechnical)' in src
 assert 'technicalPanel.querySelector(".lab-files").append($("#test-settings"))' in src
 assert 'authBar.append(keyLabel)' in src
 assert 'fieldPill("backup","Non operativo","neutral")' in src
