@@ -87,5 +87,23 @@ int main(){
     fake_nvs::values["ota_trial_v1"][4]=99;
     assert(TrialNvs::read(read)==TrialLoad::INVALID&&!TrialNvs::save(next));
     assert(!trial_terminal_slot(TrialLoad::INVALID,read,0));
-    std::puts("PASS C3 OTA trial record: persistent pair, protected slot, commit failure and transitions");
+    // Serial rebind is separate from ordinary transition; requires an exact
+    // observed terminal record and same running slot, no open trial/rollback.
+    fake_nvs::reset();assert(TrialNvs::save(r)&&TrialNvs::save(opened)&&TrialNvs::save(accepted));
+    const auto serial=image(1,9);TrialRecord rebound;
+    assert(serial_reconciled_record(accepted,serial,rebound)&&rebound.terminal()&&!rebound.compatible());
+    assert(!serial_reconciled_record(opened,serial,read));
+    assert(!serial_reconciled_record(accepted,image(0,9),read));
+    assert(!serial_reconciled_record(accepted,accepted.candidate,read));
+    assert(!TrialNvs::save(rebound));
+    assert(!TrialNvs::reconcile_serial(opened,serial));
+    fake_nvs::fail_commit=true;assert(!TrialNvs::reconcile_serial(accepted,serial));fake_nvs::fail_commit=false;
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==accepted);
+    assert(TrialNvs::reconcile_serial(accepted,serial));
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==rebound);
+    assert(trial_terminal_image(TrialLoad::VALID,read,serial)&&!trial_terminal_image(TrialLoad::VALID,read,accepted.candidate));
+    assert(!TrialNvs::reconcile_serial(accepted,image(1,8)));
+    TrialRecord afterSerial;afterSerial.previous=serial;afterSerial.candidate=image(0,5);
+    assert(TrialNvs::save(afterSerial));
+    std::puts("PASS C3 OTA trial record: persistent pair, protected slot, serial recovery, commit failure and transitions");
 }
