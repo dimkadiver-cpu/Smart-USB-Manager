@@ -133,10 +133,17 @@ const test=async function(csv,fieldMode){
   $("#archive-id").value="0001";await runArchiveSearch();assert($("#archive-results").rows.length===2,"all historic matches");assert($("#archive-results").rows[0].cells[3].textContent==="<0.100","historic precision retained");
   const match=$("#archive-preview-body .archive-match");assert(match&&match.cells[1].textContent==="09:00:00"&&match.cells[4].textContent==="DN","direct highlighted preview with original time and operator");
   await openArchiveMatch(1);assert($("#archive-preview-body .archive-match").cells[1].textContent==="09:01:00","next occurrence highlighted");
-  if(fieldMode)assert($("#field-months details[data-year='2026']").open&&$("#field-months details[data-month='2026-01']").open,"archive tree expanded");
+  if(fieldMode){
+    const year=$("#field-months details[data-year='2026']"),month=$("#field-months details[data-month='2026-01']");
+    assert(year.open&&month.open,"archive tree expanded");
+    assert(year.querySelector("summary").firstElementChild.className==="archive-folder"&&year.querySelector("summary small").textContent.includes("mesi"),"folder and right-aligned count structure");
+    assert(month.querySelector(".archive-branch")&&month.querySelector(".archive-file-name"),"uniform branch and file markup");
+    assert([...month.querySelectorAll(".archive-file-actions button")].every(b=>b.querySelector("svg")&&!b.textContent.trim()&&b.getAttribute("aria-label")),"icon-only actions with accessible names");
+  }
   await openArchivePreview("Backup/2026/01/2026-01.csv");assert($("#archive-preview-body tbody").rows.length===2,"cumulative preview");
   await openArchivePreview("Backup/2026/01/Originali/Report.csv");assert($("#archive-preview-body tbody").rows.length===5,"raw preview");
   $("#archive-close").click();assert($("#archive-preview").hidden,"preview closed");
+  if(fieldMode)assert(!$("#field-months .archive-selected"),"closed preview clears file highlight");
   $("#archive-clear").click();assert(!archiveState.entries.length&&!$("#archive-results").rows.length,"archive cleared");
   $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
   if(fieldMode){
