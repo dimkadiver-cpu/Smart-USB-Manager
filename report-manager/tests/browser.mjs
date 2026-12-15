@@ -247,9 +247,18 @@ const test=async function(csv,fieldMode){
           return new Response("VALID");
         }
         if(action==="acknowledge"){
+          if(headers.get("X-OTA-Confirm")==="reconcile-serial"){
+            assert(otaFixture.can_reconcile_serial&&headers.get("X-OTA-Image-SHA256")===otaFixture.running_sha256&&!options.body,"serial recovery bound to verified local SHA");
+            Object.assign(otaFixture,{trial_identity:"MATCH",trial_phase:"SERIAL_RECONCILED",can_reconcile_serial:false,can_begin:true,can_release:true});
+            return new Response("Serial image reconciled; HOLD retained");
+          }
           assert(otaFixture.can_ack&&headers.get("X-OTA-Confirm")==="ack","OTA confirmed reconciliation");
           Object.assign(otaFixture,{state:"READY",phase:"HOLD",can_ack:false,can_begin:true,can_release:true});
           return new Response("Reconciled");
+        }
+        if(action==="release"){
+          assert(otaFixture.can_release&&headers.get("X-OTA-Confirm")==="release","explicit release only");
+          return new Response("SD unavailable or work unresolved; HOLD retained",{status:409});
         }
         if(action==="accept"){
           assert(otaFixture.can_accept&&headers.get("X-OTA-Confirm")===(otaFixture.trial_compatible?"accept":"accept-no-rollback"),"explicit trial acceptance");
@@ -404,6 +413,8 @@ const test=async function(csv,fieldMode){
       statusUnavailable=true;await fieldRefresh();
       assert(c3Mode()&&!c3BackupPanel.hidden&&$("#secure-tls-controls").hidden&&$("#c3-backup-save").disabled,"C3 presentation survives failed status; mutations disabled");
       statusUnavailable=false;await fieldRefresh();await until(()=>!secureRefreshing);categoryButtons[0].click();
+      const trialButton=$("#secure-trial").getBoundingClientRect(),hostRect=$("#secure-host").getBoundingClientRect();
+      assert(trialButton.top-hostRect.bottom>=10,"network hostname/action gap");
       $("#ntp-mode").value="manual";$("#ntp-mode").dispatchEvent(new Event("change"));
       $("#ntp-server").value="pool.ntp.org";$("#ntp-server").dispatchEvent(new Event("input"));
       $("#ntp-save").click();await until(()=>!secureBusy&&!secureRefreshing&&ntpWrites===1);
@@ -432,6 +443,19 @@ const test=async function(csv,fieldMode){
       assert(firmwareSettings.hidden&&!technicalPanel.hidden&&advancedDiagnostics.contains($("#secure-ota-slots"))&&systemOperations.contains($("#secure-ota-release"))&&!advancedDiagnostics.open&&!systemTests.open,"grouped diagnostics and release; advanced groups closed");
       const rel=$("#secure-ota-release");rel.scrollIntoView({block:"center"});assert(rel.getBoundingClientRect().height>0,"release reachable in diagnostics");
       categoryButtons[firmwareCategory].click();
+      // Serial rebind: wrong hash is rejected locally, exact hash requires confirmation.
+      otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:false,can_release:false,trial_identity:"MISMATCH",trial_phase:"ACCEPTED",can_reconcile_serial:true,running_sha256:"d".repeat(64),running_bytes:8192};
+      await secureAdminRefresh();
+      assert(!serialRecoveryPanel.hidden&&$("#secure-ota-enter").hidden&&$("#secure-ota-release").hidden,"identity mismatch blocks ordinary OTA and release");
+      $("#serial-recovery-hash").value="f".repeat(64);$("#serial-recovery-hash").dispatchEvent(new Event("input"));$("#serial-recovery-run").click();await until(()=>!secureBusy&&!secureRefreshing);
+      assert(!otaCalls.length&&!operationDialog.open,"wrong local hash cannot mutate record");
+      $("#serial-recovery-hash").value="D".repeat(64);$("#serial-recovery-hash").dispatchEvent(new Event("input"));$("#serial-recovery-run").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.trial_identity==="MATCH");
+      assert(serialRecoveryPanel.hidden&&otaCalls.join(",")==="acknowledge"&&field.owner==="NONE","reconciled identity, no automatic acquisition");
+      categoryButtons[7].click();$("#secure-ota-release").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>!secureBusy&&!secureRefreshing&&$("#secure-admin-msg").textContent.includes("SD unavailable"));
+      assert($("#secure-admin-msg").textContent.includes("409")&&field.owner==="NONE","release failure shows backend cause; no automatic recovery");
+      categoryButtons[firmwareCategory].click();otaCalls.length=0;
       // Guided update: one confirmation prepares+verifies, separate reboot,
       // fresh login confirms+acknowledges. Never release USB automatically.
       otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"IDLE",lease:false,can_begin:true,can_release:false,offline_ota_entry:true};
