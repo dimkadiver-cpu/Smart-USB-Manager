@@ -1,3 +1,9 @@
+## 15/12/2026 — Nuovo requisito: backup multimodale (SPEC 08)
+
+L'operatore ha rilevato che il disco condiviso è già accessibile dai PC del laboratorio con credenziali Windows memorizzate, ma la password SMB può non essere nota. Ha escluso la dipendenza da un singolo PC e approvato la coesistenza di SMB diretto e backup tramite qualunque PC autorizzato, selezionabili in configurazione anche insieme. Scritta [SPEC 08 — Backup multimodale](specs/08-multimodal-backup.md), v0.1-design. Riusare il backup esistente, destinazione comune, schedulazione, verifica integrità/no-overwrite, watermark monotono e gestione delle ricevute; agente Windows usa UNC e credenziali del proprio contesto senza estrarle. Nessun master obbligatorio. Nessuna credenziale aziendale o percorso reale nel repo.
+
+La SPEC 08 è un incremento separato dalla rifinitura grafica; **solo specifica, nessuna implementazione o piano dettagliato autorizzato qui**. Prima di implementare revisionare compatibilità NVS/rollback, autorizzazione agente su LAN HTTP, lease e corse no-replace, disponibilità SD in consultazione e storico. Backup diretto fisico ancora NON COLLAUDATO; verificare baseline su share autorizzata senza aggirare credenziali o policy IT. Nessuna promozione PC_TEST_ONLY a produzione, merge o release.
+
 ## 15/12/2026 — Chiusura incremento funzionale e passaggio alla rifinitura grafica
 
 - Candidato software `81d613d2568b35ba165246e019abaab85a3d46e9` (versione attesa `ota-l1-c3-81d613d2568b`), CI Report Manager e Firmware integralmente verdi come dettagliato sotto. Inclusi anagrafica operatori, preparazione OTA diretta per PC qualificato e rimozione Bozza locale; punto 3 (rifinitura grafica) escluso per richiesta dell'operatore.
