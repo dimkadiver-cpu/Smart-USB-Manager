@@ -3,7 +3,7 @@
 
 namespace smartusb::c3 {
 enum class TrialState : uint8_t { PREPARED=1, OPEN=2, ACCEPTED=3, ABORTED=4,
-    OPEN_COMPATIBLE=5, RESTORE_REQUESTED=6, RESTORED=7, RESTORE_FAILED=8 };
+    OPEN_COMPATIBLE=5, RESTORE_REQUESTED=6, RESTORED=7, RESTORE_FAILED=8, SERIAL_RECONCILED=9 };
 enum class TrialLoad { ABSENT, VALID, INVALID };
 struct TrialRecord {
     TrialState state=TrialState::PREPARED;
@@ -14,9 +14,9 @@ struct TrialRecord {
             (state==TrialState::PREPARED||state==TrialState::OPEN||
              state==TrialState::ACCEPTED||state==TrialState::ABORTED||
              state==TrialState::OPEN_COMPATIBLE||state==TrialState::RESTORE_REQUESTED||
-             state==TrialState::RESTORED||state==TrialState::RESTORE_FAILED);
+             state==TrialState::RESTORED||state==TrialState::RESTORE_FAILED||state==TrialState::SERIAL_RECONCILED);
     }
-    bool terminal()const{return state==TrialState::ACCEPTED||state==TrialState::ABORTED||state==TrialState::RESTORED;}
+    bool terminal()const{return state==TrialState::ACCEPTED||state==TrialState::ABORTED||state==TrialState::RESTORED||state==TrialState::SERIAL_RECONCILED;}
     bool compatible()const{return state==TrialState::OPEN_COMPATIBLE;}
     bool open()const{return state==TrialState::OPEN||compatible()||state==TrialState::RESTORE_FAILED;}
     const ExpectedImage &terminal_image()const{return state==TrialState::ABORTED||state==TrialState::RESTORED?previous:candidate;}
@@ -68,6 +68,17 @@ inline bool superseded_legacy_prepare(const TrialRecord &old,const TrialRecord &
         old.previous==next.previous&&old.candidate.slot==next.candidate.slot&&
         !(old.candidate==next.candidate);
 }
+// A separate, explicitly authorized serial recovery may bind an exact verified
+// running image to a terminal record in the SAME slot. The other image is
+// historical evidence only; this never establishes rollback compatibility.
+inline bool serial_reconciled_record(const TrialRecord &old,const ExpectedImage &actual,TrialRecord &next){
+    if(!old.valid()||!old.terminal()||!actual.valid()||actual.kind!=ExpectedKind::UPDATE||
+        actual.slot!=old.terminal_image().slot||actual==old.terminal_image())return false;
+    next={};next.state=TrialState::SERIAL_RECONCILED;
+    next.previous=old.previous.slot==actual.slot?old.candidate:old.previous;
+    next.candidate=actual;
+    return next.valid();
+}
 inline bool trial_transition(TrialLoad load,const TrialRecord &old,const TrialRecord &next){
     if(!next.valid()||load==TrialLoad::INVALID)return false;
     if(load==TrialLoad::ABSENT)return next.state==TrialState::PREPARED;
@@ -93,6 +104,7 @@ inline const char *trial_label(TrialLoad load,const TrialRecord &r){
         case TrialState::RESTORE_REQUESTED:return "RESTORE_REQUESTED";
         case TrialState::RESTORED:return "RESTORED";
         case TrialState::RESTORE_FAILED:return "RESTORE_FAILED";
+        case TrialState::SERIAL_RECONCILED:return "SERIAL_RECONCILED";
     }
     return "ERROR";
 }
