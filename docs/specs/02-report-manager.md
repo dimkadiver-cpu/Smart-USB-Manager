@@ -1,7 +1,7 @@
 # SPEC 02 — Report Manager
 
 - Data: 2026-12-07
-- Versione: 0.6-design (13/12/2026, parametri facoltativi e persistenza c3)
+- Versione: 0.7-design (15/12/2026, conferma mapping operatore misura)
 - Stato: requisiti funzionali concordati; formato osservato su un CSV reale, NTU fissa; schema cumulativo v1 e operatore unico concordati; contratto chiusura, casi non osservati e collaudo hardware ancora aperti
 - Infrastruttura: [SPEC 01 v1.7](01-smart-usb-manager.md)
 - Unico prodotto, unica interfaccia e [piano coordinato](../plans/2026-12-02-smart-usb-manager-implementation.md).
@@ -35,13 +35,13 @@ File ricevuto direttamente dall'utente, analizzato localmente; il CSV originale,
 | 3 | Risultato | Valore numerico originale |
 | 4 | Unità | Unità del risultato, controllo NTU |
 | 10 | Errore | Campo errore strumentale; vuoto nell'esemplare |
-| 11 | ID operatore: | Vuoto in tutti i record osservati; non usato come fallback automatico |
-| 12 | ID campione: | Sigla operatore misura secondo la mappatura preesistente; da confermare rispetto all'indicazione dell'utente sull'operatore in intestazione |
+| 11 | ID operatore: | Sigla dell'operatore della misura, fonte esclusiva confermata dall'utente il 15/12/2026; vuoto nell'esemplare del 02/12 |
+| 12 | ID campione: | Campo Hach originale; non utilizzato per identificare l'operatore né come fallback |
 | 22 | Unità | Unità degli standard, non del risultato |
 | 23 | Commento: | ID campione/barcode; unico campo correggibile nel grezzo |
 | 33 | Unità | Unità degli standard, non del risultato |
 
-Il file contiene 31 record Reading Log, tutti con unità NTU, risultato numerico e campo Errore vuoto; 26 commenti non vuoti (23 ID distinti: 21 ordinari e 2 QC). Cinque commenti vuoti da mostrare separatamente come anomalie. QC osservati `QC_10` (3 record) e `QC_02` (1 record); utilizzare sigle QC configurabili, non dedurre valori di target/limiti. Un ID ordinario ripetuto. Cinque record hanno `ID campione:` valorizzato. Non è presente un campo operatore nei quattro metadati iniziali: non dedurre automaticamente l'operatore report da essi. L'operatore report resta quello selezionato/mostrato nell'intestazione del report (§7); la fonte della sigla della singola misura resta distinta e da confermare se l'indicazione dell'utente intende sostituire la mappatura precedente.
+Il file contiene 31 record Reading Log, tutti con unità NTU, risultato numerico e campo Errore vuoto; 26 commenti non vuoti (23 ID distinti: 21 ordinari e 2 QC). Cinque commenti vuoti da mostrare separatamente come anomalie. QC osservati `QC_10` (3 record) e `QC_02` (1 record); utilizzare sigle QC configurabili, non dedurre valori di target/limiti. Un ID ordinario ripetuto. Cinque record hanno `ID campione:` valorizzato. Non è presente un campo operatore nei quattro metadati iniziali: non dedurre automaticamente l'operatore report da essi. L'operatore report resta quello selezionato/mostrato nell'intestazione del report (§7); la sigla della singola misura proviene esclusivamente da `ID operatore:` (posizione 11, indice zero-based 10, già letto dal parser come `hachOperatorId`), come confermato dall'utente il 15/12/2026. `ID campione:` (posizione 12, indice 11) non è un fallback; `Commento:` (posizione 23, indice 22) resta l'ID del campione analitico. Il campo operatore vuoto nell'esemplare storico non modifica il requisito.
 
 Prima dell'integrazione reale verificare altri tipi di log, semantica degli errori, varianti di formato/lingua e casi non rappresentati. Intestazione incompatibile o formato non riconosciuto: errore esplicito, non importare campi a posizioni sbagliate.
 
@@ -112,7 +112,7 @@ Pulsante Copia risultati: tutti i risultati validi inclusi nel report, in ordine
 
 ## 7. Operatori e strumenti
 
-Pannello admin comune: mappa sigla → nominativo. Operatore misura desunto dal campo Hach originale secondo §2.1 (mappatura preesistente da confermare); operatore report è quello indicato nell'intestazione del report, proposto automaticamente quando possibile e modificabile, senza cambiare sigla originale. Se più operatori o sigla ignota, scelta esplicita dell'operatore report. Solo tale operatore confluisce nel cumulativo; i campi originali rimangono nei grezzi. Nessun account individuale.
+Pannello admin comune: mappa sigla → nominativo. Operatore misura desunto esclusivamente da `ID operatore:` secondo §2.1 (`hachOperatorId`), associato al nominativo configurato e legato al record originale selezionato, anche in caso di cambio duplicato. Operatore report è quello indicato nell'intestazione del report, proposto automaticamente solo se univoco e riconosciuto, sempre modificabile, senza cambiare sigla originale. Se più operatori, sigla ignota o mancante, scelta esplicita dell'operatore report; con anagrafica vuota è possibile indicarlo manualmente. Nessun fallback su `ID campione:` o metadati. Solo tale operatore confluisce nel cumulativo; i campi originali rimangono nei grezzi. Nessun account individuale.
 
 Ogni chiavetta ha configurazione autonoma: sede/laboratorio, nome strumento, marca/modello (es. Hach TL2310), identificativo/cespite, hostname. Sede e identificativo disponibili nel CSV e stampa, nome/modello nel web e stampa. Il percorso SMB è completo, indipendente, impostato da amministratore secondo la struttura aziendale; non derivarlo da sede o cespite. Niente aggregazione tra dongle. Identificativo univoco aziendale e hostname distinti; evitare destinazioni sovrapposte.
 
@@ -158,4 +158,4 @@ Archivia e torna in acquisizione invia dataset elaborato confermato e correzioni
 
 Test minimi: file singolo/multiplo, duplicati campioni e QC, parità target, limiti esatti, LOQ prima di rounding, virgola/punto solo secondo formato reale, BOM/CRLF, metadati, quoting, intestazione inattesa, tre colonne Unità (usare esclusivamente posizione 4), NTU accettata, unità diversa/assente anomala senza conversione, ID con zeri iniziali, record senza ID/valore, valori non validi, record non registrati, correzioni e riordinamento, merge duplicati dopo editing, NTU manuale o svuotato solo nell'elaborato, salvataggio ID nel solo campo autorizzato, grezzi e record esclusi preservati, stale input e reset durante chiusura, copia intervallo e celle vuote, più colonne, selezione indipendente, stampa multipagina, cumulativo/ordine, due strumenti con destinazioni distinte.
 
-Prima integrazione reale: usare fixture sintetiche/anonimizzate che riproducono lo schema osservato; verificare ulteriori CSV, tipi log, errori, varianti formato e confermare la fonte operatore misura; definire comportamento QC/ID ripetuti su più giorni/file, valori effettivi delle soglie, integrazione schema v1, contratto correzioni puntuali, conferma politica timestamp non interpretabili e comportamento senza USB. Layout di stampa V8 approvato dall'utente dopo prova locale; resta da verificare trasferimento Ctrl+C nel gestionale e stampa fisica. Nessuna validazione hardware o software dichiarata in questa specifica.
+Prima integrazione reale: usare fixture sintetiche/anonimizzate che riproducono lo schema osservato; verificare ulteriori CSV, tipi log, errori e varianti formato; verificare il mapping operatore confermato (`ID operatore:`), con fixture di sigla nota, ignota e vuota, anagrafica vuota, operatori multipli e duplicati con sigle diverse, nessun fallback su `ID campione:`, scelta manuale e conservazione dei grezzi, PDF e schema cumulativo; definire comportamento QC/ID ripetuti su più giorni/file, valori effettivi delle soglie, integrazione schema v1, contratto correzioni puntuali, conferma politica timestamp non interpretabili e comportamento senza USB. Layout di stampa V8 approvato dall'utente dopo prova locale; resta da verificare trasferimento Ctrl+C nel gestionale e stampa fisica. Nessuna validazione hardware o software dichiarata in questa specifica.
