@@ -317,6 +317,8 @@ const test=async function(csv,fieldMode){
       assert(!networkNotice.hidden&&draftPanel.hidden&&networkPanel.hidden,"network production notice without test controls");
       categoryButtons[1].click();assert(!instrumentSettings.hidden&&!draftPanel.hidden&&instrumentSettings.contains($("#print-instrument")),"instrument and shared draft");
       categoryButtons[3].click();assert(!devicePanel.hidden&&draftPanel.hidden,"separate device save");
+      const devControls=$("#device-form .lab-files"),devFields=$("#dev-fields");
+      assert(devControls.getBoundingClientRect().top-devFields.getBoundingClientRect().bottom>=10,"display fields/action gap");
       assert($("#dev-fields").disabled&&$("#dev-store").disabled,"device controls require real revision");
       $("#field-admin-key").value="test-password";
       $("#dev-load").click();await until(()=>!deviceBusy);
@@ -331,9 +333,11 @@ const test=async function(csv,fieldMode){
       $("#dev-load").click();await until(()=>!deviceBusy);
       assert(!$("#dev-store").disabled&&$("#dev-normal").value==="65","device recovery reload");
       categoryButtons[4].click();assert(brandingSettings.contains($("#print-company"))&&brandingSettings.contains($("#print-logo"))&&!draftPanel.hidden,"branding preserves controls");
-      categoryButtons[5].click();assert(!backupSettings.hidden&&smbPanel.hidden&&draftPanel.hidden,"backup availability explicit");
+      categoryButtons[5].click();assert(!backupSettings.hidden&&technicalPanel.hidden&&systemTests.contains(smbPanel)&&draftPanel.hidden,"backup availability explicit");
       categoryButtons[6].click();assert(reportSettings.contains($("#qc10"))&&reportSettings.contains($("#print-signature"))&&!draftPanel.hidden,"report fields and shared draft");
-      categoryButtons[7].click();assert(!technicalPanel.hidden&&!networkPanel.hidden&&!archiveTestPanel.hidden&&!smbPanel.hidden&&draftPanel.hidden,"diagnostics isolated");
+      const saveRect=$("#draft-save").getBoundingClientRect(),draftRect=draftPanel.getBoundingClientRect();
+      assert(draftRect.bottom-saveRect.bottom>=10&&saveRect.left-draftRect.left>=10,"report save padding");
+      categoryButtons[7].click();assert(!technicalPanel.hidden&&!networkPanel.hidden&&systemTests.contains(archiveTestPanel)&&systemTests.contains(smbPanel)&&!systemTests.open&&draftPanel.hidden,"diagnostic tests grouped and closed");
       for(const id of draftIds)assert(document.querySelectorAll("#"+id).length===1,"unique settings control "+id);
       $("#field-settings-close").click();assert(!settingsDialog.open,"settings dialog closes");
       await fieldRefresh();assert($("#field-load").disabled,"USB owner denies read control");
