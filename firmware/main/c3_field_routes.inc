@@ -211,6 +211,11 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
     const bool outcome_matches=outcome_valid&&!ownership.failed()&&
         (ownership.owner()==Owner::USB_HOST||ownership.owner()==Owner::FIRMWARE);
     const auto &gh=c3_release_pull::last_check;
+    // CONSULTING is also the normal persisted guard while the live firmware owns FAT.
+    // Only expose recovery when that live session no longer exists; retain the guard itself.
+    const bool live_consultation=runtime_storage_allowed&&ownership.owner()==Owner::FIRMWARE&&
+        fat_card&&runtime_pc_ejected&&!ownership.failed();
+    const bool recovery_required=c3_split_storage_pending()&&!live_consultation;
     c3_consult_sync();
     const auto remaining=c3_consult_timer.remaining(c3_now());
     char body[2600]{};
@@ -225,7 +230,7 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
         "false",
 #endif
         smartusb::InterlockNvs::read()==smartusb::BootInterlock::HOLD?"true":"false",
-        c3_split_storage_pending()?"true":"false",c3_storage_recovery_result,c3_fat_audit_reads,c3_fat_audit_ms,c3_button_available?"true":"false",
+        recovery_required?"true":"false",c3_storage_recovery_result,c3_fat_audit_reads,c3_fat_audit_ms,c3_button_available?"true":"false",
         static_cast<unsigned long>(field_revision),
         !runtime_storage_allowed&&StorageGuardNvs::read()==StorageGuard::CONSULTING?"true":"false",pc_workflow?"true":"false",
         c3_pc_operator_ready()?"true":"false",c3_consult_minutes,unsigned((remaining+999)/1000),
