@@ -1,9 +1,16 @@
 #include "c3_factory_setup.hpp"
+#include "field_logo.hpp"
 #include <cassert>
 #include <iostream>
 using namespace smartusb;
 using namespace smartusb::c3;
 int main(){
+    using namespace smartusb::report_logo;
+    const uint8_t jpeg[]={0xff,0xd8,0xff,0xc0,0x00,0x0b,8,0,16,0,16,1,1,0x11,0,0xff,0xda,0,8,1,1,0,0,63,0,0x01,0xff,0xd9};
+    assert(valid_jpeg(jpeg,sizeof(jpeg)));
+    uint8_t bad[sizeof(jpeg)];std::memcpy(bad,jpeg,sizeof(jpeg));bad[7]=2;assert(!valid_jpeg(bad,sizeof(bad)));
+    assert(!valid_jpeg(jpeg,sizeof(jpeg)-1));
+    assert(!can_write(reserve_entries,1024)&&can_write(reserve_entries+40,1024)&&!can_write(1000,max_bytes+1));
     fake_nvs::reset();ConfigStore s;FactoryRecord f,g;
     StaProfile net,previous;
     std::strcpy(net.ssid,"Lab");std::strcpy(net.password,"fixture-pass");std::strcpy(net.hostname,"smartusb-test");

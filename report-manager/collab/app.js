@@ -245,7 +245,7 @@ async function copyText(value){
   try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(value);else{const t=document.createElement("textarea");t.value=value;t.style.position="fixed";t.style.opacity="0";document.body.append(t);t.select();const ok=document.execCommand("copy");t.remove();if(!ok)throw Error("Clipboard non disponibile");}message("Copiato negli appunti.", "success");}catch(e){message("Copia non disponibile: "+e.message, "error");}
 }
 for(const mode of ["results","table"])$("#copy-"+mode).addEventListener("click",()=>{try{void copyText(copyIncluded(state.report,mode));}catch(e){message(e.message, "error");}});
-let printLogo="",printLogoEpoch=0,printLogoPending=false;
+let printLogo="",printLogoEpoch=0,printLogoPending=false,printLogoAdapter=null;
 function localReportDate(){
   const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
 }
@@ -254,6 +254,7 @@ $("#print-logo").addEventListener("change",async e=>{
   const file=e.target.files?.[0],token=++printLogoEpoch;
   e.target.value="";
   if(!file){printLogoPending=false;return;}
+  if(printLogoAdapter?.active()){await printLogoAdapter.select(file);return;}
   if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>1000000){printLogoPending=false;message("Logo: PNG, JPEG o WebP fino a 1 MB.", "warning");return;}
   printLogoPending=true;
   try{
@@ -263,7 +264,7 @@ $("#print-logo").addEventListener("change",async e=>{
   }catch{if(token===printLogoEpoch)message("Logo non leggibile; logo precedente conservato.", "error");}
   finally{if(token===printLogoEpoch)printLogoPending=false;}
 });
-$("#remove-print-logo").addEventListener("click",()=>{++printLogoEpoch;printLogoPending=false;printLogo="";$("#print-logo-status").textContent="Nessun logo";});
+$("#remove-print-logo").addEventListener("click",()=>{if(printLogoAdapter?.active()){void printLogoAdapter.remove();return;}++printLogoEpoch;printLogoPending=false;printLogo="";$("#print-logo-status").textContent="Nessun logo";});
 function closePrint(){
   $("#print-preview").hidden=true;$("#print-area").replaceChildren();$("#app").inert=false;
   $("#print-report").focus();

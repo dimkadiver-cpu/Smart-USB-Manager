@@ -1,5 +1,8 @@
 // Field-test settings only: nonsecret report draft, not production administration.
 #include "nvs.h"
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+#include "field_logo.hpp"
+#endif
 static constexpr size_t FIELD_SETTINGS_MAX=3072;
 static const char *FIELD_SETTINGS_NAMESPACE="fieldtest";
 static const char *FIELD_SETTINGS_KEY="report_v1";
@@ -183,8 +186,100 @@ static esp_err_t field_settings_response(httpd_req_t *req,const char *saved,bool
     httpd_resp_set_hdr(req,"X-Config-Revision",revision);
     return httpd_resp_sendstr(req,present?saved:"null");
 }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+// Logo is an independent non-secret blob; legacy report JSON/revision and
+// partition layout stay unchanged. Same operator GET/admin POST policy.
+static constexpr const char *FIELD_LOGO_KEY="logo_v1";
+static esp_err_t field_logo_read(uint8_t *data,size_t &size){
+    size=0;nvs_handle_t handle;
+    auto err=nvs_open(FIELD_SETTINGS_NAMESPACE,NVS_READONLY,&handle);
+    if(err==ESP_ERR_NVS_NOT_FOUND)return ESP_OK;
+    if(err!=ESP_OK)return err;
+    size=smartusb::report_logo::max_bytes;
+    err=nvs_get_blob(handle,FIELD_LOGO_KEY,data,&size);nvs_close(handle);
+    if(err==ESP_ERR_NVS_NOT_FOUND){size=0;return ESP_OK;}
+    if(err==ESP_OK&&!smartusb::report_logo::valid_jpeg(data,size))return ESP_FAIL;
+    return err;
+}
+static void field_logo_revision(const uint8_t *data,size_t size,char (&rev)[16]){
+    if(!size){strcpy(rev,"none");return;}
+    uint32_t hash=2166136261u;
+    for(size_t i=0;i<size;++i)hash=(hash^data[i])*16777619u;
+    snprintf(rev,sizeof(rev),"%08lx",static_cast<unsigned long>(hash));
+}
+static esp_err_t field_logo_response(httpd_req_t *req,const uint8_t *data,size_t size){
+    char rev[16];field_logo_revision(data,size,rev);
+    httpd_resp_set_type(req,"image/jpeg");
+    httpd_resp_set_hdr(req,"Cache-Control","no-store");
+    httpd_resp_set_hdr(req,"X-Content-Type-Options","nosniff");
+    httpd_resp_set_hdr(req,"X-Config-Revision",rev);
+    return httpd_resp_send(req,reinterpret_cast<const char*>(data),size);
+}
+static esp_err_t field_logo_get(httpd_req_t *req){
+    auto *data=new(std::nothrow) uint8_t[smartusb::report_logo::max_bytes];
+    if(!data)return reply(req,"503 Service Unavailable","Logo memory unavailable");
+    size_t size=0;const auto err=field_logo_read(data,size);
+    const auto result=err==ESP_OK?field_logo_response(req,data,size):reply(req,"503 Service Unavailable","Logo NVS read failed");
+    delete[] data;return result;
+}
+static esp_err_t field_logo_post(httpd_req_t *req){
+    using namespace smartusb::report_logo;
+    if(!field_admin(req)||!header_is(req,"X-Field-Write","report-logo")){
+        reply(req,"403 Forbidden","Explicit logo save required");return ESP_FAIL;
+    }
+    const bool remove=header_is(req,"X-Field-Logo-Action","remove");
+    const bool save=header_is(req,"X-Field-Logo-Action","save");
+    if((!remove&&!save)||(remove&&req->content_len!=0)||(save&&(!req->content_len||req->content_len>max_bytes))||
+       !header_is(req,"Content-Type","image/jpeg")){
+        reply(req,"400 Bad Request","Invalid logo action or size");return ESP_FAIL;
+    }
+    char expected[16]{};
+    if(httpd_req_get_hdr_value_str(req,"X-Config-Revision",expected,sizeof(expected))!=ESP_OK){
+        reply(req,"409 Conflict","Load current logo first");return ESP_FAIL;
+    }
+    auto *old=new(std::nothrow) uint8_t[max_bytes];
+    auto *data=new(std::nothrow) uint8_t[max_bytes];
+    if(!old||!data){delete[] old;delete[] data;reply(req,"503 Service Unavailable","Logo memory unavailable");return ESP_FAIL;}
+    size_t old_size=0;auto err=field_logo_read(old,old_size);
+    char rev[16];field_logo_revision(old,old_size,rev);
+    if(err!=ESP_OK||strcmp(expected,rev)){
+        delete[] old;delete[] data;
+        reply(req,err==ESP_OK?"409 Conflict":"503 Service Unavailable",err==ESP_OK?"Logo changed; reload":"Logo NVS read failed");return ESP_FAIL;
+    }
+    const size_t size=req->content_len;size_t offset=0;
+    const int64_t deadline=esp_timer_get_time()+5000000;
+    while(offset<size){
+        if(esp_timer_get_time()>deadline){delete[] old;delete[] data;return ESP_FAIL;}
+        const int n=httpd_req_recv(req,reinterpret_cast<char*>(data+offset),size-offset);
+        if(n<=0){delete[] old;delete[] data;return ESP_FAIL;}offset+=size_t(n);
+    }
+    if(save&&!valid_jpeg(data,size)){delete[] old;delete[] data;return reply(req,"400 Bad Request","Bounded JPEG required");}
+    if(old_size==size&&(!size||!memcmp(old,data,size))){
+        const auto result=field_logo_response(req,old,old_size);delete[] old;delete[] data;return result;
+    }
+    nvs_stats_t stats{};
+    if(save&&(nvs_get_stats(nullptr,&stats)!=ESP_OK||!can_write(stats.free_entries,size))){
+        delete[] old;delete[] data;return reply(req,"507 Insufficient Storage","Insufficient NVS space; previous logo retained");
+    }
+    nvs_handle_t handle;
+    err=nvs_open(FIELD_SETTINGS_NAMESPACE,NVS_READWRITE,&handle);
+    if(err==ESP_OK){
+        err=remove?nvs_erase_key(handle,FIELD_LOGO_KEY):nvs_set_blob(handle,FIELD_LOGO_KEY,data,size);
+        if(remove&&err==ESP_ERR_NVS_NOT_FOUND)err=ESP_OK;
+        if(err==ESP_OK)err=nvs_commit(handle);
+        nvs_close(handle);
+    }
+    size_t checked=0;
+    if(err==ESP_OK&&(field_logo_read(old,checked)!=ESP_OK||checked!=size||(size&&memcmp(old,data,size))))err=ESP_FAIL;
+    const auto result=err==ESP_OK?field_logo_response(req,old,checked):reply(req,"503 Service Unavailable","Logo write/commit/readback not confirmed");
+    delete[] old;delete[] data;return result;
+}
+#endif
 static esp_err_t field_settings_get(httpd_req_t *req){
     if(!field_request(req))return reply(req,"403 Forbidden","Explicit field request required");
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(header_is(req,"X-Field-Logo","yes"))return field_logo_get(req);
+#endif
 // C3 non-secret analytical settings are needed by local operators. The
     // field_request route policy still validates the configured local socket.
 #if defined(CONFIG_SMART_USB_OTA_INTEGRATED) && !defined(CONFIG_SMART_USB_C3_INTEGRATED)
@@ -201,6 +296,12 @@ static esp_err_t field_settings_get(httpd_req_t *req){
     return result;
 }
 static esp_err_t field_settings_post(httpd_req_t *req){
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(header_is(req,"X-Field-Logo","yes")){
+        if(!field_request(req)){reply(req,"403 Forbidden","Explicit field request required");return ESP_FAIL;}
+        return field_logo_post(req);
+    }
+#endif
     if(!field_request(req)||!field_admin(req)||!header_is(req,"X-Field-Write","report-draft"))return reply(req,"403 Forbidden","Explicit draft save required");
     if(req->content_len==0||req->content_len>FIELD_SETTINGS_MAX)return reply(req,"400 Bad Request","Invalid draft size");
     char content_type[64]{};

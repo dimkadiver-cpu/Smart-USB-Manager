@@ -1,3 +1,7 @@
+## 16/12/2026 — Logo persistente implementato (CI da verificare)
+
+C3: blob JPEG logo_v1 separato dal JSON report in NVS esistente, limite 8 KiB/256 px; conversione browser proporzionale su fondo bianco, anteprima e pulsante Salva logo, rimozione con conferma admin, GET operatore automatico senza SD. Stessa route settings con header dedicato e revisione indipendente, scrittura esplicita e rilettura, controllo strutturale JPEG, riserva conservativa 252 entry NVS più overhead; nessun cambio partizioni o reset NVS. Rifiuto capacità prima della scrittura; esito write/commit/readback incerto viene riletto senza retry automatico. I 252 entry sono una precauzione, non prova di margine sufficiente sul dongle reale; verificare capienza, persistenza dopo riavvio/OTA e assenza SD, sostituzione/rimozione, PDF da altro browser e accesso senza admin. Test nativi e browser aggiunti; mockup allineato. Menu riga e QC già implementati; nessuna build firmata, installazione o release. Verificare CI più recente prima di compilare il candidato completo.
+
 ## 16/12/2026 — Menu righe elaborato implementato (CI da verificare)
 
 Menu ⋮ nella tabella con Elimina confermato e Duplica indipendente; riferimento sorgente mantenuto, ID/NTU della copia non generano correzioni grezze, contatori/output da righe elaborate; correzioni ID reali, anomalie strutturali e blocchi di scope originali mantenuti. Nuova importazione azzera le modifiche locali. Test core/browser aggiunti, mockup allineato. Logo ancora da implementare. Nessuna build firmata/flash.

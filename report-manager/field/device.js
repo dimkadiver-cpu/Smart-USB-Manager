@@ -393,6 +393,7 @@ async function draftLoad(automatic=false){
         if(sameRevision){$("#report-order").value=order;render();}
       }else if(values!==null)draftApply(values);
       draftRevision=rev;draftStatus(values===null?"Nessuna configurazione salvata. Parametri facoltativi.":"Configurazione caricata dal dispositivo.", "info",automatic);
+      if(c3Mode())await logoLoad();
       return true;
     }catch(e){
       draftRevision=null;draftStatus("Caricamento non riuscito: "+e.message, "error");
@@ -872,9 +873,94 @@ consultTimerPanel.querySelector("#consult-timeout-save").onclick=async()=>{
   }catch(e){$("#consult-timeout-msg").textContent="Salvataggio non confermato: "+e.message;}
 };
 
-const brandingSettings=settingsSection("Personalizzazione aziendale","Nome del laboratorio e posizione del logo fanno parte della configurazione report; immagine del logo temporanea. Tema configurabile non disponibile.");
+const brandingSettings=settingsSection("Personalizzazione aziendale","Nome laboratorio, posizione e logo aziendale. Tema configurabile non disponibile.");
 settingsFields(brandingSettings,["print-company"]);
 brandingSettings.append($("#print-logo").closest(".lab-files"));
+const logoPanel=document.createElement("div");logoPanel.className="lab-fields";logoPanel.hidden=true;
+logoPanel.innerHTML='<img id="device-logo-preview" alt="Anteprima logo" hidden style="max-width:180px;max-height:90px;object-fit:contain;justify-self:start;background:white"><button id="device-logo-save" class="btn primary" type="button" disabled>Salva logo</button><small class="muted">Immagine JPEG ottimizzata automaticamente (max 256 px e 8 KiB), salvata nella flash del dispositivo.</small>';
+brandingSettings.append(logoPanel);
+let logoRevision=null,logoDraft=null,logoDraftRevision=null,logoBusy=false;
+const logoStatus=(text,kind="info",quiet=false)=>{$("#print-logo-status").textContent=text;if(!quiet&&settingsDialog.open)fieldToast(text,"settings",kind);};
+function logoControls(){
+  const c3=c3Mode(),allowed=c3&&!!secureCsrf&&statusFresh()&&!logoBusy&&logoRevision!==null;
+  logoPanel.hidden=!c3;
+  if(c3){$("#print-logo").disabled=!allowed;$("#remove-print-logo").disabled=!allowed||!printLogo;$("#device-logo-save").disabled=!allowed||!logoDraft;}
+  else{$("#print-logo").disabled=false;$("#remove-print-logo").disabled=false;}
+  const preview=$("#device-logo-preview"),src=logoDraft?.url||printLogo;preview.hidden=!src;
+  if(src)preview.src=src;else preview.removeAttribute("src");
+}
+function logoDataUrl(blob){
+  return new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=fail;reader.readAsDataURL(blob);});
+}
+async function logoResponse(res){
+  if(!res.ok)throw Error(res.status+" "+await res.text());
+  const rev=res.headers.get("X-Config-Revision");
+  if(!rev||!(/^(none|[0-9a-f]{8})$/.test(rev)))throw Error("Revisione logo assente o non valida");
+  const blob=await res.blob();
+  if(blob.size>8192||((rev==="none")!==(blob.size===0))||(blob.size&&blob.type!=="image/jpeg"))throw Error("Logo ricevuto non valido");
+  let url="";
+  if(blob.size){url=await logoDataUrl(blob);const image=new Image();image.src=url;await image.decode();if(image.naturalWidth>256||image.naturalHeight>256)throw Error("Dimensione logo non valida");}
+  return {rev,blob,url};
+}
+async function logoLoad(){
+  if(!c3Mode()||logoBusy||logoDraft)return;
+  logoBusy=true;printLogoPending=true;logoControls();
+  try{
+    const received=await logoResponse(await fieldFetch("/api/field/settings",{"X-Field-Logo":"yes"}));
+    logoRevision=received.rev;printLogo=received.url;logoStatus(printLogo?"Logo salvato sul dispositivo":"Nessun logo","info",true);
+  }catch(e){logoRevision=null;logoStatus("Logo non verificato: "+e.message,"error",!settingsDialog.open);}
+  finally{logoBusy=false;printLogoPending=false;logoControls();}
+}
+async function logoSelect(file){
+  if(logoBusy||!secureCsrf||!statusFresh()||logoRevision===null)return;
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>1000000){logoStatus("Logo: PNG, JPEG o WebP fino a 1 MB.","warning");return;}
+  logoBusy=true;printLogoPending=true;logoControls();
+  try{
+    const image=new Image(),url=await logoDataUrl(file);image.src=url;await image.decode();
+    if(!image.naturalWidth||!image.naturalHeight)throw Error("Immagine non valida");
+    const canvas=document.createElement("canvas");let encoded=null;
+    for(const max of [256,192,144,96]){
+      const scale=Math.min(1,max/Math.max(image.naturalWidth,image.naturalHeight));
+      canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      for(const q of [.92,.8,.65,.5]){
+        const b=await new Promise(ok=>canvas.toBlob(ok,"image/jpeg",q));
+        if(b?.type==="image/jpeg"&&b.size<=8192){encoded=b;break;}
+      }
+      if(encoded)break;
+    }
+    if(!encoded)throw Error("Impossibile comprimere il logo entro 8 KiB");
+    if(!secureCsrf||!settingsDialog.open)return;
+    logoDraft={blob:encoded,url:await logoDataUrl(encoded)};logoDraftRevision=logoRevision;
+    logoStatus("Anteprima pronta · premere Salva logo");
+  }catch(e){logoStatus("Logo non leggibile: "+e.message,"error");}
+  finally{logoBusy=false;printLogoPending=false;logoControls();}
+}
+async function logoWrite(remove=false){
+  if(logoBusy||!secureCsrf||!statusFresh()||logoRevision===null||(!remove&&!logoDraft))return;
+  const draft=logoDraft,expected=remove?logoRevision:logoDraftRevision;
+  if(remove&&!await appConfirm("Rimuovere definitivamente il logo aziendale dal dispositivo?"))return;
+  if(logoBusy||!secureCsrf||!statusFresh()||expected!==logoRevision)return;
+  logoBusy=true;printLogoPending=true;logoControls();
+  try{
+    const blob=remove?new Blob([],{type:"image/jpeg"}):draft.blob;
+    const res=await fetch("/api/field/settings",{method:"POST",cache:"no-store",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Logo":"yes","X-Field-Write":"report-logo","X-Field-Logo-Action":remove?"remove":"save","X-Config-Revision":expected,"Content-Type":"image/jpeg"},body:blob});
+    const received=await logoResponse(res);
+    const sent=new Uint8Array(await blob.arrayBuffer()),saved=new Uint8Array(await received.blob.arrayBuffer());
+    if(sent.length!==saved.length||!sent.every((v,i)=>v===saved[i]))throw Error("Rilettura logo differente");
+    logoRevision=received.rev;printLogo=received.url;logoDraft=null;logoDraftRevision=null;
+    logoStatus(remove?"Logo rimosso dal dispositivo":"Logo salvato sul dispositivo","success");
+  }catch(e){
+    // No implicit retry of a write whose result is uncertain. Re-read the
+    // authoritative blob; selecting again is required before replacement.
+    logoDraft=null;logoDraftRevision=null;logoRevision=null;
+    logoStatus("Salvataggio logo non confermato: "+e.message,"error");
+  }finally{logoBusy=false;printLogoPending=false;logoControls();}
+  if(logoRevision===null)await logoLoad();
+}
+printLogoAdapter={active:c3Mode,select:logoSelect,remove:()=>logoWrite(true)};
+$("#device-logo-save").onclick=()=>void logoWrite();
+settingsDialog.addEventListener("close",()=>{logoDraft=null;logoDraftRevision=null;logoControls();});
 const backupSettings=settingsSection("Backup SMB mensile","Copia dei mesi archiviati nella destinazione SMB. Nessuna cancellazione automatica.");
 const smbDestination=document.createElement("section");smbDestination.className="settings-block";smbDestination.innerHTML='<h3>Destinazione</h3><p class="small muted" id="smb-destination-hint"></p>';
 smbDestination.append($("#field-smb-form"));backupSettings.append(smbDestination);
@@ -1191,7 +1277,7 @@ function secureUiSync(refresh=true){
   $("#lab-settings button[type=submit]").hidden=c3;
   $("#lab-settings > p.small").textContent=c3?"Parametri facoltativi. Salvare la configurazione per applicarli; senza criteri si mantiene il valore numerico originale.":"I parametri sono temporanei. NTU fissa. Applicare i valori di laboratorio prima di valutare i risultati.";
   $("#draft-help").textContent=c3?"Parametri facoltativi condivisi tra Strumento, Personalizzazione e Report Manager. Salvataggio persistente e applicazione automatica.":"Configurazione condivisa tra Strumento, Personalizzazione e Report Manager. Logo immagine, operatore e data report restano temporanei.";
-  draftControls();
+  draftControls();logoControls();
   // Adjust bounds in a valid order in both directions (DOM setters throw
   // if minLength exceeds the current maxLength).
   if(c3){credential.minLength=8;credential.maxLength=63;credential.removeAttribute("pattern");}
@@ -1217,7 +1303,7 @@ function secureReset(){
   ++otaReadEpoch;otaMonitorReadAllowed=false;if(otaWatch&&otaMonitorLast)otaMonitorStale=true;
   ntpStatus=null;ntpEditing=false;$("#ntp-mode").value="dhcp";$("#ntp-server").value="";
   releaseOta=null;$("#release-ota-info").textContent="Nessun controllo eseguito.";
-  secureCsrf="";secureOtaToken="";secureStatus=null;secureFirmware=null;c3BackupLoaded=false;c3BackupAttempted=false;
+  secureCsrf="";secureOtaToken="";secureStatus=null;secureFirmware=null;c3BackupLoaded=false;c3BackupAttempted=false;logoDraft=null;logoDraftRevision=null;
   $("#secure-credential").value="";$("#secure-wifi-pass").value="";$("#secure-ota-file").value="";$("#secure-tls-file").value="";
   secureUiSync(false);
 }

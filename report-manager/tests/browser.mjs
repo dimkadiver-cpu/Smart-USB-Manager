@@ -165,6 +165,7 @@ const test=async function(csv,fieldMode){
   $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
   if(fieldMode){
     let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false,remoteC3=false,c3LoginObserved=false,c3Timeout=0;
+    let logoBlob=new Blob([],{type:"image/jpeg"}),logoRev="none",logoWrites=0,logoReject=false;
     let remoteQualified=false,remoteMarker=false,closeRequests=0,otaFixture=null,releaseClock=false,statusUnavailable=false;
     let ordinaryConsults=0,ordinaryReturns=0;
     let otaHandoffCalls=0,rejectOtaHandoff=false;
@@ -336,6 +337,17 @@ const test=async function(csv,fieldMode){
       }
       assert(headers.get("X-Field-Read")==="yes","explicit read header");
       if(url==="/api/field/settings"){
+        if(headers.get("X-Field-Logo")==="yes"){
+          if(options.method==="POST"){
+            assert(remoteC3&&secureLogin&&headers.get("X-CSRF-Token")==="b".repeat(64)&&headers.get("X-Field-Write")==="report-logo","admin-only logo write");
+            if(headers.get("X-Config-Revision")!==logoRev)return new Response("stale",{status:409});
+            if(logoReject)return new Response("capacity",{status:507});
+            assert(options.body.size<=8192,"bounded JPEG");
+            assert(headers.get("X-Field-Logo-Action")===(options.body.size?"save":"remove"),"explicit logo action");
+            logoBlob=options.body;logoRev=logoBlob.size?"1234abcd":"none";logoWrites++;
+          }else assert(!headers.has("X-CSRF-Token"),"operator logo read");
+          return new Response(logoBlob,{headers:{"Content-Type":"image/jpeg","X-Config-Revision":logoRev}});
+        }
         if(options.method==="POST"){
           assert(headers.get("X-Field-Write")==="report-draft","explicit draft save");assert(remoteC3?headers.get("X-CSRF-Token")==="b".repeat(64):headers.get("X-Test-Admin")==="test-password","admin header");
           if(headers.get("X-Config-Revision")!==settingsRev)return new Response("stale",{status:409});
@@ -454,6 +466,19 @@ const test=async function(csv,fieldMode){
       await until(()=>c3LoginObserved&&!secureBusy&&!secureRefreshing&&secureFirmware?.state==="READY");
       assert(c3Timeout===60000&&!secureLoginPending&&!settingsDialog.querySelector(".settings-grid").hidden,"C3 extended login timeout and unlocked settings");
       assert(ntpStatus?.mode==="dhcp"&&$("#ntp-server").disabled,"DHCP default, no implicit external server");
+      categoryButtons[4].click();await until(()=>!logoBusy&&logoRevision==="none");
+      const logoFile=await new Promise(ok=>canvas.toBlob(ok,"image/png"));
+      await uploadLogo(new File([logoFile],"brand.png",{type:"image/png"}));
+      assert(logoDraft&&logoDraft.blob.size<=8192&&!printLogo,"logo draft not yet applied");
+      $("#device-logo-save").click();await until(()=>!logoBusy&&logoWrites===1);
+      const confirmedLogo=printLogo;assert(confirmedLogo.startsWith("data:image/jpeg;base64,")&&logoRevision==="1234abcd","logo persisted and applied");
+      printLogo="";await logoLoad();assert(printLogo===confirmedLogo,"logo automatically reloaded from device");
+      await uploadLogo(new File([logoFile],"brand.png",{type:"image/png"}));
+      logoReject=true;$("#device-logo-save").click();await until(()=>!logoBusy&&logoRevision==="1234abcd");
+      assert(printLogo===confirmedLogo&&logoWrites===1,"capacity failure preserves confirmed logo");logoReject=false;
+      $("#remove-print-logo").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      await until(()=>!logoBusy&&logoWrites===2);assert(!printLogo&&logoRevision==="none","permanent removal confirmed");
+      await logoLoad();assert(!printLogo,"removal remains after reload");
       categoryButtons[5].click();
       const smbButton=$("#field-smb-form button"),smbFields=$("#field-smb-form .lab-fields");
       assert(smbButton.getBoundingClientRect().top-smbFields.getBoundingClientRect().bottom>=10,"SMB input/action gap");
