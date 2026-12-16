@@ -636,7 +636,7 @@ function validateReportOperators(value){
 }
 function measurementOperator(source){
   const code=source.hachOperatorId.trim(),found=reportOperators().find(x=>x.code===code);
-  return found?found.name+" ("+code+")":code?code+" (non in anagrafica)":reportOperators().length?"Operatore non indicato":"";
+  return found?found.name:code?"Operatore non in anagrafica":reportOperators().length?"Operatore non indicato":"";
 }
 function suggestedReportOperator(rows,operators){
   const included=rows.filter(r=>r.included&&r.valid);
@@ -655,7 +655,7 @@ function syncReportOperator(rows){
   reportOperatorMapped=true;reportOperatorInput.hidden=true;reportOperatorInput.disabled=true;reportOperatorSelect.hidden=false;
   if(reportOperatorChoice!==null&&!operators.some(x=>x.code===reportOperatorChoice))reportOperatorChoice=null;
   const code=reportOperatorChoice??suggestedReportOperator(rows,operators);
-  reportOperatorSelect.replaceChildren(new Option("Selezionare operatore",""),...operators.map(x=>new Option(x.code+" — "+x.name,x.code)));
+  reportOperatorSelect.replaceChildren(new Option("Selezionare operatore",""),...operators.map(x=>new Option(x.name,x.code)));
   reportOperatorSelect.value=code;
   reportOperatorInput.value=operators.find(x=>x.code===code)?.name??"";
 }
@@ -1237,19 +1237,22 @@ async function fieldCommand(url,headers){
   if(field.commanding||field.loading)return;
   if(c3Mode()){
     if(!field.status?.revision){fieldMsg("Rileggere lo stato del dispositivo.", "warning");return;}
+    if(!field.status.operator_pc_ready){fieldMsg("Operazione non disponibile: flusso operatore non abilitato nello stato corrente.", "warning");return;}
     headers={...headers,"X-Field-Revision":field.status.revision};
   }
+  const returning=url==="/api/return";let sent=false;
   field.commanding=true;
   $("#field-consult").disabled=true;$("#field-return").disabled=true;
   $("#field-load").disabled=true;$("#field-archive").disabled=true;
   fieldSyncView(false);
   try{
-    if(c3Mode()&&field.status?.operator_pc_ready){
-      url=url==="/api/consult"?"/api/operator/consult":"/api/operator/return";
+    if(c3Mode()){
+      url=returning?"/api/operator/return":"/api/operator/consult";
       headers={...headers,...await c3OperatorHeaders()};
     }else headers={...headers,...testAdminHeaders()};
-    const r=await fetch(url,{method:"POST",headers,cache:"no-store"});fieldOutcome(await r.text(),r.ok,url==="/api/return"?"Ritorno in acquisizione":"Consultazione");}
-  catch(e){fieldMsg("Esito non confermato: "+e.message, "error");}
+    sent=true;
+    const r=await fetch(url,{method:"POST",headers,cache:"no-store"});fieldOutcome(await r.text(),r.ok,returning?"Ritorno in acquisizione":"Consultazione");}
+  catch(e){fieldMsg((sent?"Esito non confermato: ":"Comando non inviato: ")+e.message, "error");}
   finally{field.commanding=false;void fieldRefresh();}
 }
 $("#field-consult").addEventListener("click",async()=>{
@@ -1469,7 +1472,7 @@ async function fieldRefresh(){
     fieldPill("sd",status.error?"Errore":field.owner==="FIRMWARE"?"Montata":field.owner==="USB_HOST"?"Host USB":"Non assegnata",status.error?"red":field.owner==="FIRMWARE"?"green":"neutral");
     if(status.c3_http){
       const backup=status.backup_result||"DISABLED";
-      fieldPill("backup",backup==="VERIFIED_TEST_COPY"?"Verificato (test)":backup==="DISABLED"?"In attesa":backup==="CLOCK_REQUIRED"?"Ora non sincronizzata":backup,backup==="VERIFIED_TEST_COPY"?"green":"neutral");
+      fieldPill("backup",backup==="VERIFIED_TEST_COPY"?"Verificato (test)":backup==="DISABLED"?"Disabilitato":backup==="CLOCK_REQUIRED"?"Ora non sincronizzata":backup,backup==="VERIFIED_TEST_COPY"?"green":"neutral");
     }else fieldPill("backup","Non operativo","neutral");
     $("#field-status").textContent=mode+" · IP "+(status.ip||"—")+(status.busy?" · Operazione in corso":"");
     if(status.last_close_matches_card&&status.last_close_job){
@@ -2585,6 +2588,7 @@ closeTest.addEventListener("click",async()=>{
       if(!field.revision||!state.report||!state.files.length)throw Error("Caricare e confermare i CSV dal dispositivo.");
       const epoch=state.epoch,report=state.report,rev=field.revision;
       const operator=c3Mode()&&field.status?.operator_pc_ready;
+      if(!operator)throw Error("Flusso operatore non abilitato nello stato corrente");
       if(field.status?.backup_history_known!==true)throw Error("Storico SMB da verificare una sola volta nelle impostazioni Backup SMB.");
       const summary="Archiviare "+state.files.length+" CSV della SD di prova, con i soli risultati selezionati ("+report.counts.included+") e "+report.corrections.length+" correzioni ID confermate? Non usare sul TL2310.";
       let closureDate;
@@ -2630,10 +2634,11 @@ closeTest.addEventListener("click",async()=>{
     }else if(!await appConfirm("Ripetere esattamente il lavoro persistente precedente?"))return;
     if(field.owner!=="FIRMWARE"||field.status?.revision!==closePending.rev)throw Error("Revisione cambiata; verificare archivio e stato prima del recupero");
     field.commanding=true;++field.refreshSeq;fieldSyncView(false);
-    phase="autorizzazione";const operator=closePending.operator===true;
-    const auth=operator?await c3OperatorHeaders():testAdminHeaders();
+    phase="autorizzazione";
+    if(!field.status?.operator_pc_ready)throw Error("Flusso operatore non abilitato nello stato corrente");
+    const auth=await c3OperatorHeaders();
     phase="invio chiusura";fieldMsg("Archiviazione e verifica in corso…", "progress");
-    const response=await fetch(operator?"/api/operator/close":"/api/field/close-test",{method:"POST",headers:{...headers,...auth,"X-Field-Revision":closePending.rev},body:closePending.body,cache:"no-store"});
+    const response=await fetch("/api/operator/close",{method:"POST",headers:{...headers,...auth,"X-Field-Revision":closePending.rev},body:closePending.body,cache:"no-store"});
     phase="lettura esito chiusura";
     const result=await response.text();
     fieldOutcome(result,response.ok,"Archiviazione");
@@ -2831,7 +2836,7 @@ function fieldSyncView(auto){
   consultTimer.title=suspended?"Ritorno sospeso: verificare lo stato. Continua consultazione.":"Continua consultazione";
   if(owner==="USB_HOST")closePending=null;
   closeTest.hidden=!c3Mode()||!status?.pc_workflow;
-  closeTest.disabled=!consulting||!!status?.busy||field.commanding||field.loading||(!status?.operator_pc_ready&&!secureCsrf)||(!closePending&&(!field.revision||!state.report));
+  closeTest.disabled=!consulting||!!status?.busy||field.commanding||field.loading||!status?.operator_pc_ready||(!closePending&&(!field.revision||!state.report));
   closeTest.textContent=closePending?"Riprova archiviazione":"Archivia e torna in acquisizione";
   for(const work of workspaces.values())work.hidden=!consulting;
   view.prepend(fieldGate);fieldGate.hidden=consulting;
