@@ -30,7 +30,7 @@ function validateReportOperators(value){
 }
 function measurementOperator(source){
   const code=source.hachOperatorId.trim(),found=reportOperators().find(x=>x.code===code);
-  return found?found.name+" ("+code+")":code?code+" (non in anagrafica)":reportOperators().length?"Operatore non indicato":"";
+  return found?found.name:code?"Operatore non in anagrafica":reportOperators().length?"Operatore non indicato":"";
 }
 function suggestedReportOperator(rows,operators){
   const included=rows.filter(r=>r.included&&r.valid);
@@ -49,7 +49,7 @@ function syncReportOperator(rows){
   reportOperatorMapped=true;reportOperatorInput.hidden=true;reportOperatorInput.disabled=true;reportOperatorSelect.hidden=false;
   if(reportOperatorChoice!==null&&!operators.some(x=>x.code===reportOperatorChoice))reportOperatorChoice=null;
   const code=reportOperatorChoice??suggestedReportOperator(rows,operators);
-  reportOperatorSelect.replaceChildren(new Option("Selezionare operatore",""),...operators.map(x=>new Option(x.code+" — "+x.name,x.code)));
+  reportOperatorSelect.replaceChildren(new Option("Selezionare operatore",""),...operators.map(x=>new Option(x.name,x.code)));
   reportOperatorSelect.value=code;
   reportOperatorInput.value=operators.find(x=>x.code===code)?.name??"";
 }
