@@ -136,7 +136,7 @@ inline bool matches(StampFile stamp,const string &path,const Stamp &expected){
 // Only for an in-progress DONE/cleanup, before another cumulative append.
 // Historical receipts are replay guards, not checksums of the current month.
 inline bool verify_outputs(const string &root,const Receipt &r,StampFile stamp){
-    if(!receipt_valid(r)||!test_marker(root,Mode::PC_WORKFLOW))return false;
+    if(!receipt_valid(r))return false;
     const auto dest=month_dir(root,r.month);
     if(!matches(stamp,dest+"/"+r.month+".csv",r.cumulative))return false;
     for(const auto &v:r.originals)
@@ -146,7 +146,7 @@ inline bool verify_outputs(const string &root,const Receipt &r,StampFile stamp){
 inline bool make_verified(const string &root,const string &job,const string &month,const string &payload,
                           const Corrections &edits,StampFile stamp,Receipt &out){
     out={};
-    if(!stamp||!canonical_job(job)||!valid_month(month)||!test_marker(root,Mode::PC_WORKFLOW))return false;
+    if(!stamp||!canonical_job(job)||!valid_month(month))return false;
     const auto work=work_root(root,Mode::PC_WORKFLOW)+"/"+job;
     string done;
     // The existing engine must verify a completed transaction, not start one.

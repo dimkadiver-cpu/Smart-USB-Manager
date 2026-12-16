@@ -18,7 +18,8 @@ int main(){
     char path[]="/tmp/smartusb-receipt-XXXXXX";assert(mkdtemp(path));
     const string root=path,job="abcdef01",month="2026-12",payload=HEADER;
     assert(mkdir_ok(root+"/logger"));
-    assert(save(root+"/C3-PC-TEST.txt","SMARTUSB-C3-PC-TEST\n"));
+    // Ordinary C3 receipt persistence and recovery must work on a blank FAT32 layout without a test marker.
+    assert(absent(root+"/C3-PC-TEST.txt"));
     assert(save(root+"/logger/Test.csv","original"));
     lr::Receipt r,check;
     assert(lr::load(root,job,r)==lr::Load::ABSENT);
@@ -54,6 +55,15 @@ int main(){
     assert(unlink(original.c_str())==0&&save(original,"original"));
     assert(lr::cleanup_verified(root,job,fixture_stamp)&&finish_pc_cleanup(root));
     assert(lr::load(root,job,check)==lr::Load::VALID&&pc_work_reconciled(root));
+    // Reproduce a DONE transaction with no receipt (interruption before receipt write).
+    const string recovery_job="abcdef03";
+    assert(save(root+"/logger/Recovery.csv","recovery original"));
+    assert(!strcmp(run(root,recovery_job,month,payload,nullptr,Mode::PC_WORKFLOW,{},nullptr,&date),"DONE"));
+    assert(lr::load(root,recovery_job,check)==lr::Load::ABSENT&&!pc_work_reconciled(root));
+    assert(lr::persist_verified(root,recovery_job,month,payload,{},fixture_stamp));
+    assert(lr::cleanup_verified(root,recovery_job,fixture_stamp));
+    assert(cleanup_completed_pc(root,recovery_job,month,payload,{}));
+    assert(pc_work_reconciled(root)&&absent(root+"/C3-PC-TEST.txt"));
     std::filesystem::remove_all(root);
     std::puts("PASS local archive receipt codec, immutable persistence, readback and output verification (fixture digest)");
 }
