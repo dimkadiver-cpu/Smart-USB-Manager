@@ -84,6 +84,15 @@ const test=async function(csv,fieldMode){
   $("#raw-files [data-raw]").click();assert($("#raw-preview").textContent.includes("Commento:"),"raw inspection");
   await loadFiles([new File(["bad"],"invalid.csv")]);assert(state.files.length===1&&$("#message").textContent.includes("rifiutata"),"atomic invalid import");
   await loadFiles([new File([csv],"a.csv"),new File([csv],"b.csv")]);assert(!$("#copy-table").disabled&&state.report.issues.length===0,"multi-file duplicates are selectable");assert(state.report.rows.some(r=>r.candidates.length>1),"alternative measures retained");assert([...document.querySelectorAll("#report-body tr")].every((tr,i)=>tr.querySelector(".analysis-date").textContent===(state.report.rows[i].selected.source.timestamp?.date.split("-").reverse().join("/")??"—")),"selected analysis date visible");
+  const multiSource=state.report.rows.find(r=>r.kind==="sample"&&r.valid&&r.candidates.filter(c=>c.valid).length>1);
+  assert(multiSource,"cross-file sample candidates");
+  let originalIndex=state.report.rows.indexOf(multiSource);$("#report-body [data-row-menu='"+originalIndex+"']").click();$('[data-row-action="duplicate"]').click();
+  let copyIndex=state.report.rows.findIndex(r=>r.copy),copyRow=state.report.rows[copyIndex];
+  const alternative=multiSource.candidates.find(c=>c.valid&&c.recordKey!==multiSource.selected.recordKey);
+  const copySelect=$("#report-body [data-pick='"+copyIndex+"']");assert(copySelect&&copySelect.options.length>1,"copy can select measured alternatives");
+  copySelect.value=alternative.recordKey;copySelect.dispatchEvent(new Event("change",{bubbles:true}));
+  copyRow=state.report.rows.find(r=>r.copy);assert(copyRow.copy.sourceKey===alternative.recordKey&&copyRow.selected.source.fileKey===alternative.source.fileKey&&copyRow.selected.resultText===alternative.resultText,"copy carries alternative source and value");
+  assert(state.report.rows.find(r=>r.key===multiSource.key).selected.recordKey===multiSource.selected.recordKey,"original choice unaffected by copy");
   const source=parseTl2310(csv,"print.csv");
   function many(n){return {...source,records:Array.from({length:n},(_,i)=>({...source.records[2],key:JSON.stringify(["print.csv",i+1]),fileKey:"print.csv",recordIndex:i+1,sampleId:"SYN"+String(i+1).padStart(4,"0"),commentRaw:"SYN"+String(i+1).padStart(4,"0")}))};}
   state.files=[many(30)];state.scope="all";resetEdits();render();
@@ -696,6 +705,7 @@ const test=async function(csv,fieldMode){
         closeTest.click();await until(()=>operationDialog.open);
         assert($("#field-operation-month").type==="date","manual date input without admin");
         $("#field-operation-month").value="2026-12-13";
+        if(attempt===0){const before=closeReportSnapshot();render();assert(closeReportSnapshot()===before,"equivalent rerender preserves confirmation snapshot");}
         $("#field-operation-accept").click();
         await until(()=>closeRequests===attempt+1&&!field.commanding&&closePending===null);
         if(attempt===0)await until(()=>!closeTest.disabled);

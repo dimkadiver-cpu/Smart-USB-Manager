@@ -1700,6 +1700,12 @@ sectionTitle.innerHTML=fieldIcon("table");sectionTitle.append(titleText);
 const reportActions=document.createElement("div");reportActions.className="inline-actions";
 const closeTest=document.createElement("button");closeTest.type="button";closeTest.id="c3-close-test";closeTest.className="btn primary";closeTest.textContent="Archivia e torna in acquisizione";closeTest.hidden=true;closeTest.disabled=true;
 let closePending=null;
+// Compare the confirmed report content, not a transient render object. Include
+// mutable session metadata and notes, which may change without replacing state.report.
+function closeReportSnapshot(){
+  const r=state.report;if(!r)return null;
+  return JSON.stringify({scope:state.scope,files:state.files.map(f=>f.fileKey),issues:r.issues,corrections:r.corrections,rows:r.rows.map(x=>[x.key,x.id,x.kind,x.included,x.valid,x.selected.recordKey,x.selected.source.timestamp,x.display,x.note??""]),operator:$("#report-operator").value,date:$("#print-date").value,asset:reportValue("print-asset")});
+}
 reportActions.append(closeTest);
 closeTest.addEventListener("click",async()=>{
   if(field.loading||field.commanding||field.owner!=="FIRMWARE"||!field.status?.operator_pc_ready)return;
@@ -1708,7 +1714,9 @@ closeTest.addEventListener("click",async()=>{
     const headers={"X-Field-Read":"yes","X-Field-Write":"close-test","Content-Type":"application/json"};
     if(!closePending){
       if(!field.revision||!state.report||!state.files.length)throw Error("Caricare e confermare i CSV dal dispositivo.");
-      const epoch=state.epoch,report=state.report,rev=field.revision;
+      const epoch=state.epoch,report=state.report,rev=field.revision,snapshot=closeReportSnapshot();
+      if(field.status?.revision!==rev)throw Error("Revisione CSV non più corrente: verificare stato e archivio prima di rileggere i CSV");
+      const sameReport=()=>state.epoch===epoch&&closeReportSnapshot()===snapshot;
       const operator=c3Mode()&&field.status?.operator_pc_ready;
       if(!operator)throw Error("Flusso operatore non abilitato nello stato corrente");
       if(field.status?.backup_history_known!==true)throw Error("Storico SMB da verificare una sola volta nelle impostazioni Backup SMB.");
@@ -1727,7 +1735,8 @@ closeTest.addEventListener("click",async()=>{
       const month=closureDate.slice(0,7);
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error("Mese non valido");
       if(field.status?.backup_through&&month<=field.status.backup_through)throw Error("Mese già interessato da una pubblicazione SMB. CSV conservati.");
-      if(field.commanding||field.loading||field.owner!=="FIRMWARE"||field.status?.revision!==rev||state.epoch!==epoch||state.report!==report)throw Error("Stato o report cambiato: ricontrollare prima di archiviare");
+      if(field.commanding||field.loading||field.owner!=="FIRMWARE"||field.status?.revision!==rev)throw Error("Stato memoria o revisione cambiati: verificare stato e archivio");
+      if(!sameReport())throw Error("Contenuto del report modificato: ricontrollare prima di archiviare");
       field.commanding=true;++field.refreshSeq;fieldSyncView(false);
       phase="verifica elenco";fieldMsg("Verifica dei CSV in corso…", "progress");
       const data=await fieldList("logger");
@@ -1740,7 +1749,7 @@ closeTest.addEventListener("click",async()=>{
         if(before.length!==current.length||!before.every((v,i)=>v===current[i]))throw Error("Sorgente modificata: "+name);
         sources.push({name,size:entry.size});
       }
-      if(state.epoch!==epoch||state.report!==report||field.owner!=="FIRMWARE")throw Error("Report modificato durante la verifica");
+      if(!sameReport()||field.owner!=="FIRMWARE"||field.status?.revision!==rev)throw Error("Report o revisione modificati durante la verifica");
       sources.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
       const byFile=new Map();
       for(const edit of report.corrections){
@@ -1752,8 +1761,8 @@ closeTest.addEventListener("click",async()=>{
       const months=await fieldList("archive-months");if(months.revision!==rev)throw Error("Revisione archivio cambiata");
       let schema="v2";
       if(months.entries.includes(month)){const dest=await fieldList("archive&month="+month);if(dest.revision!==rev)throw Error("Revisione archivio cambiata");if(!["none","legacy","v2"].includes(dest.cumulative_schema))throw Error("Formato cumulativo non riconosciuto");if(dest.cumulative_schema==="legacy"){schema="legacy";if(report.rows.some(r=>r.included&&r.note)&&!await appConfirm("Il mese contiene un cumulativo precedente senza colonna Note. Le note rimangono nel PDF, non verranno archiviate in questo cumulativo. Continuare?"))return;}}
-      if(state.epoch!==epoch||state.report!==report||field.owner!=="FIRMWARE")throw Error("Report modificato durante la verifica");
-      const payload=serializeCumulative(report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:"",asset:reportValue("print-asset")},{schema});
+      if(!sameReport()||field.owner!=="FIRMWARE"||field.status?.revision!==rev)throw Error("Report o revisione modificati durante la verifica");
+      const payload=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:"",asset:reportValue("print-asset")},{schema});
       const job=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,"0")).join("");
       const body=JSON.stringify({job,month,closureDate,dateConfirmed:true,payload,sources,corrections});
       if(new TextEncoder().encode(body).length>49152)throw Error("Chiusura oltre limite del dispositivo");

@@ -113,14 +113,17 @@ function render(){
     if(measuredBy)notes.push(measuredBy);
     if(r.copy)notes.push("Riga duplicata");else if(c.manualNtu)notes.push("NTU manuale");
     if(!r.copy&&state.edits.get(c.recordKey)?.id!==undefined)notes.push("ID modificato");
-    const options=r.candidates.map(x=>{
+    const copyChoices=r.copy?.alternatives?.filter(x=>filesInScope().some(f=>f.records.some(rec=>rec.key===x.recordKey)))??[];
+    const candidates=r.copy&&copyChoices.length>1?copyChoices:r.candidates;
+    const selectedKey=r.copy&&copyChoices.length>1?r.copy.sourceKey:c.recordKey;
+    const options=candidates.map(x=>{
       const ts=x.source.timestamp;
       const when=ts?ts.date.split("-").reverse().join("/")+" "+ts.time:"";
       const by=measurementOperator(x.source);
       const label=(x.resultText||"vuota")+(when?" · "+when:"")+(by?" · "+by:"")+(!x.valid?" · non valida":"");
-      return '<option value="'+esc(x.recordKey)+'" title="'+esc(x.source.fileKey+":"+x.source.line)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc(label)+'</option>';
+      return '<option value="'+esc(x.recordKey)+'" title="'+esc(x.source.fileKey+":"+x.source.line)+'" '+(x.recordKey===selectedKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc(label)+'</option>';
     }).join("");
-    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td class="analysis-date" title="'+esc(c.source.timestamp?.time??"Data/ora non verificata")+'">'+esc(c.source.timestamp?c.source.timestamp.date.split("-").reverse().join("/"):"—")+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td><td class="report-note-entry"><input class="report-note-editor" data-report-note="'+i+'" maxlength="160" aria-label="Nota report '+esc(r.id)+'" value="'+esc(r.note)+'" placeholder="Nota…"></td><td class="row-actions"><button type="button" class="row-menu-trigger" data-row-menu="'+i+'" aria-label="Azioni per '+esc(r.id||"riga")+'" aria-haspopup="true" aria-expanded="false">⋮</button></td></tr>';
+    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td class="analysis-date" title="'+esc(c.source.timestamp?.time??"Data/ora non verificata")+'">'+esc(c.source.timestamp?c.source.timestamp.date.split("-").reverse().join("/"):"—")+'</td><td>'+(candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td><td class="report-note-entry"><input class="report-note-editor" data-report-note="'+i+'" maxlength="160" aria-label="Nota report '+esc(r.id)+'" value="'+esc(r.note)+'" placeholder="Nota…"></td><td class="row-actions"><button type="button" class="row-menu-trigger" data-row-menu="'+i+'" aria-label="Azioni per '+esc(r.id||"riga")+'" aria-haspopup="true" aria-expanded="false">⋮</button></td></tr>';
   }).join("");
   $("#include-all").checked=valid.length>0&&valid.length===included.length;
   $("#include-all").indeterminate=included.length>0&&included.length!==valid.length;
@@ -168,7 +171,7 @@ $("#report-body").addEventListener("change",e=>{
   const t=e.target,rows=state.report?.rows??[];
   if(t.matches("[data-report-note]")){const r=rows[Number(t.dataset.reportNote)];if(!r)return;state.notes.set(r.selected.recordKey,t.value.trim());r.note=t.value.trim();return;}
   if(t.matches("[data-include]")){const r=rows[Number(t.dataset.include)];if(t.checked)state.excluded.delete(r.key);else state.excluded.add(r.key);render();}
-  if(t.matches("[data-pick]")){const r=rows[Number(t.dataset.pick)];state.choices[r.key]=t.value;state.range=null;render();}
+  if(t.matches("[data-pick]")){const r=rows[Number(t.dataset.pick)];if(!r)return;if(r.copy){const copy=state.copies.find(c=>c.key===r.copy.key),alternative=copy?.alternatives?.find(a=>a.recordKey===t.value&&a.valid);if(!alternative||!filesInScope().some(f=>f.records.some(rec=>rec.key===alternative.recordKey)))return;copy.sourceKey=alternative.recordKey;copy.ntu=alternative.resultText;}else state.choices[r.key]=t.value;state.range=null;render();}
 });
 let rowActionConfirm=async text=>window.confirm(text),rowMenuAnchor=null,rowMenuRow=null,rowMenuReport=null;
 const rowMenu=document.createElement("div");rowMenu.id="measurement-row-menu";rowMenu.hidden=true;
@@ -199,7 +202,11 @@ rowMenu.addEventListener("click",async e=>{
     delete state.choices[row.key];state.excluded.delete(row.key);
   }else if(action==="duplicate"){
     if(report!==state.report||epoch!==state.epoch)return;
-    const key="copy:"+ ++state.copySequence;state.copies.push({key,sourceKey:row.copy?.sourceKey??row.selected.recordKey,id:row.id,ntu:row.selected.resultText});if(row.note)state.notes.set(key,row.note);
+    const key="copy:"+ ++state.copySequence;
+    // Keep eligible measured alternatives for this independent report row. Changing
+    // its source resets its value to that measurement and carries its actual timestamp.
+    const alternatives=row.copy?.alternatives??row.candidates.filter(c=>c.valid).map(c=>({recordKey:c.recordKey,source:c.source,resultText:c.resultText,valid:true}));
+    state.copies.push({key,sourceKey:row.copy?.sourceKey??row.selected.recordKey,id:row.id,ntu:row.selected.resultText,alternatives});if(row.note)state.notes.set(key,row.note);
   }else return;
   state.range=null;render();
   if(action==="duplicate"){
