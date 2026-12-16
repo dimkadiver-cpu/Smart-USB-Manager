@@ -473,7 +473,11 @@ const test=async function(csv,fieldMode){
       $("#device-logo-save").click();await until(()=>!logoBusy&&logoWrites===1);
       const confirmedLogo=printLogo;assert(confirmedLogo.startsWith("data:image/jpeg;base64,")&&logoRevision==="1234abcd","logo persisted and applied");
       printLogo="";await logoLoad();assert(printLogo===confirmedLogo,"logo automatically reloaded from device");
-      await uploadLogo(new File([logoFile],"brand.png",{type:"image/png"}));
+      const priorReportOperator=$("#report-operator").value;$("#report-operator").value="TEST";
+      renderPrint();assert($(".print-logo").src===confirmedLogo,"persisted logo used in PDF preview");$("#close-print").click();$("#report-operator").value=priorReportOperator;
+      ctx.fillStyle="#a04020";ctx.fillRect(0,0,canvas.width,canvas.height);
+      const replacementLogo=await new Promise(ok=>canvas.toBlob(ok,"image/png"));
+      await uploadLogo(new File([replacementLogo],"replacement.png",{type:"image/png"}));
       logoReject=true;$("#device-logo-save").click();await until(()=>!logoBusy&&logoRevision==="1234abcd");
       assert(printLogo===confirmedLogo&&logoWrites===1,"capacity failure preserves confirmed logo");logoReject=false;
       $("#remove-print-logo").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();

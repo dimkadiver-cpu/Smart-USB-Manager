@@ -198,8 +198,9 @@ static esp_err_t field_logo_read(uint8_t *data,size_t &size){
     size=smartusb::report_logo::max_bytes;
     err=nvs_get_blob(handle,FIELD_LOGO_KEY,data,&size);nvs_close(handle);
     if(err==ESP_ERR_NVS_NOT_FOUND){size=0;return ESP_OK;}
-    if(err==ESP_OK&&!smartusb::report_logo::valid_jpeg(data,size))return ESP_FAIL;
-    return err;
+    if(err!=ESP_OK){size=0;return err;}
+    if(!smartusb::report_logo::valid_jpeg(data,size)){size=0;return ESP_FAIL;}
+    return ESP_OK;
 }
 static void field_logo_revision(const uint8_t *data,size_t size,char (&rev)[16]){
     if(!size){strcpy(rev,"none");return;}
