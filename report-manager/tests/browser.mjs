@@ -83,7 +83,7 @@ const test=async function(csv,fieldMode){
   rowActionConfirm=oldConfirm;
   $("#raw-files [data-raw]").click();assert($("#raw-preview").textContent.includes("Commento:"),"raw inspection");
   await loadFiles([new File(["bad"],"invalid.csv")]);assert(state.files.length===1&&$("#message").textContent.includes("rifiutata"),"atomic invalid import");
-  await loadFiles([new File([csv],"a.csv"),new File([csv],"b.csv")]);assert($("#copy-table").disabled&&state.report.issues.length>0,"multi-file unresolved block");
+  await loadFiles([new File([csv],"a.csv"),new File([csv],"b.csv")]);assert(!$("#copy-table").disabled&&state.report.issues.length===0,"multi-file duplicates are selectable");assert(state.report.rows.some(r=>r.candidates.length>1),"alternative measures retained");assert([...document.querySelectorAll("#report-body tr")].every((tr,i)=>tr.querySelector(".analysis-date").textContent===(state.report.rows[i].selected.source.timestamp?.date.split("-").reverse().join("/")??"—")),"selected analysis date visible");
   const source=parseTl2310(csv,"print.csv");
   function many(n){return {...source,records:Array.from({length:n},(_,i)=>({...source.records[2],key:JSON.stringify(["print.csv",i+1]),fileKey:"print.csv",recordIndex:i+1,sampleId:"SYN"+String(i+1).padStart(4,"0"),commentRaw:"SYN"+String(i+1).padStart(4,"0")}))};}
   state.files=[many(30)];state.scope="all";resetEdits();render();
@@ -827,5 +827,5 @@ try{
   if(chrome.exitCode===null&&chrome.signalCode===null)await new Promise(ok=>{chrome.once("exit",ok);setTimeout(ok,2000).unref();});
   signal("SIGKILL");await delay(400);
 }
-console.log("PASS Chromium: import, rendered rows, QC, LOQ, duplicate selection, exclusion, range, edit, print content, PNG/JPEG/WebP upload and rejection, raw, invalid import, scope block, clear");
+console.log("PASS Chromium: import, rendered rows, QC, LOQ, duplicate selection, exclusion, range, edit, print content, PNG/JPEG/WebP upload and rejection, raw, invalid import, multi-file selection, clear");
 }finally{for(let attempt=0;;attempt++){try{rmSync(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});break;}catch(e){if(attempt>=5||!["ENOTEMPTY","EBUSY","EPERM"].includes(e.code))throw e;await delay(400);}}}

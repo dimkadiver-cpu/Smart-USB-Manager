@@ -124,7 +124,9 @@ export function buildReport(files,input,options={}){
     }
     if(!source.timestamp)flags.push("TIMESTAMP_UNVERIFIED");
     const candidate={recordKey:source.key,source,id,kind,resultText:raw,display,valid,reasons,flags,manualNtu:copies.has(source.key)||Object.hasOwn(edit,"ntu")};
-    const key=JSON.stringify(copies.has(source.key)?["copy",source.key]:id?["id",id]:["missing",source.key]);
+    // Ordinary IDs group across all dates/files. QC controls are daily;
+    // an unverified QC timestamp is kept separate, never assigned a guessed day.
+    const key=JSON.stringify(copies.has(source.key)?["copy",source.key]:!id?["missing",source.key]:kind==="sample"?["id",id]:["qc",id,source.timestamp?.date??["unknown",source.key]]);
     if(!groups.has(key))groups.set(key,{key,id,kind,candidates:[],originalIndex:groups.size,...(copies.has(source.key)?{copy:copies.get(source.key)}:{})});
     groups.get(key).candidates.push(candidate);
   }
@@ -132,10 +134,7 @@ export function buildReport(files,input,options={}){
   const choices=new Map(Object.entries(options.choices||{})),excluded=new Set(options.excluded||[]);
   for(const key of [...choices.keys(),...excluded])if(!groups.has(key))throw new Error("Stale group selection");
   const rows=[...groups.values()].flatMap(g=>{
-    // Preserve original duplicate-scope checks even when rows are removed.
-    const all=g.candidates,filesSeen=new Set(all.map(c=>c.source.fileKey)),dates=new Set(all.map(c=>c.source.timestamp?.date??null));
-    if(all.length>1&&(filesSeen.size>1||dates.size>1||dates.has(null)))issues.push({code:"DUPLICATE_SCOPE_UNCONFIRMED",groupKey:g.key});
-    const candidates=all.filter(c=>!deleted.has(c.recordKey)),valid=candidates.filter(c=>c.valid);
+    const candidates=g.candidates.filter(c=>!deleted.has(c.recordKey)),valid=candidates.filter(c=>c.valid);
     if(!candidates.length)return [];
     let selected=valid[0]||candidates[0];
     if(g.kind==="qc10"&&cfg.qc10.target&&valid.length){
