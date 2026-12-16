@@ -460,7 +460,12 @@ const test=async function(csv,fieldMode){
       opRow.querySelector("[data-code]").value="DN";opRow.querySelector("[data-name]").value="Operatore Uno";
       assert(!reportOperators().length,"unsaved operator draft isolated");
       $("#decimals").value="3";assert(settings().decimals===null,"unsaved decimals not applied");
+      $("#qc10").value="QC_10";$("#target").value="10";$("#qc02").value="QC_02";$("#q02max").value="0.20";
       $("#draft-save").click();await until(()=>!draftBusy);
+      assert(settingsValue.target==="10"&&state.report.rows.find(r=>r.id==="QC_10").selected.resultText==="9.9","saved target automatically selects nearest QC");
+      assert(!reportWarning.textContent.includes("criteri parziali"),"optional QC bounds do not generate notices");
+      await draftLoad(true);
+      assert($("#target").value==="10"&&state.report.rows.find(r=>r.id==="QC_10").selected.resultText==="9.9","reload retains configured target and automatic choice");
       assert(settingsValue?.decimals==="3"&&settings().decimals===3,"C3 save applies confirmed values");
       assert(settingsValue.operators[0].code==="DN"&&reportOperators()[0].name==="Operatore Uno","C3 persistent operator map");
       const source={hachOperatorId:"DN",hachSampleId:"OTHER"};
@@ -480,6 +485,7 @@ const test=async function(csv,fieldMode){
       $("#report-operator-rows").lastElementChild.querySelector("[data-name]").value="Unsaved";
       await draftLoad(true);assert($("#report-operator-rows").lastElementChild.querySelector("[data-name]").value==="Operatore Uno","saved map reload");
       // Restore empty operator configuration before older report/closure fixtures.
+      $("#qc10").value="";$("#target").value="";$("#qc02").value="";$("#q02max").value="";
       $("#report-operator-rows").replaceChildren();$("#draft-save").click();await until(()=>!draftBusy);
       assert(!reportOperators().length&&!reportOperatorInput.hidden,"manual fallback when map empty");
       $("#decimals").value="1";assert(settings().decimals===3,"unsaved editing isolated");

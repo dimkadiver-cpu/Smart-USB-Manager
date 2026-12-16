@@ -57,6 +57,16 @@ async function runTests(){
     throws(()=>report([{id:"A"}],{},{allowMissing:true,decimals:11}),"Decimali");
     throws(()=>report([{id:"A"}],{},{allowMissing:true,qc10:{id:"QC_10",min:"11",max:"9"}}),"minimo");
   });
+  test("C3 optional QC limits are silent; configured target selects nearest before rounding",()=>{
+    const cfg={allowMissing:true,decimals:3,qc10:{id:"QC_10",target:"10"},qc02:{id:"QC_02",max:"0.20"}};
+    const f=file([{id:"QC_10",value:"9.5"},{id:"QC_10",value:"9.9999"},{id:"QC_10",value:"10.00001"},{id:"QC_02",value:"0.21"}]);
+    const r=buildReport([f],cfg);
+    eq(r.warnings,[]);eq(r.rows[0].selected.resultText,"10.00001");eq(r.rows[1].selected.flags,["QC_OUT_OF_RANGE"]);
+    const manual=buildReport([f],cfg,{choices:{[r.rows[0].key]:f.records[0].key}});
+    eq(manual.rows[0].selected.resultText,"9.5");
+    eq(buildReport([f],{...cfg,qc10:{id:"QC_10"}}).rows[0].selected.resultText,"9.5");
+    throws(()=>buildReport([f],{...cfg,qc10:{...cfg.qc10,max:"9"}}),"target fuori");
+  });
   test("TSV control characters rejected in ID, no injected rows",()=>{const r=report([{id:"A\tB"}]);throws(()=>copyIncluded(r,"table"),"TSV");});
   test("synthetic 31-record profile matches observed cardinalities",()=>{const rows=[...["9.4","10.9","9.8"].map(value=>({id:"QC_10",value})),{id:"QC_02",value:"0.18"},...Array.from({length:21},(_,i)=>({id:`SYN${String(i+1).padStart(3,"0")}`,value:"0.123"})),{id:"SYN001",value:"0.321"},...Array.from({length:5},()=>({id:"",operator:"TEST"}))];const r=report(rows);eq(r.counts,{raw:31,readings:31,other:0,samples:21,qc:2,anomalies:5,included:23});eq(r.rows.length,28);});
   const meta={operator:"REPORT_OP",reportDate:"2026-12-07",site:"LAB",asset:"TURB-001"};

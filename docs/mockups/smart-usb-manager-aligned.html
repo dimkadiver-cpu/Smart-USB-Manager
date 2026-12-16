@@ -340,7 +340,6 @@ function optionalConfig(input){
     if(q.min&&q.max&&compare(q.min,q.max)>0)throw Error(label+": minimo maggiore del massimo");
     if(q.target&&((q.min&&compare(q.min,q.target)>0)||(q.max&&compare(q.target,q.max)>0)))throw Error(label+": target fuori dai limiti configurati");
     if(!q.id)warnings.push(label+": ID non configurato, nessuna classificazione QC");
-    else if(!q.min||!q.max||(label==="QC10"&&!q.target))warnings.push(label+": criteri parziali, applicati solo quelli disponibili");
   }
   if(qc10.id&&qc10.id===qc02.id)throw Error("Gli ID QC10 e QC02 devono essere distinti");
   const loq=input.loq?.enabled===true?number(input.loq.value,"LOQ"):null;
