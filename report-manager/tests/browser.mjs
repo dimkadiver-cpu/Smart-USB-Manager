@@ -46,7 +46,7 @@ const test=async function(csv,fieldMode){
   assert(state.report.rows[0].display==="9.90","QC selected");assert(state.report.rows[1].display==="<0.10","LOQ");
   assert($("#report-body").rows.length===4,"DOM row count");
   let sampleNumber=0;for(const [i,row] of state.report.rows.entries()){
-    const tr=$("#report-body").rows[i];assert(tr.cells.length===7,"separate N°, readings, notes and row actions columns");
+    const tr=$("#report-body").rows[i];assert(tr.cells.length===8,"separate N°, analysis date, readings, notes and row actions columns");
     const expected=row.kind==="sample"&&row.id?String(++sampleNumber):"";
     assert(tr.cells[1].textContent===expected,"sample-only numbering; QC and missing ID blank");
   }
@@ -63,7 +63,7 @@ const test=async function(csv,fieldMode){
   const cancelledEditor=$("#report-body .cell-editor");assert(document.activeElement===cancelledEditor,"escape editor focused");cancelledEditor.value="CANCELLED";
   cancelledEditor.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
   assert(state.report.rows.some(r=>r.id==="002"&&r.valid)&&!state.report.rows.some(r=>r.id==="CANCELLED"),"Escape preserves committed ID");
-  $("#report-operator").value="TEST";$("#report-operator").dispatchEvent(new Event("input"));renderPrint();assert($("#print-area").textContent.includes("TEST"),"print operator");assert($("#print-area").textContent.includes("COLLAUDO"),"print label");assert(!$("#print-preview").hidden&&$("#app").inert,"preview opens");assert($("#print-area .print-header h1").textContent==="Torbidità","header title");assert(JSON.stringify([...$("#print-area .print-table tbody").rows].map(tr=>[tr.cells[1].textContent,tr.cells[2].textContent]))===JSON.stringify(finalRows(state.report).map(row=>[row.id,row.ntu])),"print final rows only and exact values");assert([...$("#print-area .print-table tbody").rows].some(tr=>tr.cells[2].textContent==="<0.10"),"print LOQ exact");$("#close-print").click();assert($("#print-preview").hidden&&!$("#app").inert,"preview closes");
+  $("#report-operator").value="TEST";$("#report-operator").dispatchEvent(new Event("input"));renderPrint();assert($("#print-area").textContent.includes("TEST"),"print operator");assert($("#print-area").textContent.includes("COLLAUDO"),"print label");assert(!$("#print-preview").hidden&&$("#app").inert,"preview opens");assert($("#print-area .print-header h1").textContent==="TORBIDITÀ NTU","header title");assert(JSON.stringify([...$("#print-area .print-table tbody").rows].map(tr=>[tr.cells[1].textContent,tr.cells[2].textContent]))===JSON.stringify(finalRows(state.report).map(row=>[row.id,row.ntu])),"print final rows only and exact values");assert([...$("#print-area .print-table tbody").rows].some(tr=>tr.cells[2].textContent==="<0.10"),"print LOQ exact");$("#close-print").click();assert($("#print-preview").hidden&&!$("#app").inert,"preview closes");
   const beforeActions=state.report.corrections.length,oldConfirm=rowActionConfirm;
   let rowIndex=state.report.rows.findIndex(r=>r.id==="001");
   $("#report-body [data-row-menu='"+rowIndex+"']").click();assert(!rowMenu.hidden,"row menu opens");
@@ -87,7 +87,7 @@ const test=async function(csv,fieldMode){
   const source=parseTl2310(csv,"print.csv");
   function many(n){return {...source,records:Array.from({length:n},(_,i)=>({...source.records[2],key:JSON.stringify(["print.csv",i+1]),fileKey:"print.csv",recordIndex:i+1,sampleId:"SYN"+String(i+1).padStart(4,"0"),commentRaw:"SYN"+String(i+1).padStart(4,"0")}))};}
   state.files=[many(30)];state.scope="all";resetEdits();render();
-  $("#print-company").value="LAB TEST";$("#print-site").value="SEDE TEST";$("#print-asset").value="CESPITE TEST";$("#print-date").value="2026-12-07";
+  $("#print-company").value="LAB TEST";$("#print-site").value="SEDE TEST";$("#print-asset").value="CESPITE TEST";$("#print-date").value="2026-12-07";$("#show-report-date").checked=true;
   // Exercise the real file input with valid and invalid images, not just a data URL assignment.
   const canvas=document.createElement("canvas");canvas.width=165;canvas.height=35;
   const ctx=canvas.getContext("2d");ctx.fillStyle="#2165a4";ctx.fillRect(0,0,165,35);ctx.fillStyle="#fff";ctx.fillRect(10,10,20,20);
@@ -104,24 +104,15 @@ const test=async function(csv,fieldMode){
     assert(printLogo.startsWith("data:"+type+";base64,")&&$("#print-logo-status").textContent==="Logo caricato","upload "+type);
     renderPrint();const logo=$(".print-logo");await logo.decode();
     assert(logo.naturalWidth===165&&logo.naturalHeight===35&&getComputedStyle(logo).objectFit==="contain","visible undistorted "+type);
-    const logoRect=logo.getBoundingClientRect(),labRect=logo.parentElement.getBoundingClientRect(),textRect=logo.nextElementSibling.getBoundingClientRect();
-    assert(logoRect.width>=45*96/25.4&&logoRect.width<=labRect.width+1,"wide logo uses dedicated width");
-    assert(textRect.top>=logoRect.bottom+1.5*96/25.4-1,"logo above laboratory/site");
-    assert(getComputedStyle(logo).objectFit==="contain"&&getComputedStyle(logo).objectPosition==="0% 50%","aspect ratio preserved by containment");
+    assert(logo.parentElement.classList.contains("print-lab"),"logo inside first header cell");
+    assert(getComputedStyle(logo).objectPosition==="50% 50%","centered containment");
     assert(document.querySelectorAll(".print-page").length===1,"30 rows with logo on one page");
     $("#close-print").click();
   }
-  // Switch layout with the same logo, then load a square image using the original side position.
-  $("#print-logo-layout").value="side";renderPrint();
-  let sideLogo=$(".print-logo");let lr=sideLogo.getBoundingClientRect(),tr=sideLogo.nextElementSibling.getBoundingClientRect();
-  assert(sideLogo.parentElement.classList.contains("logo-side")&&Math.abs(lr.width-14*96/25.4)<1&&Math.abs(lr.height-14*96/25.4)<1,"side layout box");
-  assert(tr.left>=lr.right+2*96/25.4-1,"side logo left of text");
-  assert(document.querySelectorAll(".print-page").length===1,"30 rows side logo one page");$("#close-print").click();
   canvas.width=80;canvas.height=80;ctx.fillStyle="#2165a4";ctx.fillRect(0,0,80,80);
   const square=await new Promise(ok=>canvas.toBlob(ok,"image/png"));await uploadLogo(new File([square],"square.png",{type:"image/png"}));
-  renderPrint();sideLogo=$(".print-logo");await sideLogo.decode();
-  assert(sideLogo.naturalWidth===80&&sideLogo.naturalHeight===80&&sideLogo.parentElement.classList.contains("logo-side"),"square logo in original position");$("#close-print").click();
-  $("#print-logo-layout").value="above";renderPrint();assert(!$(".print-lab").classList.contains("logo-side"),"layout can be switched without reupload");$("#close-print").click();
+  renderPrint();const squareLogo=$(".print-logo");await squareLogo.decode();
+  assert(squareLogo.naturalWidth===80&&squareLogo.naturalHeight===80&&squareLogo.parentElement.classList.contains("print-lab"),"square logo in first cell");$("#close-print").click();
   const lastLogo=printLogo;
   await uploadLogo(new File(["invalid"],"bad.png",{type:"image/png"}));
   assert(printLogo===lastLogo,"corrupt image rejected");
@@ -134,10 +125,10 @@ const test=async function(csv,fieldMode){
   const p=$(".print-page"),content=$(".print-content");assert(Math.abs(content.getBoundingClientRect().left-p.getBoundingClientRect().left-20*96/25.4)<1,"20mm preview margin");assert(p.querySelector(".print-header").getBoundingClientRect().height>=20*96/25.4-1,"spacious header");assert(p.querySelector(".print-meta").getBoundingClientRect().height>=11*96/25.4-1,"spacious date operator band");
   const mm=96/25.4, bounds=el=>el.getBoundingClientRect();
   assert(bounds(p.querySelector(".print-summary")).top-bounds(p.querySelector(".print-table")).bottom>=5*mm-1,"summary gap 5 mm");
-  assert(bounds(p.querySelector(".print-signature")).top-bounds(p.querySelector(".print-summary")).bottom>=10*mm-1,"signature gap 10 mm");
+  assert(bounds(p.querySelector(".print-signoff")).top-bounds(p.querySelector(".print-summary")).bottom>=10*mm-1,"signature gap 10 mm");
   assert(Math.abs(bounds(p).bottom-bounds(p.querySelector(".print-bottom")).bottom-13*mm)<2,"page number at foot of sheet");
   $("#close-print").click();state.files=[many(75)];resetEdits();render();$("#print-signature").checked=false;renderPrint();
-  const ps=[...document.querySelectorAll(".print-page")];assert(ps.length>=2,"75 rows paginate");assert(ps.every(p=>p.querySelector(".print-table thead")),"repeated table header");assert(ps.every(p=>Math.abs(bounds(p).bottom-bounds(p.querySelector(".print-bottom")).bottom-13*mm)<2),"page number at foot of every sheet");assert(document.querySelectorAll(".print-table tbody tr").length===75,"all rows retained");assert(document.querySelectorAll(".print-summary").length===1,"summary only at end");assert(!$(".print-signature"),"optional signature");assert(ps.at(-1).querySelector(".print-number").textContent==="Pagina "+ps.length+" di "+ps.length,"page numbering");$("#close-print").click();
+  const ps=[...document.querySelectorAll(".print-page")];assert(ps.length>=2,"75 rows paginate");assert(ps.every(p=>p.querySelector(".print-table thead")),"repeated table header");assert(ps.every(p=>Math.abs(bounds(p).bottom-bounds(p.querySelector(".print-bottom")).bottom-13*mm)<2),"page number at foot of every sheet");assert(document.querySelectorAll(".print-table tbody tr").length===75,"all rows retained");assert(document.querySelectorAll(".print-summary").length===1,"summary only at end");assert(!$(".print-signature"),"optional signature");assert(document.querySelectorAll(".print-signoff").length===1&&ps.at(-1).querySelector(".print-signoff"),"operator only on last page");assert(!$("#print-area").textContent.includes("Data report:"),"optional report date hidden");assert(ps.at(-1).querySelector(".print-number").textContent==="Pagina "+ps.length+" di "+ps.length,"page numbering");$("#close-print").click();
   $("#clear").click();assert(!state.files.length&&!$("#raw-preview").textContent&&!$("#print-area").textContent,"clear");
   // Local directory fixture: File handles only, no real filesystem writes.
   const archiveCsv=CUMULATIVE_HEADER.join(";")+"\r\n31/12/2025;09:00:00;0001;<0.100;DN;01/01/2026;LAB;T\r\n31/12/2025;09:01:00;0001;0.1200;DN;01/01/2026;LAB;T\r\n";
@@ -165,6 +156,7 @@ const test=async function(csv,fieldMode){
   $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
   if(fieldMode){
     let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false,remoteC3=false,c3LoginObserved=false,c3Timeout=0;
+    let headerValue=null,headerRev="none",headerWrites=0;
     let logoBlob=new Blob([],{type:"image/jpeg"}),logoRev="none",logoWrites=0,logoReject=false;
     let remoteQualified=false,remoteMarker=false,closeRequests=0,otaFixture=null,releaseClock=false,statusUnavailable=false;
     let ordinaryConsults=0,ordinaryReturns=0;
@@ -337,6 +329,7 @@ const test=async function(csv,fieldMode){
       }
       assert(headers.get("X-Field-Read")==="yes","explicit read header");
       if(url==="/api/field/settings"){
+        if(headers.get("X-Field-Header")==="yes"){if(options.method==="POST"){assert(remoteC3&&secureLogin&&headers.get("X-CSRF-Token")==="b".repeat(64)&&headers.get("X-Field-Write")==="report-header","admin-only header write");if(headers.get("X-Config-Revision")!==headerRev)return new Response("stale",{status:409});headerValue=JSON.parse(options.body);headerRev="8765abcd";headerWrites++;}return json(headerValue,{"X-Config-Revision":headerRev});}
         if(headers.get("X-Field-Logo")==="yes"){
           if(options.method==="POST"){
             assert(remoteC3&&secureLogin&&headers.get("X-CSRF-Token")==="b".repeat(64)&&headers.get("X-Field-Write")==="report-logo","admin-only logo write");
@@ -466,7 +459,7 @@ const test=async function(csv,fieldMode){
       await until(()=>c3LoginObserved&&!secureBusy&&!secureRefreshing&&secureFirmware?.state==="READY");
       assert(c3Timeout===60000&&!secureLoginPending&&!settingsDialog.querySelector(".settings-grid").hidden,"C3 extended login timeout and unlocked settings");
       assert(ntpStatus?.mode==="dhcp"&&$("#ntp-server").disabled,"DHCP default, no implicit external server");
-      categoryButtons[4].click();await until(()=>!logoBusy&&logoRevision==="none");
+      categoryButtons[4].click();await until(()=>!logoBusy&&logoRevision==="none"&&!headerBusy&&headerRevision==="none");$("#header-title").value="TITOLO TEST";assert(printHeaderApplied["header-title"]==="TORBIDITÀ NTU","unsaved header isolated");$("#device-header-save").click();await until(()=>!headerBusy&&headerWrites===1);assert(printHeaderApplied["header-title"]==="TITOLO TEST","header persisted");$("#header-title").value="NON SALVATO";await headerLoad();assert($("#header-title").value==="TITOLO TEST","header reloaded");
       const logoFile=await new Promise(ok=>canvas.toBlob(ok,"image/png"));
       await uploadLogo(new File([logoFile],"brand.png",{type:"image/png"}));
       assert(logoDraft&&logoDraft.blob.size<=8192&&!printLogo,"logo draft not yet applied");

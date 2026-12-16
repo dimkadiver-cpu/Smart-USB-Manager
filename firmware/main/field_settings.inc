@@ -275,11 +275,67 @@ static esp_err_t field_logo_post(httpd_req_t *req){
     const auto result=err==ESP_OK?field_logo_response(req,old,checked):reply(req,"503 Service Unavailable","Logo write/commit/readback not confirmed");
     delete[] old;delete[] data;return result;
 }
+// Independent versioned header config: old report_v2 records remain readable after rollback.
+static constexpr const char *FIELD_HEADER_KEY="header_v1";
+static constexpr size_t FIELD_HEADER_MAX=1536;
+static bool field_header_valid(const cJSON *root){
+    if(!cJSON_IsObject(root)||cJSON_GetArraySize(root)!=6)return false;
+    static constexpr const char *keys[]={"header-org","header-title","header-method","header-code","header-issued","header-effective"};
+    bool seen[6]{};const cJSON *item=nullptr;
+    cJSON_ArrayForEach(item,root){
+        size_t i=0;for(;i<6;++i)if(item->string&&!strcmp(item->string,keys[i]))break;
+        if(i==6||seen[i]||!cJSON_IsString(item)||!item->valuestring||strlen(item->valuestring)>160)return false;
+        seen[i]=true;
+        for(const unsigned char *p=reinterpret_cast<const unsigned char*>(item->valuestring);*p;++p)if(*p<32||*p==127)return false;
+    }
+    return true;
+}
+static esp_err_t field_header_read(char *buffer,bool &present){
+    auto err=field_settings_read_key(FIELD_HEADER_KEY,buffer,FIELD_HEADER_MAX+1,present);
+    if(err!=ESP_OK||!present)return err;
+    auto *root=cJSON_ParseWithOpts(buffer,nullptr,true);
+    const bool valid=field_header_valid(root);
+    if(root)cJSON_Delete(root);
+    return valid?ESP_OK:ESP_FAIL;
+}
+static esp_err_t field_header_get(httpd_req_t *req){
+    auto *buffer=new(std::nothrow) char[FIELD_HEADER_MAX+1]{};
+    if(!buffer)return reply(req,"503 Service Unavailable","Header memory unavailable");
+    bool present=false;const auto err=field_header_read(buffer,present);
+    const auto result=err==ESP_OK?field_settings_response(req,buffer,present):reply(req,"503 Service Unavailable","Header NVS read failed");
+    delete[] buffer;return result;
+}
+static esp_err_t field_header_post(httpd_req_t *req){
+    if(!field_admin(req)||!header_is(req,"X-Field-Write","report-header")){reply(req,"403 Forbidden","Explicit header save required");return ESP_FAIL;}
+    if(!req->content_len||req->content_len>FIELD_HEADER_MAX||!header_is(req,"Content-Type","application/json")){reply(req,"400 Bad Request","Invalid header size or type");return ESP_FAIL;}
+    char expected[16]{};
+    if(httpd_req_get_hdr_value_str(req,"X-Config-Revision",expected,sizeof(expected))!=ESP_OK){reply(req,"409 Conflict","Load header first");return ESP_FAIL;}
+    auto *buffer=new(std::nothrow) char[FIELD_HEADER_MAX+1]{};
+    if(!buffer){reply(req,"503 Service Unavailable","Header memory unavailable");return ESP_FAIL;}
+    bool present=false;auto err=field_header_read(buffer,present);char revision[16];field_settings_revision(buffer,present,revision);
+    if(err!=ESP_OK||strcmp(expected,revision)){delete[] buffer;reply(req,err==ESP_OK?"409 Conflict":"503 Service Unavailable","Header changed or unreadable");return ESP_FAIL;}
+    size_t offset=0;const int64_t deadline=esp_timer_get_time()+5000000;
+    while(offset<req->content_len){if(esp_timer_get_time()>deadline){delete[] buffer;return ESP_FAIL;}
+        const int n=httpd_req_recv(req,buffer+offset,req->content_len-offset);if(n<=0){delete[] buffer;return ESP_FAIL;}offset+=size_t(n);}
+    buffer[offset]=0;
+    if(memchr(buffer,0,offset)||strstr(buffer,"\\u0000")){delete[] buffer;return reply(req,"400 Bad Request","Invalid header text");}
+    auto *root=cJSON_ParseWithLengthOpts(buffer,offset+1,nullptr,true);
+    char *normalized=field_header_valid(root)?cJSON_PrintUnformatted(root):nullptr;
+    if(root)cJSON_Delete(root);
+    if(!normalized||strlen(normalized)>FIELD_HEADER_MAX){if(normalized)cJSON_free(normalized);delete[] buffer;return reply(req,"400 Bad Request","Invalid header fields");}
+    nvs_handle_t handle;
+    err=nvs_open(FIELD_SETTINGS_NAMESPACE,NVS_READWRITE,&handle);
+    if(err==ESP_OK){err=nvs_set_str(handle,FIELD_HEADER_KEY,normalized);if(err==ESP_OK)err=nvs_commit(handle);nvs_close(handle);}
+    if(err==ESP_OK&&(field_header_read(buffer,present)!=ESP_OK||!present||strcmp(buffer,normalized)))err=ESP_FAIL;
+    const auto result=err==ESP_OK?field_settings_response(req,buffer,true):reply(req,"503 Service Unavailable","Header write/commit/readback not confirmed");
+    cJSON_free(normalized);delete[] buffer;return result;
+}
 #endif
 static esp_err_t field_settings_get(httpd_req_t *req){
     if(!field_request(req))return reply(req,"403 Forbidden","Explicit field request required");
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     if(header_is(req,"X-Field-Logo","yes"))return field_logo_get(req);
+    if(header_is(req,"X-Field-Header","yes"))return field_header_get(req);
 #endif
 // C3 non-secret analytical settings are needed by local operators. The
     // field_request route policy still validates the configured local socket.
@@ -298,6 +354,7 @@ static esp_err_t field_settings_get(httpd_req_t *req){
 }
 static esp_err_t field_settings_post(httpd_req_t *req){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    if(header_is(req,"X-Field-Header","yes")){if(!field_request(req)){reply(req,"403 Forbidden","Explicit field request required");return ESP_FAIL;}return field_header_post(req);}
     if(header_is(req,"X-Field-Logo","yes")){
         if(!field_request(req)){reply(req,"403 Forbidden","Explicit field request required");return ESP_FAIL;}
         return field_logo_post(req);

@@ -393,11 +393,11 @@ async function draftLoad(automatic=false){
         if(sameRevision){$("#report-order").value=order;render();}
       }else if(values!==null)draftApply(values);
       draftRevision=rev;draftStatus(values===null?"Nessuna configurazione salvata. Parametri facoltativi.":"Configurazione caricata dal dispositivo.", "info",automatic);
-      if(c3Mode())await logoLoad();
+      if(c3Mode()){await logoLoad();await headerLoad();}
       return true;
     }catch(e){
       draftRevision=null;draftStatus("Caricamento non riuscito: "+e.message, "error");
-      if(c3Mode()){reportSettingsReadWarning="Configurazione persistente non verificata; utilizzata l'ultima configurazione disponibile, senza inventare criteri.";render();await logoLoad();}
+      if(c3Mode()){reportSettingsReadWarning="Configurazione persistente non verificata; utilizzata l'ultima configurazione disponibile, senza inventare criteri.";render();await logoLoad();await headerLoad();}
       return false;
     }
   };
@@ -487,7 +487,7 @@ async function fieldRefresh(){
       reportSettingsReadWarning="Caricamento configurazione persistente…";
       await draftLoad(true);if(seq!==field.refreshSeq)return;
     }else if(!c3Mode()&&c3DraftAttempted){
-      c3DraftAttempted=false;reportSettingsOverride=null;reportSettingsReadWarning="";draftRevision=null;draftControls();
+      c3DraftAttempted=false;reportSettingsOverride=null;printHeaderApplied=null;headerRevision=null;reportSettingsReadWarning="";draftRevision=null;draftControls();
     }
     const mode=status.storage_recovery_required?"Ripristino memoria":status.maintenance_hold&&owner==="NONE"?"Manutenzione":{USB_HOST:"Acquisizione",FIRMWARE:"Consultazione",NONE:"Memoria non disponibile",ERROR:"Errore memoria"}[field.owner]||"Stato sconosciuto";
     document.querySelector(".mode strong").textContent=mode;
@@ -873,9 +873,16 @@ consultTimerPanel.querySelector("#consult-timeout-save").onclick=async()=>{
   }catch(e){$("#consult-timeout-msg").textContent="Salvataggio non confermato: "+e.message;}
 };
 
-const brandingSettings=settingsSection("Personalizzazione aziendale","Nome laboratorio, posizione e logo aziendale. Tema configurabile non disponibile.");
+const brandingSettings=settingsSection("Personalizzazione aziendale","Nome laboratorio, modello documentale e logo aziendale. Il logo compare solo nella prima cella.");
 settingsFields(brandingSettings,["print-company"]);
 brandingSettings.append($("#print-logo").closest(".lab-files"));
+const headerPanel=document.createElement("section");headerPanel.className="field-settings-section";headerPanel.innerHTML='<h3>Intestazione del modello</h3><div id="header-actions"><button class="btn primary" type="button" id="device-header-save" disabled>Salva intestazione</button><p class="small muted" id="device-header-status">Valori del modello</p></div>';
+headerPanel.insertBefore($("#print-header-fields"),headerPanel.querySelector("#header-actions"));brandingSettings.append(headerPanel);
+let headerRevision=null,headerBusy=false;
+function headerControls(){const c3=c3Mode(),allowed=c3&&!!secureCsrf&&statusFresh()&&!headerBusy&&headerRevision!==null;headerPanel.querySelector("#header-actions").hidden=!c3;for(const id of printHeaderIds)$("#"+id).disabled=c3&&!allowed;$("#device-header-save").disabled=!allowed;}
+function headerApply(values){printHeaderApplied={...validatePrintHeader(values??printHeaderDefaults)};for(const id of printHeaderIds)$("#"+id).value=printHeaderApplied[id];}
+async function headerLoad(){if(!c3Mode()||headerBusy)return;headerBusy=true;headerControls();try{const res=await fieldFetch("/api/field/settings",{"X-Field-Header":"yes"}),rev=res.headers.get("X-Config-Revision"),values=await res.json();if(!rev||!(/^(none|[0-9a-f]{8})$/.test(rev)))throw Error("Revisione non valida");headerApply(values);headerRevision=rev;$("#device-header-status").textContent=values?"Intestazione caricata":"Intestazione predefinita";}catch(e){headerRevision=null;if(!printHeaderApplied)printHeaderApplied={...printHeaderDefaults};$("#device-header-status").textContent="Intestazione non verificata: "+e.message;}finally{headerBusy=false;headerControls();}}
+headerPanel.querySelector("#device-header-save").onclick=async()=>{if(headerBusy||!c3Mode()||!secureCsrf||!statusFresh()||headerRevision===null)return;let values;try{values=validatePrintHeader(printHeaderValues());}catch(e){$("#device-header-status").textContent=e.message;return;}headerBusy=true;headerControls();try{const res=await fetch("/api/field/settings",{method:"POST",cache:"no-store",headers:{"X-Field-Read":"yes",...testAdminHeaders(),"X-Field-Header":"yes","X-Field-Write":"report-header","X-Config-Revision":headerRevision,"Content-Type":"application/json"},body:JSON.stringify(values)});if(!res.ok)throw Error(res.status+" "+await res.text());const rev=res.headers.get("X-Config-Revision"),saved=validatePrintHeader(await res.json());if(!rev||printHeaderIds.some(id=>values[id]!==saved[id]))throw Error("Rilettura differente");headerApply(saved);headerRevision=rev;$("#device-header-status").textContent="Intestazione salvata";}catch(e){headerRevision=null;$("#device-header-status").textContent="Salvataggio non confermato: "+e.message;}finally{headerBusy=false;headerControls();}};
 const logoPanel=document.createElement("div");logoPanel.className="lab-fields";logoPanel.hidden=true;
 logoPanel.innerHTML='<img id="device-logo-preview" alt="Anteprima logo" hidden style="max-width:180px;max-height:90px;object-fit:contain;justify-self:start;background:white"><button id="device-logo-save" class="btn primary" type="button" disabled>Salva logo</button><small class="muted">Immagine JPEG ottimizzata automaticamente (max 256 px e 8 KiB), salvata nella flash del dispositivo.</small>';
 brandingSettings.append(logoPanel);
@@ -981,7 +988,7 @@ const reportOperatorAdmin=document.createElement("details");reportOperatorAdmin.
 reportOperatorAdmin.innerHTML='<summary>Anagrafica operatori</summary><div class="operator-admin-body"><p class="small muted">Associazioni sigla → nominativo. La sigla viene letta da ID operatore del CSV Hach. Salvare con la configurazione report.</p><div id="report-operator-rows"></div><button id="report-operator-add" class="btn secondary" type="button">Aggiungi operatore</button></div>';
 reportOperatorAdmin.querySelector("button").onclick=()=>{if($("#report-operator-rows").children.length<32)operatorDraftRow();else draftStatus("Massimo 32 operatori.", "warning");};
 reportSettings.append(reportOperatorAdmin);
-settingsFields(reportSettings,["print-date","print-signature"]);
+settingsFields(reportSettings,["print-signature"]);
 reportSettings.append(analytic);
 print.remove();
 const archiveNotice=document.createElement("p");archiveNotice.id="field-archive-unavailable";archiveNotice.className="small muted";
@@ -1282,7 +1289,7 @@ function secureUiSync(refresh=true){
   $("#lab-settings button[type=submit]").hidden=c3;
   $("#lab-settings > p.small").textContent=c3?"Parametri facoltativi. Salvare la configurazione per applicarli; senza criteri si mantiene il valore numerico originale.":"I parametri sono temporanei. NTU fissa. Applicare i valori di laboratorio prima di valutare i risultati.";
   $("#draft-help").textContent=c3?"Parametri facoltativi condivisi tra Strumento, Personalizzazione e Report Manager. Salvataggio persistente e applicazione automatica.":"Configurazione condivisa tra Strumento, Personalizzazione e Report Manager. Logo immagine, operatore e data report restano temporanei.";
-  draftControls();logoControls();
+  draftControls();logoControls();headerControls();
   // Adjust bounds in a valid order in both directions (DOM setters throw
   // if minLength exceeds the current maxLength).
   if(c3){credential.minLength=8;credential.maxLength=63;credential.removeAttribute("pattern");}

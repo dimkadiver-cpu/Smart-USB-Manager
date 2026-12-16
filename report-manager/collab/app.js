@@ -2,12 +2,23 @@
 const $=q=>document.querySelector(q);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const reason={MISSING_ID:"ID assente",INVALID_RESULT:"Valore assente/non valido",INVALID_UNIT:"Unità non NTU",HACH_ERROR:"Errore Hach",TIMESTAMP_UNVERIFIED:"Data/ora non verificata",HIGH:"Valore elevato",QC_OUT_OF_RANGE:"QC fuori limite",BELOW_LOQ:"Sotto LOQ"};
-const state={files:[],scope:"all",edits:new Map(),choices:{},excluded:new Set(),deleted:new Set(),copies:[],copySequence:0,range:null,report:null,drag:false,importing:false,epoch:0};
+const state={files:[],scope:"all",edits:new Map(),choices:{},excluded:new Set(),deleted:new Set(),copies:[],copySequence:0,notes:new Map(),range:null,report:null,drag:false,importing:false,epoch:0};
 const form=$("#lab-settings");
 // Only C3 uses confirmed device settings; standalone keeps the previous
 // explicit session configuration contract.
 let reportSettingsOverride=null;
 let reportSettingsReadWarning="";
+const printHeaderDefaults=Object.freeze({"header-org":"ARPA Veneto","header-title":"TORBIDITÀ NTU","header-method":"(Rif. APAT CNR IRSA 5040 Man 29 2003)","header-code":"MO042CTV rev. 1","header-issued":"Data emissione: 30.09.2025","header-effective":"Entrata in vigore: 01.10.2025"});
+const printHeaderIds=Object.keys(printHeaderDefaults);
+let printHeaderApplied=null;
+const printHeaderValues=()=>Object.fromEntries(printHeaderIds.map(id=>[id,$("#"+id).value]));
+function validatePrintHeader(values){
+  if(!values||Object.keys(values).length!==printHeaderIds.length||!printHeaderIds.every(id=>typeof values[id]==="string"&&new TextEncoder().encode(values[id]).length<=160&&!/[\x00-\x1f\x7f]/.test(values[id])))throw Error("Intestazione non valida (max 160 byte per campo)");
+  return values;
+}
+function analysisDate(timestamp){return timestamp?timestamp.date.split("-").reverse().join("/"):"";}
+function sessionSite(){return $("#session-site").value.trim()||String(reportValue("print-site")).trim();}
+function sessionSignature(){const v=$("#session-signature").value;return v===""?reportValue("print-signature"):v==="yes";}
 let reportOperatorChoice=null,reportOperatorMapped=false;
 const reportOperatorInput=$("#report-operator");
 const reportOperatorSelect=document.createElement("select");
@@ -76,7 +87,9 @@ function current(){
   const fs=filesInScope(),keys=new Set(fs.flatMap(f=>f.records.map(r=>r.key)));
   const copies=state.copies.filter(c=>keys.has(c.sourceKey));
   for(const c of copies)keys.add(c.key);
-  return buildReport(fs,settings(),{edits:[...state.edits.values()].filter(e=>keys.has(e.recordKey)),choices:state.choices,excluded:[...state.excluded],copies,deleted:[...state.deleted].filter(k=>keys.has(k))});
+  const report=buildReport(fs,settings(),{edits:[...state.edits.values()].filter(e=>keys.has(e.recordKey)),choices:state.choices,excluded:[...state.excluded],copies,deleted:[...state.deleted].filter(k=>keys.has(k))});
+  for(const row of report.rows)row.note=state.notes.get(row.selected.recordKey)||"";
+  return report;
 }
 function render(){
   closeRowMenu();state.report=null;let error="";
@@ -107,7 +120,7 @@ function render(){
       const label=(x.resultText||"vuota")+(when?" · "+when:"")+(by?" · "+by:"")+(!x.valid?" · non valida":"");
       return '<option value="'+esc(x.recordKey)+'" title="'+esc(x.source.fileKey+":"+x.source.line)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc(label)+'</option>';
     }).join("");
-    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td class="analysis-date" title="'+esc(c.source.timestamp?.time??"Data/ora non verificata")+'">'+esc(c.source.timestamp?c.source.timestamp.date.split("-").reverse().join("/"):"—")+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td><td class="row-actions"><button type="button" class="row-menu-trigger" data-row-menu="'+i+'" aria-label="Azioni per '+esc(r.id||"riga")+'" aria-haspopup="true" aria-expanded="false">⋮</button></td></tr>';
+    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td class="analysis-date" title="'+esc(c.source.timestamp?.time??"Data/ora non verificata")+'">'+esc(c.source.timestamp?c.source.timestamp.date.split("-").reverse().join("/"):"—")+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span><input class="report-note-editor" data-report-note="'+i+'" maxlength="160" aria-label="Nota report '+esc(r.id)+'" value="'+esc(r.note)+'" placeholder="Nota…"></td><td class="row-actions"><button type="button" class="row-menu-trigger" data-row-menu="'+i+'" aria-label="Azioni per '+esc(r.id||"riga")+'" aria-haspopup="true" aria-expanded="false">⋮</button></td></tr>';
   }).join("");
   $("#include-all").checked=valid.length>0&&valid.length===included.length;
   $("#include-all").indeterminate=included.length>0&&included.length!==valid.length;
@@ -119,7 +132,7 @@ function render(){
   $("#raw-files").innerHTML=state.files.map((f,i)=>'<tr><td>'+esc(f.fileKey)+'</td><td>'+f.records.length+'</td><td><button class="btn quiet" data-raw="'+i+'">Apri grezzo</button></td></tr>').join("");
   paintRange();
 }
-function resetEdits(){state.edits.clear();state.deleted.clear();state.copies=[];state.copySequence=0;clearSelections();reportOperatorChoice=null;if(reportOperatorMapped)reportOperatorInput.value="";}
+function resetEdits(){state.edits.clear();state.deleted.clear();state.copies=[];state.copySequence=0;state.notes.clear();$("#session-site").value="";$("#session-signature").value="";$("#show-report-date").checked=false;$("#print-date").value=localReportDate();clearSelections();reportOperatorChoice=null;if(reportOperatorMapped)reportOperatorInput.value="";}
 async function loadFiles(fileList){
   const token=++state.epoch;
   state.importing=true;
@@ -153,6 +166,7 @@ $("#test-settings").addEventListener("click",()=>{
 $("#include-all").addEventListener("change",e=>{for(const r of state.report.rows.filter(r=>r.valid)){if(e.target.checked)state.excluded.delete(r.key);else state.excluded.add(r.key);}render();});
 $("#report-body").addEventListener("change",e=>{
   const t=e.target,rows=state.report?.rows??[];
+  if(t.matches("[data-report-note]")){const r=rows[Number(t.dataset.reportNote)];if(!r)return;state.notes.set(r.selected.recordKey,t.value.trim());r.note=t.value.trim();return;}
   if(t.matches("[data-include]")){const r=rows[Number(t.dataset.include)];if(t.checked)state.excluded.delete(r.key);else state.excluded.add(r.key);render();}
   if(t.matches("[data-pick]")){const r=rows[Number(t.dataset.pick)];state.choices[r.key]=t.value;state.range=null;render();}
 });
@@ -185,7 +199,7 @@ rowMenu.addEventListener("click",async e=>{
     delete state.choices[row.key];state.excluded.delete(row.key);
   }else if(action==="duplicate"){
     if(report!==state.report||epoch!==state.epoch)return;
-    state.copies.push({key:"copy:"+ ++state.copySequence,sourceKey:row.copy?.sourceKey??row.selected.recordKey,id:row.id,ntu:row.selected.resultText});
+    const key="copy:"+ ++state.copySequence;state.copies.push({key,sourceKey:row.copy?.sourceKey??row.selected.recordKey,id:row.id,ntu:row.selected.resultText});if(row.note)state.notes.set(key,row.note);
   }else return;
   state.range=null;render();
   if(action==="duplicate"){
@@ -270,14 +284,15 @@ function closePrint(){
   $("#print-report").focus();
 }
 function renderPrint(){
-  const rows=finalRows(state.report),operator=$("#report-operator").value.trim();
+  const rows=finalRows(state.report).map(row=>({...row,note:state.notes.get(row.recordKey)||""})),operator=$("#report-operator").value.trim();
   if(!operator)throw Error("Specificare operatore report");
   if(!rows.length)throw Error("Nessun risultato incluso");
   if(printLogoPending)throw Error("Attendere il caricamento del logo");
   const val=id=>String(reportValue(id)).trim();
   const day=val("print-date");if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!$("#print-date").validity.valid)throw Error("Specificare data report");
   const applied=config(settings());
-  const meta={company:val("print-company"),site:val("print-site"),instrument:val("print-instrument"),asset:val("print-asset"),date:day.split("-").reverse().join("/"),operator,logoLayout:val("print-logo-layout")==="side"?"side":"above",signature:reportValue("print-signature"),loq:applied.loq?formatReportNumber(applied.loq,applied.decimals):null};
+  const meta={company:val("print-company"),site:sessionSite(),instrument:val("print-instrument"),asset:val("print-asset"),date:$("#show-report-date").checked?day.split("-").reverse().join("/"):"",operator,signature:sessionSignature(),loq:applied.loq?formatReportNumber(applied.loq,applied.decimals):null};
+  const h=validatePrintHeader(printHeaderApplied??printHeaderValues());
   if(!meta.company||!meta.instrument)throw Error("Specificare laboratorio e strumento");
   // Use only finalRows: exact displayed strings, chosen candidates, inclusion and order.
   const samples=rows.filter(r=>r.kind==="sample").length,qc=rows.length-samples;
@@ -285,14 +300,14 @@ function renderPrint(){
   area.replaceChildren();preview.hidden=false;$("#app").inert=true;
   function page(){
     const sheet=document.createElement("section");sheet.className="print-page";
-    sheet.innerHTML='<article class="print-content"><header class="print-header"><div class="print-lab'+(printLogo&&meta.logoLayout==="side"?" logo-side":"")+'">'+(printLogo?'<img class="print-logo" alt="Logo laboratorio" src="'+esc(printLogo)+'">':"")+'<div><strong>'+esc(meta.company)+'</strong><div>'+esc(meta.site)+'</div></div></div><h1>Torbidità</h1><div class="print-device"><strong>'+esc(meta.instrument)+'</strong>'+(meta.asset?'<div>Cespite: '+esc(meta.asset)+'</div>':"")+'</div></header><div class="print-meta"><span><strong>Data:</strong> '+esc(meta.date)+'</span><span><strong>Operatore:</strong> '+esc(meta.operator)+'</span></div><table class="print-table"><colgroup><col style="width:10mm"><col><col style="width:51mm"></colgroup><thead><tr><th>N.</th><th>ID campione</th><th>Torbidità (NTU)</th></tr></thead><tbody></tbody></table><footer class="print-footer"><div class="print-summary"><span>Campioni: <strong>'+samples+'</strong> · QC: <strong>'+qc+'</strong></span>'+(meta.loq!==null?'<span>LOQ: '+esc(meta.loq)+' NTU</span>':"")+'</div>'+(meta.signature?'<div class="print-signature">Firma operatore: <span></span></div>':"")+'<div class="print-bottom"><span>COLLAUDO — non valido come report operativo</span><span class="print-number">Pagina 999 di 999</span></div></footer></article>';
+    sheet.innerHTML='<article class="print-content"><header class="print-header"><div class="print-lab">'+(printLogo?'<img class="print-logo" alt="Logo aziendale" src="'+esc(printLogo)+'">':"")+'<strong>'+esc(h["header-org"])+'</strong></div><div class="print-title-cell"><h1>'+esc(h["header-title"])+'</h1><div>'+esc(h["header-method"])+'</div></div><div class="print-doc"><strong>'+esc(h["header-code"])+'</strong><div>'+esc(h["header-issued"])+'</div><div>'+esc(h["header-effective"])+'</div></div></header><div class="print-meta"><strong>'+esc(meta.company)+'</strong><div>'+esc(meta.instrument)+'</div><div>'+esc(meta.site)+'</div>'+(meta.date?'<div>Data report: '+esc(meta.date)+'</div>':"")+'</div><table class="print-table"><colgroup><col style="width:20%"><col style="width:25%"><col style="width:20%"><col></colgroup><thead><tr><th>DATA</th><th>N° LIMS</th><th>LETTURA NTU</th><th>NOTE</th></tr></thead><tbody></tbody></table><footer class="print-footer">'+(meta.asset?'<div class="print-asset">Cespite: '+esc(meta.asset)+'</div>':"")+'<div class="print-summary"><span>Campioni: <strong>'+samples+'</strong> · QC: <strong>'+qc+'</strong></span>'+(meta.loq!==null?'<span>LOQ: '+esc(meta.loq)+' NTU</span>':"")+'</div><div class="print-signoff"><strong>Operatore: '+esc(meta.operator)+'</strong>'+(meta.signature?'<div class="print-signature">Firma: <span></span></div>':"")+'</div><div class="print-bottom"><span>COLLAUDO — non valido come report operativo</span><span class="print-number">Pagina 999 di 999</span></div></footer></article>';
     area.append(sheet);return sheet;
   }
   const maxHeight=274*96/25.4; // 277 mm printable height minus 3 mm layout tolerance.
   let sheet=page(),body=sheet.querySelector("tbody");
   try{
     for(const [i,row] of rows.entries()){
-      const tr=document.createElement("tr");tr.innerHTML="<td>"+(i+1)+"</td><td>"+esc(row.id)+"</td><td>"+esc(row.ntu)+"</td>";
+      const tr=document.createElement("tr");tr.innerHTML="<td>"+esc(analysisDate(row.timestamp))+"</td><td>"+esc(row.id)+"</td><td>"+esc(row.ntu)+"</td><td>"+esc(row.note)+"</td>";
       body.append(tr);
       if(sheet.querySelector(".print-content").getBoundingClientRect().height>maxHeight){
         tr.remove();
@@ -304,7 +319,7 @@ function renderPrint(){
     const pages=[...area.querySelectorAll(".print-page")];
     pages.forEach((p,i)=>{
       p.querySelector(".print-number").textContent="Pagina "+(i+1)+" di "+pages.length;
-      if(i<pages.length-1){p.querySelector(".print-summary").remove();p.querySelector(".print-signature")?.remove();}
+      if(i<pages.length-1){p.querySelector(".print-summary").remove();p.querySelector(".print-signoff")?.remove();}
       p.classList.add("is-paginated");
     });
     $("#print-preview-scroll").scrollTop=0;$("#close-print").focus();

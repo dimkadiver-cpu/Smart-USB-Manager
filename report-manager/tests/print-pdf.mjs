@@ -21,7 +21,7 @@ try{
   const txt=run("pdftotext",["-layout",pdf,"-"]);
   for(let i=1;i<=n;i++){const id="SYN"+String(i).padStart(4,"0");if(txt.split(id).length!==2)throw Error("Missing/duplicate PDF ID "+id);}
   for(let i=1;i<=count;i++)if(!txt.includes("Pagina "+i+" di "+count))throw Error("Missing page number "+i);
-  if(!txt.includes("Torbidità")||!txt.includes("ASSET TEST")||!txt.includes("OPERATORE TEST"))throw Error("Missing PDF header");
+  if(!txt.includes("TORBIDITÀ NTU")||!txt.includes("ASSET TEST")||txt.split("OPERATORE TEST").length!==2||!txt.includes("01/01/2026"))throw Error("Missing PDF header");
   const bbox=run("pdftotext",["-bbox",pdf,"-"]);
   const left=[...bbox.matchAll(/<word xMin="([\d.]+)"/g)].map(m=>Number(m[1]));
   if(!left.length||Math.min(...left)<20*72/25.4-0.8)throw Error("Left margin violated: "+Math.min(...left));
