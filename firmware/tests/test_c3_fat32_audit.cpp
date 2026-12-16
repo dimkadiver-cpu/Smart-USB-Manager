@@ -35,7 +35,7 @@ struct Image {
         std::memcpy(out,im.at(n),512);return true;
     }
     Result check(){return verify({bytes.size()/512,reader,this});}
-    ProbeResult probe(){return inspect_clean({bytes.size()/512,reader,this});}
+    ProbeResult probe(bool marker=true){return inspect_clean({bytes.size()/512,reader,this},marker);}
     static void lfn(uint8_t *e,const char *name,const uint8_t *alias){
         const size_t n=std::strlen(name);const unsigned parts=unsigned((n+12)/13);
         uint8_t checksum=0;for(unsigned i=0;i<11;++i)checksum=uint8_t((checksum>>1)|((checksum&1u)<<7))+alias[i];
@@ -121,6 +121,12 @@ int main(){
     w16(longentry+1,0x00e9);assert(im.check()==Result::UNSUPPORTED);
     Image partitioned(2048);assert(partitioned.check()==Result::VERIFIED);
     partitioned.at(0)[466]=0x0c;assert(partitioned.check()==Result::UNSUPPORTED);
+    Image blank;
+    std::memset(blank.cluster(2),0,512);
+    for(uint32_t c=3;c<=5;++c)blank.fat(c,0);
+    const auto blank_probe=blank.probe(false);
+    assert(blank_probe.result==Result::VERIFIED&&!blank_probe.pc_marker&&!blank_probe.work_pending);
+    assert(blank.check()==Result::VERIFIED);
     Image clean;
     auto p=clean.probe();assert(p.result==Result::VERIFIED&&!p.pc_marker&&!p.work_pending);
     clean.fat(1,0x07ffffff);assert(clean.probe().result==Result::INCONSISTENT);clean.fat(1,0x0fffffff);
@@ -130,13 +136,13 @@ int main(){
     clean.fat(6,0x0fffffff);
     std::memcpy(clean.cluster(6),"SMARTUSB-C3-PC-TEST\n",20);
     p=clean.probe();assert(p.result==Result::VERIFIED&&p.pc_marker&&!p.work_pending);
-    // An ordinary clean-card probe must not read the legacy marker contents.
-    // Even an invalid marker chain is not a qualification check on this path;
-    // a full filesystem recovery audit still validates the allocation.
-    clean.fat(6,7);
-    auto normal=inspect_clean(clean.source(),false);
+    // A normal probe neither qualifies the card nor needs to read this file's
+    // contents; the restricted trial probe still requires its readback.
+    clean.broken=clean.base+Image::reserved+2*Image::fatsz+6-2;
+    auto normal=clean.probe(false);
     assert(normal.result==Result::VERIFIED&&!normal.pc_marker&&!normal.work_pending);
-    clean.fat(6,0x0fffffff);
+    assert(clean.probe(true).result==Result::IO_ERROR);
+    clean.broken=UINT32_MAX;
     clean.cluster(6)[0]='X';p=clean.probe();assert(p.result==Result::VERIFIED&&!p.pc_marker);
     clean.cluster(6)[0]='S';
     Image::entry(root+224,"SMARTU~1   ",0x10,7,0);
