@@ -454,10 +454,16 @@ const test=async function(csv,fieldMode){
       assert(settingsValue?.decimals==="3"&&settings().decimals===3,"C3 save applies confirmed values");
       assert(settingsValue.operators[0].code==="DN"&&reportOperators()[0].name==="Operatore Uno","C3 persistent operator map");
       const source={hachOperatorId:"DN",hachSampleId:"OTHER"};
-      assert(measurementOperator(source)==="Operatore Uno (DN)","operator resolved from Hach operator field");
+      assert(measurementOperator(source)==="Operatore Uno","operator resolved from Hach operator field, name only");
+      assert(measurementOperator({hachOperatorId:"OTHER"})==="Operatore non in anagrafica","unknown operator warning without alias");
       assert(measurementOperator({hachOperatorId:"",hachSampleId:"DN"})==="Operatore non indicato","sample ID never used as operator fallback");
       const picked=code=>({included:true,valid:true,selected:{source:{hachOperatorId:code}}});
       assert(suggestedReportOperator([picked("DN"),picked("DN")],reportOperators())==="DN","unambiguous report operator");
+      syncReportOperator([picked("DN")]);assert(reportOperatorSelect.value==="DN"&&reportOperatorSelect.selectedOptions[0].text==="Operatore Uno"&&reportOperatorInput.value==="Operatore Uno","name-only label with internal code preserved");
+      const savedOperators=reportSettingsOverride.operators;reportSettingsOverride.operators=[{code:"DN",name:"A. Rossi"},{code:"XX",name:"b.Verdi"}];
+      syncReportOperator([picked("DN")]);assert(measurementOperator(source)==="A. Rossi"&&reportOperatorSelect.selectedOptions[0].text==="A. Rossi"&&reportOperatorInput.value==="A. Rossi","exact configured spacing");
+      syncReportOperator([picked("XX")]);assert(reportOperatorInput.value==="b.Verdi"&&reportOperatorSelect.selectedOptions[0].text==="b.Verdi","exact configured capitalization");
+      reportSettingsOverride.operators=savedOperators;syncReportOperator([picked("DN")]);
       assert(suggestedReportOperator([picked("DN"),picked("OTHER")],reportOperators())===""&&suggestedReportOperator([picked("DN"),picked("")],reportOperators())==="","ambiguous or missing report operator");
       let duplicateRejected=false;try{validateReportOperators([{code:"DN",name:"Uno"},{code:"DN",name:"Due"}]);}catch{duplicateRejected=true;}
       assert(duplicateRejected,"duplicate aliases rejected");
