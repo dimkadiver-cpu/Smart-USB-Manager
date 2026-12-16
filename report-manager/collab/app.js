@@ -2,7 +2,7 @@
 const $=q=>document.querySelector(q);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const reason={MISSING_ID:"ID assente",INVALID_RESULT:"Valore assente/non valido",INVALID_UNIT:"Unità non NTU",HACH_ERROR:"Errore Hach",TIMESTAMP_UNVERIFIED:"Data/ora non verificata",HIGH:"Valore elevato",QC_OUT_OF_RANGE:"QC fuori limite",BELOW_LOQ:"Sotto LOQ"};
-const state={files:[],scope:"all",edits:new Map(),choices:{},excluded:new Set(),range:null,report:null,drag:false,importing:false,epoch:0};
+const state={files:[],scope:"all",edits:new Map(),choices:{},excluded:new Set(),deleted:new Set(),copies:[],copySequence:0,range:null,report:null,drag:false,importing:false,epoch:0};
 const form=$("#lab-settings");
 // Only C3 uses confirmed device settings; standalone keeps the previous
 // explicit session configuration contract.
@@ -74,10 +74,12 @@ function clearSelections(){state.choices={};state.excluded.clear();state.range=n
 function filesInScope(){return state.scope==="all"?state.files:state.files.filter(f=>f.fileKey===state.scope);}
 function current(){
   const fs=filesInScope(),keys=new Set(fs.flatMap(f=>f.records.map(r=>r.key)));
-  return buildReport(fs,settings(),{edits:[...state.edits.values()].filter(e=>keys.has(e.recordKey)),choices:state.choices,excluded:[...state.excluded]});
+  const copies=state.copies.filter(c=>keys.has(c.sourceKey));
+  for(const c of copies)keys.add(c.key);
+  return buildReport(fs,settings(),{edits:[...state.edits.values()].filter(e=>keys.has(e.recordKey)),choices:state.choices,excluded:[...state.excluded],copies,deleted:[...state.deleted].filter(k=>keys.has(k))});
 }
 function render(){
-  state.report=null;let error="";
+  closeRowMenu();state.report=null;let error="";
   try{if(state.files.length)state.report=current();}catch(e){error=e.message;}
   const report=state.report,rows=report?.rows??[],valid=rows.filter(r=>r.valid),included=rows.filter(r=>r.included);
   syncReportOperator(rows);
@@ -96,8 +98,8 @@ function render(){
     const c=r.selected, notes=[...c.reasons,...c.flags].map(x=>reason[x]||x);
     const measuredBy=measurementOperator(c.source);
     if(measuredBy)notes.push(measuredBy);
-    if(c.manualNtu)notes.push("NTU manuale");
-    if(state.edits.get(c.recordKey)?.id!==undefined)notes.push("ID modificato");
+    if(r.copy)notes.push("Riga duplicata");else if(c.manualNtu)notes.push("NTU manuale");
+    if(!r.copy&&state.edits.get(c.recordKey)?.id!==undefined)notes.push("ID modificato");
     const options=r.candidates.map(x=>{
       const ts=x.source.timestamp;
       const when=ts?ts.date.split("-").reverse().join("/")+" "+ts.time:"";
@@ -105,7 +107,7 @@ function render(){
       const label=(x.resultText||"vuota")+(when?" · "+when:"")+(by?" · "+by:"")+(!x.valid?" · non valida":"");
       return '<option value="'+esc(x.recordKey)+'" title="'+esc(x.source.fileKey+":"+x.source.line)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc(label)+'</option>';
     }).join("");
-    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td></tr>';
+    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td><td class="row-actions"><button type="button" class="row-menu-trigger" data-row-menu="'+i+'" aria-label="Azioni per '+esc(r.id||"riga")+'" aria-haspopup="true" aria-expanded="false">⋮</button></td></tr>';
   }).join("");
   $("#include-all").checked=valid.length>0&&valid.length===included.length;
   $("#include-all").indeterminate=included.length>0&&included.length!==valid.length;
@@ -117,7 +119,7 @@ function render(){
   $("#raw-files").innerHTML=state.files.map((f,i)=>'<tr><td>'+esc(f.fileKey)+'</td><td>'+f.records.length+'</td><td><button class="btn quiet" data-raw="'+i+'">Apri grezzo</button></td></tr>').join("");
   paintRange();
 }
-function resetEdits(){state.edits.clear();clearSelections();reportOperatorChoice=null;if(reportOperatorMapped)reportOperatorInput.value="";}
+function resetEdits(){state.edits.clear();state.deleted.clear();state.copies=[];state.copySequence=0;clearSelections();reportOperatorChoice=null;if(reportOperatorMapped)reportOperatorInput.value="";}
 async function loadFiles(fileList){
   const token=++state.epoch;
   state.importing=true;
@@ -154,6 +156,46 @@ $("#report-body").addEventListener("change",e=>{
   if(t.matches("[data-include]")){const r=rows[Number(t.dataset.include)];if(t.checked)state.excluded.delete(r.key);else state.excluded.add(r.key);render();}
   if(t.matches("[data-pick]")){const r=rows[Number(t.dataset.pick)];state.choices[r.key]=t.value;state.range=null;render();}
 });
+let rowActionConfirm=async text=>window.confirm(text),rowMenuAnchor=null,rowMenuRow=null,rowMenuReport=null;
+const rowMenu=document.createElement("div");rowMenu.id="measurement-row-menu";rowMenu.hidden=true;
+rowMenu.setAttribute("role","group");rowMenu.setAttribute("aria-label","Azioni misurazione");
+rowMenu.innerHTML='<button type="button" data-row-action="duplicate">Duplica</button><button type="button" data-row-action="delete" class="row-delete">Elimina</button>';
+$("#app").append(rowMenu);
+function closeRowMenu(restore=false){
+  if(rowMenuAnchor){rowMenuAnchor.setAttribute("aria-expanded","false");if(restore&&rowMenuAnchor.isConnected)rowMenuAnchor.focus();}
+  rowMenu.hidden=true;rowMenuAnchor=null;rowMenuRow=null;rowMenuReport=null;
+}
+$("#report-body").addEventListener("click",e=>{
+  const anchor=e.target.closest("[data-row-menu]");if(!anchor)return;
+  if(rowMenuAnchor===anchor){closeRowMenu(true);return;}
+  closeRowMenu();const report=state.report,row=report?.rows[Number(anchor.dataset.rowMenu)];if(!row)return;
+  rowMenuAnchor=anchor;rowMenuRow=row;rowMenuReport=report;anchor.setAttribute("aria-expanded","true");
+  rowMenu.hidden=false;const rect=anchor.getBoundingClientRect(),width=rowMenu.offsetWidth,height=rowMenu.offsetHeight;
+  rowMenu.style.left=Math.max(8,Math.min(innerWidth-width-8,rect.right-width))+"px";
+  rowMenu.style.top=Math.max(8,rect.bottom+height+6<=innerHeight?rect.bottom+4:rect.top-height-4)+"px";
+  rowMenu.querySelector("button").focus();
+});
+rowMenu.addEventListener("click",async e=>{
+  const action=e.target.closest("[data-row-action]")?.dataset.rowAction;if(!action||!rowMenuRow)return;
+  const row=rowMenuRow,report=rowMenuReport,epoch=state.epoch;closeRowMenu(true);
+  if(action==="delete"){
+    if(!await rowActionConfirm("Eliminare la riga "+(row.id||"senza ID")+" dal report? Il CSV originale non verrà cancellato."))return;
+    if(epoch!==state.epoch||report!==state.report)return;
+    for(const c of row.candidates)state.deleted.add(c.recordKey);
+    delete state.choices[row.key];state.excluded.delete(row.key);
+  }else if(action==="duplicate"){
+    if(report!==state.report||epoch!==state.epoch)return;
+    state.copies.push({key:"copy:"+ ++state.copySequence,sourceKey:row.copy?.sourceKey??row.selected.recordKey,id:row.id,ntu:row.selected.resultText});
+  }else return;
+  state.range=null;render();
+  if(action==="duplicate"){
+    const index=state.report?.rows.findIndex(r=>r.copy?.key==="copy:"+state.copySequence);
+    if(index>=0)$("#report-body [data-cell='"+index+",0']")?.focus();
+  }
+});
+document.addEventListener("pointerdown",e=>{if(!rowMenu.hidden&&!rowMenu.contains(e.target)&&!e.target.closest("[data-row-menu]"))closeRowMenu();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!rowMenu.hidden){e.preventDefault();closeRowMenu(true);}});
+window.addEventListener("resize",()=>closeRowMenu());window.addEventListener("scroll",()=>closeRowMenu(),true);
 $("#raw-files").addEventListener("click",e=>{
   const b=e.target.closest("[data-raw]");if(!b)return;
   const f=state.files[Number(b.dataset.raw)];
@@ -188,6 +230,7 @@ $("#report-body").addEventListener("dblclick",e=>{
   let cancelled=false;
   input.addEventListener("keydown",ev=>{if(ev.key==="Escape"){cancelled=true;ev.stopPropagation();input.blur();}if(ev.key==="Enter"){ev.preventDefault();input.blur();}});
   input.addEventListener("blur",()=>{if(!cancelled){
+    if(row.copy){const copy=state.copies.find(c=>c.key===row.copy.key);if(copy){if(c===0)copy.id=input.value.trim();else copy.ntu=input.value.trim();}state.range=null;render();return;}
     const ed={...(state.edits.get(selected.recordKey)||{recordKey:selected.recordKey})};
     if(c===0){ed.id=input.value.trim();if(ed.id!==row.id){clearSelections();message("ID modificato: scelte/inclusioni azzerate, verificare i gruppi.", "warning");}}
     else{ed.ntu=input.value.trim()||null;delete state.choices[row.key];}

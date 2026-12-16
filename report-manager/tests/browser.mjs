@@ -46,7 +46,7 @@ const test=async function(csv,fieldMode){
   assert(state.report.rows[0].display==="9.90","QC selected");assert(state.report.rows[1].display==="<0.10","LOQ");
   assert($("#report-body").rows.length===4,"DOM row count");
   let sampleNumber=0;for(const [i,row] of state.report.rows.entries()){
-    const tr=$("#report-body").rows[i];assert(tr.cells.length===6,"separate N°, readings and notes columns");
+    const tr=$("#report-body").rows[i];assert(tr.cells.length===7,"separate N°, readings, notes and row actions columns");
     const expected=row.kind==="sample"&&row.id?String(++sampleNumber):"";
     assert(tr.cells[1].textContent===expected,"sample-only numbering; QC and missing ID blank");
   }
@@ -64,6 +64,23 @@ const test=async function(csv,fieldMode){
   cancelledEditor.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
   assert(state.report.rows.some(r=>r.id==="002"&&r.valid)&&!state.report.rows.some(r=>r.id==="CANCELLED"),"Escape preserves committed ID");
   $("#report-operator").value="TEST";$("#report-operator").dispatchEvent(new Event("input"));renderPrint();assert($("#print-area").textContent.includes("TEST"),"print operator");assert($("#print-area").textContent.includes("COLLAUDO"),"print label");assert(!$("#print-preview").hidden&&$("#app").inert,"preview opens");assert($("#print-area .print-header h1").textContent==="Torbidità","header title");assert(JSON.stringify([...$("#print-area .print-table tbody").rows].map(tr=>[tr.cells[1].textContent,tr.cells[2].textContent]))===JSON.stringify(finalRows(state.report).map(row=>[row.id,row.ntu])),"print final rows only and exact values");assert([...$("#print-area .print-table tbody").rows].some(tr=>tr.cells[2].textContent==="<0.10"),"print LOQ exact");$("#close-print").click();assert($("#print-preview").hidden&&!$("#app").inert,"preview closes");
+  const beforeActions=state.report.corrections.length,oldConfirm=rowActionConfirm;
+  let rowIndex=state.report.rows.findIndex(r=>r.id==="001");
+  $("#report-body [data-row-menu='"+rowIndex+"']").click();assert(!rowMenu.hidden,"row menu opens");
+  $('[data-row-action="duplicate"]').click();
+  rowIndex=state.report.rows.findIndex(r=>r.copy);assert(rowIndex>=0&&state.report.rows[rowIndex].id==="001","copy independent even with identical ID");
+  $("#report-body [data-cell='"+rowIndex+",0']").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}));
+  const copiedEditor=$("#report-body .cell-editor");copiedEditor.value="COPY";copiedEditor.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+  assert(state.report.rows.some(r=>r.copy&&r.id==="COPY")&&state.report.corrections.length===beforeActions,"copy ID does not alter original corrections");
+  rowIndex=state.report.rows.findIndex(r=>r.id==="COPY");rowActionConfirm=async()=>false;
+  $("#report-body [data-row-menu='"+rowIndex+"']").click();$('[data-row-action="delete"]').click();await Promise.resolve();
+  assert(state.report.rows.some(r=>r.id==="COPY"),"cancel row deletion");
+  rowActionConfirm=async()=>true;$("#report-body [data-row-menu='"+rowIndex+"']").click();$('[data-row-action="delete"]').click();
+  await until(()=>!state.report.rows.some(r=>r.id==="COPY"));assert(!copyIncluded(state.report,"table").includes("COPY"),"deleted copy absent from export");
+  rowIndex=state.report.rows.findIndex(r=>r.id==="001");
+  $("#report-body [data-row-menu='"+rowIndex+"']").click();$('[data-row-action="delete"]').click();
+  await until(()=>!state.report.rows.some(r=>r.id==="001"));assert(state.report.counts.raw===5&&state.report.corrections.length===beforeActions,"delete source row preserves raw counts and corrections");
+  rowActionConfirm=oldConfirm;
   $("#raw-files [data-raw]").click();assert($("#raw-preview").textContent.includes("Commento:"),"raw inspection");
   await loadFiles([new File(["bad"],"invalid.csv")]);assert(state.files.length===1&&$("#message").textContent.includes("rifiutata"),"atomic invalid import");
   await loadFiles([new File([csv],"a.csv"),new File([csv],"b.csv")]);assert($("#copy-table").disabled&&state.report.issues.length>0,"multi-file unresolved block");

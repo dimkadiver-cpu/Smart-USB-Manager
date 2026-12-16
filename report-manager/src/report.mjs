@@ -91,10 +91,22 @@ export function buildReport(files,input,options={}){
     if(Object.hasOwn(edit,"ntu")&&edit.ntu!==null&&typeof edit.ntu!=="string")throw new Error("Manual NTU must be decimal text or null");
     edits.set(edit.recordKey,edit);
   }
-  for(const source of allRecords){
+  // Copies belong to the elaborated dataset only. The real source stays
+  // immutable and retains its date/operator; synthetic keys cannot enter corrections.
+  const sourceByKey=new Map(allRecords.filter(r=>readingKeys.has(r.key)).map(r=>[r.key,r]));
+  const copies=new Map();
+  for(const copy of options.copies||[]){
+    if(typeof copy.key!=="string"||!copy.key.startsWith("copy:")||readingKeys.has(copy.key)||copies.has(copy.key)||
+       !sourceByKey.has(copy.sourceKey)||typeof copy.id!=="string"||typeof copy.ntu!=="string")throw Error("Invalid or stale report copy");
+    copies.set(copy.key,copy);
+  }
+  const sources=[...allRecords,...[...copies.values()].map(copy=>({...sourceByKey.get(copy.sourceKey),key:copy.key,sampleId:copy.id.trim(),resultRaw:copy.ntu}))];
+  const deleted=new Set(options.deleted||[]);
+  for(const key of deleted)if(!readingKeys.has(key)&&!copies.has(key))throw Error("Stale deleted record");
+  for(const source of sources){
     if(source.logType!=="Reading Log"){otherRecords.push(source);continue;}
     const edit=edits.get(source.key)||{},id=Object.hasOwn(edit,"id")?edit.id.trim():source.sampleId;
-    if(Object.hasOwn(edit,"id")&&edit.id!==source.commentRaw)corrections.push({recordKey:source.key,fileKey:source.fileKey,recordIndex:source.recordIndex,expectedComment:source.commentRaw,newComment:edit.id});
+    if(!copies.has(source.key)&&Object.hasOwn(edit,"id")&&edit.id!==source.commentRaw)corrections.push({recordKey:source.key,fileKey:source.fileKey,recordIndex:source.recordIndex,expectedComment:source.commentRaw,newComment:edit.id});
     const kind=cfg.qc10.id&&id===cfg.qc10.id?"qc10":cfg.qc02.id&&id===cfg.qc02.id?"qc02":"sample";
     const raw=Object.hasOwn(edit,"ntu")?(edit.ntu??""):source.resultRaw;
     const value=decimal(raw),reasons=[];
@@ -111,18 +123,20 @@ export function buildReport(files,input,options={}){
       if(kind!=="sample"){const q=cfg[kind];if((q.min&&compare(value,q.min)<0)||(q.max&&compare(value,q.max)>0))flags.push("QC_OUT_OF_RANGE");}
     }
     if(!source.timestamp)flags.push("TIMESTAMP_UNVERIFIED");
-    const candidate={recordKey:source.key,source,id,kind,resultText:raw,display,valid,reasons,flags,manualNtu:Object.hasOwn(edit,"ntu")};
-    const key=JSON.stringify(id?["id",id]:["missing",source.key]);
-    if(!groups.has(key))groups.set(key,{key,id,kind,candidates:[],originalIndex:groups.size});
+    const candidate={recordKey:source.key,source,id,kind,resultText:raw,display,valid,reasons,flags,manualNtu:copies.has(source.key)||Object.hasOwn(edit,"ntu")};
+    const key=JSON.stringify(copies.has(source.key)?["copy",source.key]:id?["id",id]:["missing",source.key]);
+    if(!groups.has(key))groups.set(key,{key,id,kind,candidates:[],originalIndex:groups.size,...(copies.has(source.key)?{copy:copies.get(source.key)}:{})});
     groups.get(key).candidates.push(candidate);
   }
   if(otherRecords.length)issues.push({code:"UNSUPPORTED_LOG_TYPE",count:otherRecords.length});
   const choices=new Map(Object.entries(options.choices||{})),excluded=new Set(options.excluded||[]);
   for(const key of [...choices.keys(),...excluded])if(!groups.has(key))throw new Error("Stale group selection");
-  const rows=[...groups.values()].map(g=>{
-    const candidates=g.candidates,valid=candidates.filter(c=>c.valid);
-    const filesSeen=new Set(candidates.map(c=>c.source.fileKey)),dates=new Set(candidates.map(c=>c.source.timestamp?.date??null));
-    if(candidates.length>1&&(filesSeen.size>1||dates.size>1||dates.has(null)))issues.push({code:"DUPLICATE_SCOPE_UNCONFIRMED",groupKey:g.key});
+  const rows=[...groups.values()].flatMap(g=>{
+    // Preserve original duplicate-scope checks even when rows are removed.
+    const all=g.candidates,filesSeen=new Set(all.map(c=>c.source.fileKey)),dates=new Set(all.map(c=>c.source.timestamp?.date??null));
+    if(all.length>1&&(filesSeen.size>1||dates.size>1||dates.has(null)))issues.push({code:"DUPLICATE_SCOPE_UNCONFIRMED",groupKey:g.key});
+    const candidates=all.filter(c=>!deleted.has(c.recordKey)),valid=candidates.filter(c=>c.valid);
+    if(!candidates.length)return [];
     let selected=valid[0]||candidates[0];
     if(g.kind==="qc10"&&cfg.qc10.target&&valid.length){
       for(const c of valid.slice(1))if(compare(distance(decimal(c.resultText),cfg.qc10.target),distance(decimal(selected.resultText),cfg.qc10.target))<0)selected=c;
@@ -130,7 +144,7 @@ export function buildReport(files,input,options={}){
     if(choices.has(g.key)){
       const choice=valid.find(c=>c.recordKey===choices.get(g.key));if(!choice)throw new Error("Invalid or stale candidate choice");selected=choice;
     }
-    return {...g,selected,valid:selected.valid,included:selected.valid&&!excluded.has(g.key),display:selected.display};
+    return [{...g,candidates,selected,valid:selected.valid,included:selected.valid&&!excluded.has(g.key),display:selected.display}];
   });
   if(cfg.order==="id")rows.sort((a,b)=>a.valid!==b.valid?(a.valid?-1:1):!a.valid?a.originalIndex-b.originalIndex:naturalId(a.id,b.id)||a.originalIndex-b.originalIndex);
   return {rows,otherRecords,issues,corrections,warnings:cfg.warnings||[],counts:{raw:allRecords.length,readings:readingKeys.size,other:otherRecords.length,samples:rows.filter(r=>r.kind==="sample"&&r.valid).length,qc:rows.filter(r=>r.kind!=="sample"&&r.valid).length,anomalies:rows.filter(r=>!r.valid).length,included:rows.filter(r=>r.included).length}};

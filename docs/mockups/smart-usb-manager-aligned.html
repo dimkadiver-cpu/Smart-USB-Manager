@@ -85,6 +85,7 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
 .print-page.is-paginated .print-content>header,.print-page.is-paginated .print-meta,.print-page.is-paginated .print-table{flex-shrink:0}
 .print-page.is-paginated .print-footer{flex:1;display:flex;flex-direction:column}
 .print-page.is-paginated .print-bottom{margin-top:auto}
+#report-grid .row-actions{text-align:center;padding:0 2px} .row-menu-trigger{border:0;background:transparent;color:inherit;font-size:23px;line-height:1;width:36px;height:34px;border-radius:5px;cursor:pointer} .row-menu-trigger:hover,.row-menu-trigger:focus-visible{background:var(--surface2)} #measurement-row-menu{position:fixed;z-index:2000;min-width:132px;padding:4px;background:var(--surface,#fff);color:var(--text,#18232e);border:1px solid var(--line,#c9d0d8);border-radius:8px;box-shadow:0 4px 16px #0002} #measurement-row-menu button{display:block;width:100%;text-align:left;padding:9px 12px;border:0;border-radius:4px;background:transparent;color:inherit;cursor:pointer} #measurement-row-menu button:hover,#measurement-row-menu button:focus-visible{background:var(--surface2,#eee)} #measurement-row-menu .row-delete{color:#b42318}
 @page{size:A4 portrait;margin:10mm 10mm 10mm 20mm}
 @media print{
  html,body{background:white!important;color:#111!important;margin:0!important;padding:0!important;min-height:0!important;height:auto!important;overflow:visible!important}
@@ -115,7 +116,7 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
 <section class="card lab-card"><div class="card-head"><div><h3>Risultati elaborati</h3><p id="file-summary" class="muted small"></p></div><button id="print-report" class="btn secondary" disabled>Stampa / PDF</button></div>
 <div class="report-tools"><label class="grow">File da elaborare<select id="scope"><option value="all">Tutti i CSV</option></select></label><label>Ordinamento<select id="report-order"><option value="original">Ordine originale</option><option value="id">ID crescente</option></select></label><label>Operatore report<input id="report-operator" placeholder="Indicare operatore"></label></div>
 <div id="issues" role="alert" class="lab-error" hidden></div>
-<div class="table-wrap"><table class="report-grid" id="report-grid" aria-label="Risultati elaborati"><colgroup><col style="width:38px"><col style="width:45px"><col style="width:23%"><col style="width:16%"><col style="width:27%"><col></colgroup><thead><tr><th><input type="checkbox" id="include-all" aria-label="Includi tutti i validi"></th><th>N°</th><th data-col="0" tabindex="0">ID campione</th><th data-col="1" tabindex="0">Risultato (NTU)</th><th>Misure</th><th>Note</th></tr></thead><tbody id="report-body"></tbody></table></div>
+<div class="table-wrap"><table class="report-grid" id="report-grid" aria-label="Risultati elaborati"><colgroup><col style="width:38px"><col style="width:45px"><col style="width:23%"><col style="width:16%"><col style="width:27%"><col><col style="width:44px"></colgroup><thead><tr><th><input type="checkbox" id="include-all" aria-label="Includi tutti i validi"></th><th>N°</th><th data-col="0" tabindex="0">ID campione</th><th data-col="1" tabindex="0">Risultato (NTU)</th><th>Misure</th><th>Note</th><th aria-label="Azioni"></th></tr></thead><tbody id="report-body"></tbody></table></div>
 <div class="report-foot"><div><strong id="included">0 risultati inclusi</strong><p class="muted small">Click / trascina · Ctrl+C · doppio click per modificare</p></div><div class="inline-actions"><button id="copy-results" class="btn secondary">Copia risultati</button><button id="copy-table" class="btn quiet">Copia tabella</button></div></div></section>
 <details class="card report-source"><summary>CSV originali — sola lettura</summary><div class="table-wrap"><table><thead><tr><th>Nome file</th><th>Record</th><th>Azioni</th></tr></thead><tbody id="raw-files"></tbody></table></div><div id="raw-preview"></div></details>
 </main>
@@ -387,10 +388,22 @@ function buildReport(files,input,options={}){
     if(Object.hasOwn(edit,"ntu")&&edit.ntu!==null&&typeof edit.ntu!=="string")throw new Error("Manual NTU must be decimal text or null");
     edits.set(edit.recordKey,edit);
   }
-  for(const source of allRecords){
+  // Copies belong to the elaborated dataset only. The real source stays
+  // immutable and retains its date/operator; synthetic keys cannot enter corrections.
+  const sourceByKey=new Map(allRecords.filter(r=>readingKeys.has(r.key)).map(r=>[r.key,r]));
+  const copies=new Map();
+  for(const copy of options.copies||[]){
+    if(typeof copy.key!=="string"||!copy.key.startsWith("copy:")||readingKeys.has(copy.key)||copies.has(copy.key)||
+       !sourceByKey.has(copy.sourceKey)||typeof copy.id!=="string"||typeof copy.ntu!=="string")throw Error("Invalid or stale report copy");
+    copies.set(copy.key,copy);
+  }
+  const sources=[...allRecords,...[...copies.values()].map(copy=>({...sourceByKey.get(copy.sourceKey),key:copy.key,sampleId:copy.id.trim(),resultRaw:copy.ntu}))];
+  const deleted=new Set(options.deleted||[]);
+  for(const key of deleted)if(!readingKeys.has(key)&&!copies.has(key))throw Error("Stale deleted record");
+  for(const source of sources){
     if(source.logType!=="Reading Log"){otherRecords.push(source);continue;}
     const edit=edits.get(source.key)||{},id=Object.hasOwn(edit,"id")?edit.id.trim():source.sampleId;
-    if(Object.hasOwn(edit,"id")&&edit.id!==source.commentRaw)corrections.push({recordKey:source.key,fileKey:source.fileKey,recordIndex:source.recordIndex,expectedComment:source.commentRaw,newComment:edit.id});
+    if(!copies.has(source.key)&&Object.hasOwn(edit,"id")&&edit.id!==source.commentRaw)corrections.push({recordKey:source.key,fileKey:source.fileKey,recordIndex:source.recordIndex,expectedComment:source.commentRaw,newComment:edit.id});
     const kind=cfg.qc10.id&&id===cfg.qc10.id?"qc10":cfg.qc02.id&&id===cfg.qc02.id?"qc02":"sample";
     const raw=Object.hasOwn(edit,"ntu")?(edit.ntu??""):source.resultRaw;
     const value=decimal(raw),reasons=[];
@@ -407,18 +420,20 @@ function buildReport(files,input,options={}){
       if(kind!=="sample"){const q=cfg[kind];if((q.min&&compare(value,q.min)<0)||(q.max&&compare(value,q.max)>0))flags.push("QC_OUT_OF_RANGE");}
     }
     if(!source.timestamp)flags.push("TIMESTAMP_UNVERIFIED");
-    const candidate={recordKey:source.key,source,id,kind,resultText:raw,display,valid,reasons,flags,manualNtu:Object.hasOwn(edit,"ntu")};
-    const key=JSON.stringify(id?["id",id]:["missing",source.key]);
-    if(!groups.has(key))groups.set(key,{key,id,kind,candidates:[],originalIndex:groups.size});
+    const candidate={recordKey:source.key,source,id,kind,resultText:raw,display,valid,reasons,flags,manualNtu:copies.has(source.key)||Object.hasOwn(edit,"ntu")};
+    const key=JSON.stringify(copies.has(source.key)?["copy",source.key]:id?["id",id]:["missing",source.key]);
+    if(!groups.has(key))groups.set(key,{key,id,kind,candidates:[],originalIndex:groups.size,...(copies.has(source.key)?{copy:copies.get(source.key)}:{})});
     groups.get(key).candidates.push(candidate);
   }
   if(otherRecords.length)issues.push({code:"UNSUPPORTED_LOG_TYPE",count:otherRecords.length});
   const choices=new Map(Object.entries(options.choices||{})),excluded=new Set(options.excluded||[]);
   for(const key of [...choices.keys(),...excluded])if(!groups.has(key))throw new Error("Stale group selection");
-  const rows=[...groups.values()].map(g=>{
-    const candidates=g.candidates,valid=candidates.filter(c=>c.valid);
-    const filesSeen=new Set(candidates.map(c=>c.source.fileKey)),dates=new Set(candidates.map(c=>c.source.timestamp?.date??null));
-    if(candidates.length>1&&(filesSeen.size>1||dates.size>1||dates.has(null)))issues.push({code:"DUPLICATE_SCOPE_UNCONFIRMED",groupKey:g.key});
+  const rows=[...groups.values()].flatMap(g=>{
+    // Preserve original duplicate-scope checks even when rows are removed.
+    const all=g.candidates,filesSeen=new Set(all.map(c=>c.source.fileKey)),dates=new Set(all.map(c=>c.source.timestamp?.date??null));
+    if(all.length>1&&(filesSeen.size>1||dates.size>1||dates.has(null)))issues.push({code:"DUPLICATE_SCOPE_UNCONFIRMED",groupKey:g.key});
+    const candidates=all.filter(c=>!deleted.has(c.recordKey)),valid=candidates.filter(c=>c.valid);
+    if(!candidates.length)return [];
     let selected=valid[0]||candidates[0];
     if(g.kind==="qc10"&&cfg.qc10.target&&valid.length){
       for(const c of valid.slice(1))if(compare(distance(decimal(c.resultText),cfg.qc10.target),distance(decimal(selected.resultText),cfg.qc10.target))<0)selected=c;
@@ -426,7 +441,7 @@ function buildReport(files,input,options={}){
     if(choices.has(g.key)){
       const choice=valid.find(c=>c.recordKey===choices.get(g.key));if(!choice)throw new Error("Invalid or stale candidate choice");selected=choice;
     }
-    return {...g,selected,valid:selected.valid,included:selected.valid&&!excluded.has(g.key),display:selected.display};
+    return [{...g,candidates,selected,valid:selected.valid,included:selected.valid&&!excluded.has(g.key),display:selected.display}];
   });
   if(cfg.order==="id")rows.sort((a,b)=>a.valid!==b.valid?(a.valid?-1:1):!a.valid?a.originalIndex-b.originalIndex:naturalId(a.id,b.id)||a.originalIndex-b.originalIndex);
   return {rows,otherRecords,issues,corrections,warnings:cfg.warnings||[],counts:{raw:allRecords.length,readings:readingKeys.size,other:otherRecords.length,samples:rows.filter(r=>r.kind==="sample"&&r.valid).length,qc:rows.filter(r=>r.kind!=="sample"&&r.valid).length,anomalies:rows.filter(r=>!r.valid).length,included:rows.filter(r=>r.included).length}};
@@ -607,7 +622,7 @@ function correctRawIds({fileKey,originalBytes,currentBytes,corrections}){
 const $=q=>document.querySelector(q);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const reason={MISSING_ID:"ID assente",INVALID_RESULT:"Valore assente/non valido",INVALID_UNIT:"Unità non NTU",HACH_ERROR:"Errore Hach",TIMESTAMP_UNVERIFIED:"Data/ora non verificata",HIGH:"Valore elevato",QC_OUT_OF_RANGE:"QC fuori limite",BELOW_LOQ:"Sotto LOQ"};
-const state={files:[],scope:"all",edits:new Map(),choices:{},excluded:new Set(),range:null,report:null,drag:false,importing:false,epoch:0};
+const state={files:[],scope:"all",edits:new Map(),choices:{},excluded:new Set(),deleted:new Set(),copies:[],copySequence:0,range:null,report:null,drag:false,importing:false,epoch:0};
 const form=$("#lab-settings");
 // Only C3 uses confirmed device settings; standalone keeps the previous
 // explicit session configuration contract.
@@ -679,10 +694,12 @@ function clearSelections(){state.choices={};state.excluded.clear();state.range=n
 function filesInScope(){return state.scope==="all"?state.files:state.files.filter(f=>f.fileKey===state.scope);}
 function current(){
   const fs=filesInScope(),keys=new Set(fs.flatMap(f=>f.records.map(r=>r.key)));
-  return buildReport(fs,settings(),{edits:[...state.edits.values()].filter(e=>keys.has(e.recordKey)),choices:state.choices,excluded:[...state.excluded]});
+  const copies=state.copies.filter(c=>keys.has(c.sourceKey));
+  for(const c of copies)keys.add(c.key);
+  return buildReport(fs,settings(),{edits:[...state.edits.values()].filter(e=>keys.has(e.recordKey)),choices:state.choices,excluded:[...state.excluded],copies,deleted:[...state.deleted].filter(k=>keys.has(k))});
 }
 function render(){
-  state.report=null;let error="";
+  closeRowMenu();state.report=null;let error="";
   try{if(state.files.length)state.report=current();}catch(e){error=e.message;}
   const report=state.report,rows=report?.rows??[],valid=rows.filter(r=>r.valid),included=rows.filter(r=>r.included);
   syncReportOperator(rows);
@@ -701,8 +718,8 @@ function render(){
     const c=r.selected, notes=[...c.reasons,...c.flags].map(x=>reason[x]||x);
     const measuredBy=measurementOperator(c.source);
     if(measuredBy)notes.push(measuredBy);
-    if(c.manualNtu)notes.push("NTU manuale");
-    if(state.edits.get(c.recordKey)?.id!==undefined)notes.push("ID modificato");
+    if(r.copy)notes.push("Riga duplicata");else if(c.manualNtu)notes.push("NTU manuale");
+    if(!r.copy&&state.edits.get(c.recordKey)?.id!==undefined)notes.push("ID modificato");
     const options=r.candidates.map(x=>{
       const ts=x.source.timestamp;
       const when=ts?ts.date.split("-").reverse().join("/")+" "+ts.time:"";
@@ -710,7 +727,7 @@ function render(){
       const label=(x.resultText||"vuota")+(when?" · "+when:"")+(by?" · "+by:"")+(!x.valid?" · non valida":"");
       return '<option value="'+esc(x.recordKey)+'" title="'+esc(x.source.fileKey+":"+x.source.line)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc(label)+'</option>';
     }).join("");
-    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td></tr>';
+    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td><td class="row-actions"><button type="button" class="row-menu-trigger" data-row-menu="'+i+'" aria-label="Azioni per '+esc(r.id||"riga")+'" aria-haspopup="true" aria-expanded="false">⋮</button></td></tr>';
   }).join("");
   $("#include-all").checked=valid.length>0&&valid.length===included.length;
   $("#include-all").indeterminate=included.length>0&&included.length!==valid.length;
@@ -722,7 +739,7 @@ function render(){
   $("#raw-files").innerHTML=state.files.map((f,i)=>'<tr><td>'+esc(f.fileKey)+'</td><td>'+f.records.length+'</td><td><button class="btn quiet" data-raw="'+i+'">Apri grezzo</button></td></tr>').join("");
   paintRange();
 }
-function resetEdits(){state.edits.clear();clearSelections();reportOperatorChoice=null;if(reportOperatorMapped)reportOperatorInput.value="";}
+function resetEdits(){state.edits.clear();state.deleted.clear();state.copies=[];state.copySequence=0;clearSelections();reportOperatorChoice=null;if(reportOperatorMapped)reportOperatorInput.value="";}
 async function loadFiles(fileList){
   const token=++state.epoch;
   state.importing=true;
@@ -759,6 +776,46 @@ $("#report-body").addEventListener("change",e=>{
   if(t.matches("[data-include]")){const r=rows[Number(t.dataset.include)];if(t.checked)state.excluded.delete(r.key);else state.excluded.add(r.key);render();}
   if(t.matches("[data-pick]")){const r=rows[Number(t.dataset.pick)];state.choices[r.key]=t.value;state.range=null;render();}
 });
+let rowActionConfirm=async text=>window.confirm(text),rowMenuAnchor=null,rowMenuRow=null,rowMenuReport=null;
+const rowMenu=document.createElement("div");rowMenu.id="measurement-row-menu";rowMenu.hidden=true;
+rowMenu.setAttribute("role","group");rowMenu.setAttribute("aria-label","Azioni misurazione");
+rowMenu.innerHTML='<button type="button" data-row-action="duplicate">Duplica</button><button type="button" data-row-action="delete" class="row-delete">Elimina</button>';
+$("#app").append(rowMenu);
+function closeRowMenu(restore=false){
+  if(rowMenuAnchor){rowMenuAnchor.setAttribute("aria-expanded","false");if(restore&&rowMenuAnchor.isConnected)rowMenuAnchor.focus();}
+  rowMenu.hidden=true;rowMenuAnchor=null;rowMenuRow=null;rowMenuReport=null;
+}
+$("#report-body").addEventListener("click",e=>{
+  const anchor=e.target.closest("[data-row-menu]");if(!anchor)return;
+  if(rowMenuAnchor===anchor){closeRowMenu(true);return;}
+  closeRowMenu();const report=state.report,row=report?.rows[Number(anchor.dataset.rowMenu)];if(!row)return;
+  rowMenuAnchor=anchor;rowMenuRow=row;rowMenuReport=report;anchor.setAttribute("aria-expanded","true");
+  rowMenu.hidden=false;const rect=anchor.getBoundingClientRect(),width=rowMenu.offsetWidth,height=rowMenu.offsetHeight;
+  rowMenu.style.left=Math.max(8,Math.min(innerWidth-width-8,rect.right-width))+"px";
+  rowMenu.style.top=Math.max(8,rect.bottom+height+6<=innerHeight?rect.bottom+4:rect.top-height-4)+"px";
+  rowMenu.querySelector("button").focus();
+});
+rowMenu.addEventListener("click",async e=>{
+  const action=e.target.closest("[data-row-action]")?.dataset.rowAction;if(!action||!rowMenuRow)return;
+  const row=rowMenuRow,report=rowMenuReport,epoch=state.epoch;closeRowMenu(true);
+  if(action==="delete"){
+    if(!await rowActionConfirm("Eliminare la riga "+(row.id||"senza ID")+" dal report? Il CSV originale non verrà cancellato."))return;
+    if(epoch!==state.epoch||report!==state.report)return;
+    for(const c of row.candidates)state.deleted.add(c.recordKey);
+    delete state.choices[row.key];state.excluded.delete(row.key);
+  }else if(action==="duplicate"){
+    if(report!==state.report||epoch!==state.epoch)return;
+    state.copies.push({key:"copy:"+ ++state.copySequence,sourceKey:row.copy?.sourceKey??row.selected.recordKey,id:row.id,ntu:row.selected.resultText});
+  }else return;
+  state.range=null;render();
+  if(action==="duplicate"){
+    const index=state.report?.rows.findIndex(r=>r.copy?.key==="copy:"+state.copySequence);
+    if(index>=0)$("#report-body [data-cell='"+index+",0']")?.focus();
+  }
+});
+document.addEventListener("pointerdown",e=>{if(!rowMenu.hidden&&!rowMenu.contains(e.target)&&!e.target.closest("[data-row-menu]"))closeRowMenu();});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!rowMenu.hidden){e.preventDefault();closeRowMenu(true);}});
+window.addEventListener("resize",()=>closeRowMenu());window.addEventListener("scroll",()=>closeRowMenu(),true);
 $("#raw-files").addEventListener("click",e=>{
   const b=e.target.closest("[data-raw]");if(!b)return;
   const f=state.files[Number(b.dataset.raw)];
@@ -793,6 +850,7 @@ $("#report-body").addEventListener("dblclick",e=>{
   let cancelled=false;
   input.addEventListener("keydown",ev=>{if(ev.key==="Escape"){cancelled=true;ev.stopPropagation();input.blur();}if(ev.key==="Enter"){ev.preventDefault();input.blur();}});
   input.addEventListener("blur",()=>{if(!cancelled){
+    if(row.copy){const copy=state.copies.find(c=>c.key===row.copy.key);if(copy){if(c===0)copy.id=input.value.trim();else copy.ntu=input.value.trim();}state.range=null;render();return;}
     const ed={...(state.edits.get(selected.recordKey)||{recordKey:selected.recordKey})};
     if(c===0){ed.id=input.value.trim();if(ed.id!==row.id){clearSelections();message("ID modificato: scelte/inclusioni azzerate, verificare i gruppi.", "warning");}}
     else{ed.ntu=input.value.trim()||null;delete state.choices[row.key];}
@@ -1016,6 +1074,7 @@ function operationAsk(message,{title="Conferma operazione",month=null,date=null,
   return new Promise(resolve=>{operationResolve=resolve;operationDialog.showModal();(date!==null||month!==null?input:notice?$("#field-operation-accept"):$("#field-operation-cancel")).focus();});
 }
 async function appConfirm(message){return (await operationAsk(message))===true;}
+rowActionConfirm=appConfirm;
 function appMonth(message,value){return operationAsk(message,{title:"Mese di archiviazione",month:value,accept:"Continua"});}
 
 const fieldIcons={

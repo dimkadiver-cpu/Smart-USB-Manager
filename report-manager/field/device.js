@@ -36,6 +36,7 @@ function operationAsk(message,{title="Conferma operazione",month=null,date=null,
   return new Promise(resolve=>{operationResolve=resolve;operationDialog.showModal();(date!==null||month!==null?input:notice?$("#field-operation-accept"):$("#field-operation-cancel")).focus();});
 }
 async function appConfirm(message){return (await operationAsk(message))===true;}
+rowActionConfirm=appConfirm;
 function appMonth(message,value){return operationAsk(message,{title:"Mese di archiviazione",month:value,accept:"Continua"});}
 
 const fieldIcons={

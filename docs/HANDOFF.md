@@ -1,3 +1,7 @@
+## 16/12/2026 — Menu righe elaborato implementato (CI da verificare)
+
+Menu ⋮ nella tabella con Elimina confermato e Duplica indipendente; riferimento sorgente mantenuto, ID/NTU della copia non generano correzioni grezze, contatori/output da righe elaborate; correzioni ID reali, anomalie strutturali e blocchi di scope originali mantenuti. Nuova importazione azzera le modifiche locali. Test core/browser aggiunti, mockup allineato. Logo ancora da implementare. Nessuna build firmata/flash.
+
 ## 16/12/2026 — Rifiniture Report Manager prima della prossima build firmata
 
 - QC: richiesta confermata di non mostrare «QC10/QC02: criteri parziali, applicati solo quelli disponibili». Rimosso soltanto questo avviso dal core C3 e mockup; min/max/target facoltativi restano indipendenti, errori di configurazione, ID non configurato, altri avvisi e segnalazioni QC fuori limite restano. Nessuna modifica alla logica di scelta: verificato che QC10 con target sceglie la distanza assoluta minima sui valori validi non arrotondati, prima misura in caso di parità; senza target prima valida; scelta manuale prevalente. Aggiunti test core e browser con target salvato e riletto. CI da verificare.

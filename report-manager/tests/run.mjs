@@ -67,6 +67,16 @@ async function runTests(){
     eq(buildReport([f],{...cfg,qc10:{id:"QC_10"}}).rows[0].selected.resultText,"9.5");
     throws(()=>buildReport([f],{...cfg,qc10:{...cfg.qc10,max:"9"}}),"target fuori");
   });
+  test("row delete and independent copies affect all elaborated output but not original corrections",()=>{
+    const f=file([{id:"A",value:"0.5"},{id:"A",value:"0.8"},{id:"B",value:"0.4"}]);const before=JSON.stringify(f);
+    const copies=[{key:"copy:1",sourceKey:f.records[0].key,id:"C",ntu:"1.2"},{key:"copy:2",sourceKey:f.records[0].key,id:"A",ntu:"0.5"}];
+    const r=buildReport([f],settings,{copies,deleted:[f.records[0].key,f.records[1].key],edits:[{recordKey:f.records[2].key,id:"B2"}]});
+    eq(r.rows.map(x=>x.id),["B2","C","A"]);eq(r.counts.raw,3);eq(r.counts.samples,3);eq(r.corrections.length,1);eq(r.corrections[0].newComment,"B2");
+    eq(copyIncluded(r,"table"),"B2\t0.40\nC\t1.20\nA\t0.50");eq(JSON.stringify(f),before);
+    const x=buildReport([f],settings,{copies,deleted:["copy:1"]});eq(x.rows.length,3);eq(x.corrections,[]);
+    eq(finalRows(x).find(z=>z.recordKey==="copy:2").timestamp,f.records[0].timestamp);
+    ok(serializeCumulative(r,{operator:"TEST",reportDate:"2026-12-07",site:"",asset:""}).includes(";C;1.20;"));
+  });
   test("TSV control characters rejected in ID, no injected rows",()=>{const r=report([{id:"A\tB"}]);throws(()=>copyIncluded(r,"table"),"TSV");});
   test("synthetic 31-record profile matches observed cardinalities",()=>{const rows=[...["9.4","10.9","9.8"].map(value=>({id:"QC_10",value})),{id:"QC_02",value:"0.18"},...Array.from({length:21},(_,i)=>({id:`SYN${String(i+1).padStart(3,"0")}`,value:"0.123"})),{id:"SYN001",value:"0.321"},...Array.from({length:5},()=>({id:"",operator:"TEST"}))];const r=report(rows);eq(r.counts,{raw:31,readings:31,other:0,samples:21,qc:2,anomalies:5,included:23});eq(r.rows.length,28);});
   const meta={operator:"REPORT_OP",reportDate:"2026-12-07",site:"LAB",asset:"TURB-001"};
