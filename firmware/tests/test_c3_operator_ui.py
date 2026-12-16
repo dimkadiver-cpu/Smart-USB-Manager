@@ -21,7 +21,8 @@ for path in ('/api/consult','/api/return','/api/field/list','/api/field/file','/
 assert '"X-Field-Revision":field.status.revision' in src
 assert '"X-OTA-PC-Ejected":"yes"' in src
 assert "store.save_smb(next,true)" in Path("main/field_smb.inc").read_text()
-assert '"/api/field/close-test"' in setup and '"/api/field/close-test"' in src
+assert '"/api/field/close-test"' in setup  # legacy admin test route, not ordinary UI
+assert 'fetch("/api/operator/close"' in src and 'fetch(operator?"/api/operator/close":"/api/field/close-test"' not in src
 assert 'test_marker("/sd",Mode::PC_WORKFLOW)' in routes
 assert 'field_return_command()' in routes
 assert 'c3_operator_tokens.consume' in routes
@@ -141,3 +142,14 @@ assert 'c3_pc_qualified' in prepare and 'Owner::USB_HOST' in prepare and 'storag
 assert 'before.operator_pc_ready' in src and 'memory.operator_pc_ready' in src
 assert 'if(!secureFirmware.can_begin||secureFirmware.phase!=="IDLE"||secureFirmware.lease)' in src
 print("PASS operator map and qualified OTA preparation contracts (static)")
+
+# A live consultation is not a storage recovery. Persisted guard is unchanged.
+assert 'recovery_required=c3_split_storage_pending()&&!live_consultation' in routes
+assert 'fat_card&&runtime_pc_ejected&&!ownership.failed()' in routes
+assert 'recovery_required?"true":"false",c3_storage_recovery_result' in routes
+# Normal C3 commands never fall back to admin; missing eligibility is a local rejection.
+command = src[src.index("async function fieldCommand("):src.index('$("#field-consult").addEventListener')]
+assert 'if(!field.status.operator_pc_ready)' in command
+assert 'if(c3Mode())' in command and 'else headers={...headers,...testAdminHeaders()}' in command
+assert 'sent?"Esito non confermato: ":"Comando non inviato: "' in command
+print("PASS recovery status and operator-only C3 command contract (static)")
