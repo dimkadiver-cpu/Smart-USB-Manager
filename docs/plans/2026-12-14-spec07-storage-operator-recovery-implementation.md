@@ -88,3 +88,8 @@ Review successiva: commit `35087c3` e `fb092eb` (recovery VALID/ACK e prova copp
 
 
 Aggiornamento dopo prova fisica A: sostituita la strategia di collaudo precedente. Vedi ultima sezione [HANDOFF](../HANDOFF.md) e commit 1571bd6/4aa7893/38f2795. B corregge limite geometria e permette TRIAL_PC_ONLY pre-accettazione sul predecessore esatto A; nessun rollback applicativo verso A, dato difetto SD grande. Prova bidirezionale successiva B→C→B solo dopo collaudo e manifest B. Verifica fisica e CI ultimo commit ancora aperte. Non formattare SD 123 GB.
+
+
+## Stato candidato operativo — 16/12/2026
+
+Implementato su richiesta dell'operatore il percorso ordinario senza marker o qualificazione della microSD, con host-idle acknowledgement separato dall'espulsione Windows, timer/close/recovery indipendenti dal marker, FAT32 vuota e cartelle assenti gestite senza preparazione. Commit `d79275b` e test `ae6dae5`. Test native PASS e Report Manager PASS; build firmware completa e collaudo fisico ancora da verificare. Vedere [HANDOFF](../HANDOFF.md) per evidenze, CI, modalità OTA e checklist fisica. Il gate TL2310 non è dichiarato superato: implementazione del candidato autorizzata ora, prova controllata prima dell'impiego con dati insostituibili. I marker restano confinati ai percorsi diagnostici isolati e alla prova OTA PC_TEST_ONLY storica; nessuna dipendenza nel firmware accettato in operatività normale. Backup automatico non prerequisito, protezioni storico remoto invariate. Nessun merge, release o installazione eseguiti.
