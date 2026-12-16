@@ -134,6 +134,7 @@ inline bool names(const string &dir,vector<string> &out,size_t limit=MAX_FILES,b
     std::sort(out.begin(),out.end());return good;
 }
 struct Item{string source,destination;};
+// PC_WORKFLOW is the historical name of the normal local transaction format.
 enum class Mode { FIELD_TEST, PC_WORKFLOW };
 struct FileEdits { string name; std::vector<smartusb::c3::RawEdit> edits; };
 using Corrections=vector<FileEdits>;
@@ -327,7 +328,7 @@ inline const char *run(const string &root,const string &job,const string &month,
                        const c3::ClosureDate *accepted=nullptr,
                        bool (*accepted_checkpoint)(void *)=nullptr,void *checkpoint_context=nullptr){
     if(trace)trace("VALIDATING_TRANSACTION");
-    if(!test_marker(root,mode))return "TEST_MARKER_REQUIRED";
+    if(mode==Mode::FIELD_TEST&&!test_marker(root,mode))return "TEST_MARKER_REQUIRED";
     if(mode==Mode::PC_WORKFLOW&&!absent(cleanup_marker(root)))return "CLEANUP_PENDING";
     if(accepted&&(mode!=Mode::PC_WORKFLOW||!c3::valid_closure_date(*accepted,month.c_str())))
         return "INVALID_CLOSURE_DATE";
@@ -486,7 +487,8 @@ inline bool load_corrections(const string &work,Corrections &out){
 }
 struct PendingJob{string root,job;Mode mode=Mode::FIELD_TEST;};
 // Full bounded inspection of both work directories precedes any replay.
-// Refuse unprepared or malformed work, multiple pending jobs and missing markers.
+// Refuse unprepared/malformed work and multiple pending jobs. Only isolated
+// FIELD_TEST replay requires its disposable-test marker.
 inline bool find_pending(const string &root,Mode mode,vector<PendingJob> &out){
     const string jobs=work_root(root,mode);
     DIR *d=opendir(jobs.c_str());
@@ -506,7 +508,7 @@ inline bool find_pending(const string &root,Mode mode,vector<PendingJob> &out){
         }
         // PC DONE before cleanup is not "no work": re-verify the published
         // outputs against the staged plan before removing temporary copies.
-        if(!out.empty()||!test_marker(root,mode)){good=false;break;}
+        if(!out.empty()||(mode==Mode::FIELD_TEST&&!test_marker(root,mode))){good=false;break;}
         out.push_back({root,n,mode});
     }
     if(closedir(d)!=0)good=false;
@@ -547,7 +549,6 @@ inline bool cleanup_entries(const string &work,vector<string> &files,vector<stri
 inline bool finish_pc_cleanup(const string &root,bool (*stop)(int)=nullptr){
     const string marker=cleanup_marker(root);
     if(absent(marker))return true;
-    if(!test_marker(root,Mode::PC_WORKFLOW))return false;
     string data;
     if(!small(marker,data,32)||data.size()!=18||data.compare(0,9,"C3CLEAN1\t")||
        data.back()!='\n')return false;
@@ -576,8 +577,7 @@ inline bool finish_pc_cleanup(const string &root,bool (*stop)(int)=nullptr){
 inline bool cleanup_completed_pc(const string &root,const string &job,const string &month,
                                   const string &payload,const Corrections &edits,
                                   bool (*stop)(int)=nullptr){
-    if(!test_marker(root,Mode::PC_WORKFLOW)||!valid_job(job)||
-       !all_work_safe(root))return false;
+    if(!valid_job(job)||!all_work_safe(root))return false;
     const string work=work_root(root,Mode::PC_WORKFLOW)+"/"+job;
     string done;
     if(!small(work+"/done",done,16)||done!="DONE\n"||
@@ -589,8 +589,6 @@ inline bool cleanup_completed_pc(const string &root,const string &job,const stri
 }
 inline const char *recover_pc_work(const string &root,
     bool (*archive_checkpoint)(const string &,const string &,void *)=nullptr,void *context=nullptr){
-    if(!test_marker(root,Mode::PC_WORKFLOW)&&!test_marker(root+"/FieldTest",Mode::FIELD_TEST))
-        return "TEST_MARKER_REQUIRED";
     if(!finish_pc_cleanup(root))return "CLEANUP_RECOVERY_BLOCKED";
     vector<PendingJob> pending;
     if(!find_pending(root+"/FieldTest",Mode::FIELD_TEST,pending)||

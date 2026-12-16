@@ -30,7 +30,8 @@ assert 'c3_active_operator_request' in routes
 assert '"X-C3-Operator":data.challenge' in src
 for path in ('/api/operator/consult','/api/operator/return','/api/operator/close','/api/operator/challenge'):
     assert f'"{path}"' in setup and f'"{path}"' in src
-assert 'ownership.owner()==Owner::USB_HOST?c3_pc_qualified:' in routes
+assert 'ownership.owner()==Owner::USB_HOST?(!c3_trial_pc_only()||c3_trial_marker):' in routes
+assert 'ownership.owner()==Owner::FIRMWARE&&fat_card&&runtime_consult_released' in routes
 assert 'c3_same_card' not in routes
 api = Path("main/field_api.inc").read_text()
 assert '"scope=archive-months"' in api and 'field_one_month(s,query+20)' in api
@@ -138,14 +139,15 @@ assert 'measurementOperator' in Path("../report-manager/collab/app.js").read_tex
 # OTA preparation only grants existing qualified-PC handoff, never staging.
 ota_src=Path("main/probe_ota.inc").read_text()
 prepare=ota_src.split('const bool prepare=',1)[1].split(';',1)[0]
-assert 'c3_pc_qualified' in prepare and 'Owner::USB_HOST' in prepare and 'storage_boot_allowed' in prepare and 'BootInterlock::RELEASED' in prepare
+assert 'c3_pc_qualified' not in prepare and 'c3_trial_marker' not in prepare
+assert 'Owner::USB_HOST' in prepare and 'storage_boot_allowed' in prepare and 'BootInterlock::RELEASED' in prepare
 assert 'before.operator_pc_ready' in src and 'memory.operator_pc_ready' in src
 assert 'if(!secureFirmware.can_begin||secureFirmware.phase!=="IDLE"||secureFirmware.lease)' in src
 print("PASS operator map and qualified OTA preparation contracts (static)")
 
 # A live consultation is not a storage recovery. Persisted guard is unchanged.
 assert 'recovery_required=c3_split_storage_pending()&&!live_consultation' in routes
-assert 'fat_card&&runtime_pc_ejected&&!ownership.failed()' in routes
+assert 'fat_card&&runtime_consult_released&&!ownership.failed()' in routes
 assert 'recovery_required?"true":"false",c3_storage_recovery_result' in routes
 # Normal C3 commands never fall back to admin; missing eligibility is a local rejection.
 command = src[src.index("async function fieldCommand("):src.index('$("#field-consult").addEventListener')]
@@ -153,3 +155,15 @@ assert 'if(!field.status.operator_pc_ready)' in command
 assert 'if(c3Mode())' in command and 'else headers={...headers,...testAdminHeaders()}' in command
 assert 'sent?"Esito non confermato: ":"Comando non inviato: "' in command
 print("PASS recovery status and operator-only C3 command contract (static)")
+
+# Markerless normal workflow: ordinary host acknowledgement is distinct from Windows eject.
+assert 'header_is(req,"X-C3-Host-Ready","yes")' in main
+assert 'runtime_pc_ejected=pc_ejected' in main and 'runtime_consult_released=true' in main
+assert 'restricted_trial&&(!pc_ejected||!c3_trial_marker)' in main
+assert 'inspect_clean({uint64_t(card.csd.capacity),c3_audit_read,&reader},c3_trial_pc_only())' in main
+assert 'c3_trial_pc_only()&&!test_marker("/sd",Mode::PC_WORKFLOW)' in routes
+assert 'c3_trial_pc_only()&&ownership.owner()==Owner::FIRMWARE' in routes
+assert 'closeTest.hidden=!c3Mode()||!consulting' in src
+assert 'if(field.loading||field.commanding||field.owner!=="FIRMWARE"||!field.status?.operator_pc_ready)return;' in src
+assert 'pcTest?{"X-PoC-Host-Ejected":"yes"}:{"X-C3-Host-Ready":"yes"}' in src
+print("PASS marker-independent ordinary storage/consultation/close UI contract (static)")

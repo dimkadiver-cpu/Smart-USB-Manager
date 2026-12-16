@@ -148,7 +148,8 @@ const test=async function(csv,fieldMode){
   $("#tab-measurements").click();assert(!$("#measurements-view").hidden,"measurements restored");
   if(fieldMode){
     let remoteOwner="USB_HOST",settingsValue=null,settingsRev="none",remoteRev="a123",reads=0,remoteSecure=false,secureLogin=false,remoteC3=false,c3LoginObserved=false,c3Timeout=0;
-    let remoteQualified=false,closeRequests=0,otaFixture=null,releaseClock=false,statusUnavailable=false;
+    let remoteQualified=false,remoteMarker=false,closeRequests=0,otaFixture=null,releaseClock=false,statusUnavailable=false;
+    let ordinaryConsults=0,ordinaryReturns=0;
     let otaHandoffCalls=0,rejectOtaHandoff=false;
     let manualComplete=null,pullCount=0,monitorUnavailable=false;
     const versionA="ota-l1-c3-123456789abc",versionB="ota-l1-c3-fedcba987654",versionPull="ota-l1-c3-0123456789ab";
@@ -168,7 +169,7 @@ const test=async function(csv,fieldMode){
     globalThis.fetch=async (url,options={})=>{
       const headers=new Headers(options.headers);
       if(url==="/api/status"&&statusUnavailable)return new Response("",{status:503});
-      if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true,secure_admin:remoteSecure,c3_http:remoteC3,maintenance_hold:remoteSecure&&remoteOwner==="NONE",revision:remoteRev,operator_pc_ready:remoteQualified,pc_workflow:remoteQualified&&remoteOwner==="FIRMWARE",clock_ready:false,backup_history_known:true,backup_through:"2026-11"});
+      if(url==="/api/status")return json({owner:remoteOwner,busy:false,error:false,heap_free:240000,experimental_handoff:true,ap_active:true,secure_admin:remoteSecure,c3_http:remoteC3,maintenance_hold:remoteSecure&&remoteOwner==="NONE",revision:remoteRev,operator_pc_ready:remoteQualified,pc_workflow:remoteMarker&&remoteOwner==="FIRMWARE",pc_trial_only:false,clock_ready:false,backup_history_known:true,backup_through:"2026-11"});
       if(url==="/api/c3/challenge"){
         assert(remoteC3&&headers.get("X-C3-Request")==="yes","C3 challenge");
         return json({configured:true,challenge:"c".repeat(64),hostname:"smartusb-test"});
@@ -291,15 +292,24 @@ const test=async function(csv,fieldMode){
         return json({challenge:"d".repeat(64)});
       }
       if(url==="/api/operator/consult"){
-        assert(remoteQualified&&secureLogin&&remoteOwner==="USB_HOST"&&headers.get("X-C3-Operator")==="d".repeat(64)&&headers.get("X-Field-Revision")===remoteRev&&headers.get("X-PoC-Host-Ejected")==="yes","OTA internal qualified PC handoff");
+        assert(remoteQualified&&remoteOwner==="USB_HOST"&&headers.get("X-C3-Operator")==="d".repeat(64)&&headers.get("X-Field-Revision")===remoteRev,"operator consult token and revision");
+        if(headers.get("X-C3-Host-Ready")==="yes"){
+          assert(!secureLogin&&!remoteMarker&&!headers.has("X-CSRF-Token")&&!headers.has("X-PoC-Host-Ejected"),"markerless ordinary consultation, no admin or fake PC eject");
+          ordinaryConsults++;remoteOwner="FIRMWARE";remoteRev="a124";return new Response("FAT mounted");
+        }
+        assert(secureLogin&&headers.get("X-PoC-Host-Ejected")==="yes","OTA internal PC safe eject");
         otaHandoffCalls++;
         if(rejectOtaHandoff)return new Response("Release not verified",{status:409});
         remoteOwner="FIRMWARE";remoteRev="a124";
         Object.assign(otaFixture,{can_prepare:false,can_begin:true});
         return new Response("FAT mounted");
       }
+      if(url==="/api/operator/return"){
+        assert(remoteQualified&&remoteOwner==="FIRMWARE"&&!secureLogin&&!remoteMarker&&headers.get("X-C3-Operator")==="d".repeat(64)&&headers.get("X-Field-Revision")===remoteRev&&!headers.has("X-CSRF-Token"),"markerless return without admin");
+        ordinaryReturns++;remoteOwner="USB_HOST";return new Response("MSC restored");
+      }
       if(url==="/api/operator/close"){
-        assert(remoteQualified&&!secureLogin&&headers.get("X-C3-Operator")==="d".repeat(64)&&!headers.has("X-CSRF-Token"),"operator closure without admin");
+        assert(remoteQualified&&!remoteMarker&&!secureLogin&&headers.get("X-C3-Operator")==="d".repeat(64)&&!headers.has("X-CSRF-Token"),"markerless operator closure without admin");
         assert(headers.get("X-Field-Revision")===remoteRev,"current closure revision");
         const body=JSON.parse(options.body);
         assert(body.month==="2026-12"&&body.closureDate==="2026-12-13"&&body.dateConfirmed===true&&body.sources[0].name==="test.csv","confirmed date and sources");
@@ -615,9 +625,21 @@ const test=async function(csv,fieldMode){
       assert(otaCalls.at(-1)==="restore","restore action selects only verified server target");
       $("#field-settings-close").click();
       otaFixture=null;
-      // Qualified local operator, no NTP, no admin cookie. One date/closure
-      // confirmation; an explicit pre-admission rejection allows re-entry.
-      remoteQualified=true;remoteOwner="FIRMWARE";await fieldRefresh();
+      // New blank FAT32 card: marker absent, no admin session, normal consult
+      // and return. Empty logger/archives are normal, not a failure.
+      const savedLogger=entries.logger;entries.logger=[];
+      remoteQualified=true;remoteMarker=false;remoteOwner="USB_HOST";await fieldRefresh();
+      await fieldCommand("/api/consult",{"X-C3-Host-Ready":"yes"});
+      await until(()=>field.owner==="FIRMWARE"&&!field.loading&&field.revision===remoteRev);
+      assert(ordinaryConsults===1&&!field.status.pc_workflow&&state.files.length===0&&closeTest.disabled,"blank card: consultation allowed, no spurious close");
+      await fieldCommand("/api/return",{"X-PoC-Command":"return"});await until(()=>field.owner==="USB_HOST");
+      assert(ordinaryReturns===1,"empty card returns to acquisition without login");
+      entries.logger=savedLogger;
+      // First real CSV: ordinary operator, no NTP, no admin, no marker.
+      await fieldCommand("/api/consult",{"X-C3-Host-Ready":"yes"});
+      await until(()=>field.owner==="FIRMWARE");
+      assert(ordinaryConsults===2&&!field.status.pc_workflow,"markerless first acquisition can be consulted");
+      // One date/closure confirmation; explicit pre-admission rejection allows re-entry.
       await until(()=>!field.loading&&!closeTest.disabled&&field.revision===remoteRev);
       // The previous test removed the map; the real UI intentionally requires
       // manual operator entry instead of retaining a removed operator's name.

@@ -346,10 +346,10 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     begin=begin||offline_begin;
     const bool terminal=d!=D::REBOOT_SELECTED&&c3_trial_terminal_slot();
     if(d!=D::REBOOT_SELECTED)begin=begin&&terminal;
-    // Preparation is NOT staging permission. The existing qualified-PC
-    // consultation route must still verify revision, ejection and ownership.
+    // Preparation is NOT staging permission. Explicit PC safe eject and the
+    // consultation route still verify revision and ownership, without SD qualification.
     const bool prepare=sta&&!lease&&d==D::READY&&state==M::IDLE&&terminal&&
-        runtime_storage_allowed&&c3_pc_qualified&&ownership.owner()==Owner::USB_HOST&&
+        runtime_storage_allowed&&ownership.owner()==Owner::USB_HOST&&
         !ownership.busy()&&!ownership.failed()&&
         smartusb::InterlockNvs::read()==smartusb::BootInterlock::RELEASED&&
         smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read());
@@ -725,9 +725,9 @@ static esp_err_t probe_ota_release(httpd_req_t *req){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     if(!c3_trial_release_verified())
         return probe_reject(req,"409 Conflict","OTA_TRIAL_OPEN_OR_INVALID; HOLD retained");
-    if(!probe_header(req,"X-OTA-PC-Ejected","yes")||
+    if((pc_trial&&!probe_header(req,"X-OTA-PC-Ejected","yes"))||
        !smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read()))
-        return probe_reject(req,"409 Conflict","Explicit disposable PC-test authorization and clean guard required");
+        return probe_reject(req,"409 Conflict","Clean guard and restricted trial authorization required");
     {
         smartusb::c3::fat32::ProbeResult probe{};
         if(!c3_inspect_offline(false,probe)||probe.work_pending||(pc_trial&&!probe.pc_marker))
@@ -747,7 +747,7 @@ static esp_err_t probe_ota_release(httpd_req_t *req){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     c3_monitor_note_release();
 #endif
-    return probe_reply(req,"200 OK","MSC available; verify on authorized PC");
+    return probe_reply(req,"200 OK","MSC available; verify acquisition on the connected host");
 }
 #endif
 static void probe_ota_deadline_task(void *){

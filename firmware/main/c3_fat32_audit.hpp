@@ -6,7 +6,7 @@
 #include <memory>
 #include <new>
 
-// Conservative read-only FAT32 structural auditor for disposable PC media.
+// Conservative read-only FAT32 structural auditor.
 // Not a filesystem repair utility or a proof of file content authenticity.
 // Unsupported layout, damaged/dirty flags, allocation ambiguity, IO/resource
 // limits all mean "no automatic recovery". Never format or write sectors.
@@ -32,8 +32,9 @@ class Auditor {
 public:
     explicit Auditor(Source s):source_(s){}
     // Limited clean-path inspection: actual FAT32 geometry, clean flags,
-    // marker content and transaction directories. Not a complete FAT audit.
-    ProbeResult probe(){
+    // transaction directories; optionally inspect the legacy restricted OTA trial
+    // marker. Ordinary cards never need to open that file. Not a full FAT audit.
+    ProbeResult probe(bool inspect_pc_marker=true){
         read_limit_=max_probe_reads;
         if(!source_.read||!source_.sectors||source_.sectors>0xffffffffull)return {Result::UNSUPPORTED,false,false};
         if(!geometry())return {result_,false,false};
@@ -42,7 +43,7 @@ public:
         if(first!=(0x0fffff00u|media_)||second!=0x0fffffffu)return {Result::INCONSISTENT,false,false};
         Entry marker,work,cleanup,field;
         if(!scan(root_,0,[&](const char *a,const char *n,const Entry &e){
-            return capture(a,n,e,"C3-PC-TEST.txt",marker)&&capture(a,n,e,".smartusb-work",work)&&
+            return (!inspect_pc_marker||capture(a,n,e,"C3-PC-TEST.txt",marker))&&capture(a,n,e,".smartusb-work",work)&&
                 capture(a,n,e,".smartusb-cleanup",cleanup)&&capture(a,n,e,"FieldTest",field);
         }))return {result_,false,false};
         bool marked=false;
@@ -429,5 +430,5 @@ private:
     }
 };
 inline Result verify(Source s){Auditor auditor(s);return auditor.run();}
-inline ProbeResult inspect_clean(Source s){Auditor auditor(s);return auditor.probe();}
+inline ProbeResult inspect_clean(Source s,bool inspect_pc_marker=true){Auditor auditor(s);return auditor.probe(inspect_pc_marker);}
 }

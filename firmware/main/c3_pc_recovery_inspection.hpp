@@ -11,7 +11,7 @@ struct PcRecoveryPlan {
 inline PcRecoveryPlan inspect_pc_recovery(const std::string &root){
     using namespace smartusb::archive_test;
     if(pc_work_reconciled(root))return {RecoveryWork::NO_PENDING,{}};
-    if(!test_marker(root,Mode::PC_WORKFLOW)||!safe_to_return(root+"/FieldTest/work"))return {};
+    if(!safe_to_return(root+"/FieldTest/work"))return {};
     const auto jobs=work_root(root,Mode::PC_WORKFLOW);
     const auto marker=cleanup_marker(root);
     if(!absent(marker)){

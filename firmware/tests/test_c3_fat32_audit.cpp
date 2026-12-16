@@ -130,6 +130,13 @@ int main(){
     clean.fat(6,0x0fffffff);
     std::memcpy(clean.cluster(6),"SMARTUSB-C3-PC-TEST\n",20);
     p=clean.probe();assert(p.result==Result::VERIFIED&&p.pc_marker&&!p.work_pending);
+    // An ordinary clean-card probe must not read the legacy marker contents.
+    // Even an invalid marker chain is not a qualification check on this path;
+    // a full filesystem recovery audit still validates the allocation.
+    clean.fat(6,7);
+    auto normal=inspect_clean(clean.source(),false);
+    assert(normal.result==Result::VERIFIED&&!normal.pc_marker&&!normal.work_pending);
+    clean.fat(6,0x0fffffff);
     clean.cluster(6)[0]='X';p=clean.probe();assert(p.result==Result::VERIFIED&&!p.pc_marker);
     clean.cluster(6)[0]='S';
     Image::entry(root+224,"SMARTU~1   ",0x10,7,0);

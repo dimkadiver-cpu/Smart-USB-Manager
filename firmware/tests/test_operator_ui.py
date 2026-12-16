@@ -8,7 +8,7 @@ assert 'technicalOriginal.querySelector(".lab-files").append($("#test-settings")
 assert 'authBar.append(keyLabel)' in src
 assert 'fieldPill("backup","Non operativo","neutral")' in src
 assert 'Solo PC e SD di prova: espulsione sicura Windows già completata? Non usare sul TL2310.' in src
-assert 'consultazione TL2310 non validata' in src
+assert 'completare il salvataggio delle misure' in src
 assert 'field.owner!=="USB_HOST"||status.busy||!status.experimental_handoff||field.loading' in src
 assert 'X-PoC-Host-Ejected' in src and 'X-Test-Admin' in src
 assert '["Report Manager","table",[reportSettings]]' in src
@@ -41,7 +41,7 @@ assert 'fieldMsg("CSV caricati.", "success",automatic)' in src
 assert 'field.owner!=="FIRMWARE"||field.status?.busy' in src
 assert 'field-months' in src and 'originalDrawArchive()' in src
 assert 'fieldNotices' in src and 'Backup di collaudo' in src
-assert 'Consultazione TL2310 non validata' in src
+assert 'Le prove sperimentali sono riservate a PC e dati sintetici' in src
 assert 'toolsBox.append(localImport' in src
 print("PASS operator state/workspace and grouped archive contracts (static)")
 

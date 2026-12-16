@@ -1081,7 +1081,7 @@ function fieldPill(id,value,color){
 }
 document.querySelector(".nav-caption").textContent="";
 document.querySelector(".lab-notice strong").textContent="Versione pre-rilascio — operazioni limitate";
-document.querySelector(".lab-notice p").textContent="Usare solo PC e microSD di prova; consultazione TL2310 non validata. Report e download sono locali. Archiviazione e backup operativi non ancora disponibili.";
+document.querySelector(".lab-notice p").textContent="Consultazione e archiviazione locale. Prima di sospendere l’acquisizione, completare il salvataggio delle misure. Il backup di collaudo è separato.";
 // Transient feedback and recent history are independent of device state.
 const fieldToastHistory=[],fieldToastActive=new Map(),fieldToastLatest=new Map();
 let fieldNoticeUnread=0,fieldActiveNotices=[],fieldActiveKeys=new Set(),fieldActiveUnread=new Set();
@@ -1215,7 +1215,7 @@ $("#archive-test-run").addEventListener("click",async()=>{
 const gear=document.createElement("button");gear.type="button";gear.className="icon-btn";gear.title="Impostazioni";gear.innerHTML=fieldIcon("settings",23);gear.setAttribute("aria-label","Impostazioni");
 const actions=document.createElement("div");actions.className="header-actions";actions.append(gear);
 const commands=document.createElement("div");commands.className="lab-files";
-commands.innerHTML='<button id="field-consult" class="btn primary" disabled>Consulta misure (solo PC)</button><button id="field-return" class="btn secondary" disabled>Torna in acquisizione</button>';
+commands.innerHTML='<button id="field-consult" class="btn primary" disabled>Consulta misure</button><button id="field-return" class="btn secondary" disabled>Torna in acquisizione</button>';
 const modeAction=document.createElement("div");modeAction.className="mode-action";modeAction.hidden=true;modeAction.append(commands.querySelector("#field-return"));
 const header=document.querySelector(".topbar"),nav=document.querySelector(".navwrap");
 const compactTop=document.createElement("div");compactTop.className="compact-top";
@@ -1256,7 +1256,11 @@ async function fieldCommand(url,headers){
   finally{field.commanding=false;void fieldRefresh();}
 }
 $("#field-consult").addEventListener("click",async()=>{
-  try{if(await appConfirm("Solo PC e SD di prova: espulsione sicura Windows già completata? Non usare sul TL2310."))void fieldCommand("/api/consult",{"X-PoC-Host-Ejected":"yes"});}catch(e){fieldMsg(e.message, "error");}
+  try{
+    const pcTest=!c3Mode()||field.status?.pc_trial_only===true;
+    const prompt=pcTest?"Solo PC e SD di prova: espulsione sicura Windows già completata? Non usare sul TL2310.":"Verificare che lo strumento sia fermo e abbia terminato il salvataggio. Se collegato a Windows, eseguire prima l’espulsione sicura. Non avviare altre misure fino al ritorno in acquisizione. Confermi?";
+    if(await appConfirm(prompt))void fieldCommand("/api/consult",pcTest?{"X-PoC-Host-Ejected":"yes"}:{"X-C3-Host-Ready":"yes"});
+  }catch(e){fieldMsg(e.message, "error");}
 });
 $("#field-return").addEventListener("click",async()=>{try{if(await appConfirm("Tornare in acquisizione senza archiviare?"))void fieldCommand("/api/return",{"X-PoC-Command":"return"});}catch(e){fieldMsg(e.message, "error");}});
 // Preserve original File handles only after a successful import. No file writes.
@@ -1504,7 +1508,7 @@ $("#field-load").addEventListener("click",async()=>{
   try{
     if(c3Mode()&&!settingsDialog.open)await draftLoad(true);
     const data=await fieldList("logger");
-    if(data.entries.reduce((n,e)=>n+e.size,0)>8*1024*1024)throw Error("Totale CSV oltre limite collaudo 8 MiB");
+    if(data.entries.reduce((n,e)=>n+e.size,0)>8*1024*1024)throw Error("Totale CSV oltre limite del dispositivo (8 MiB)");
     const incoming=[];
     for(const entry of data.entries){
       const bytes=await fieldBytes(entry,data.revision);
@@ -1721,7 +1725,7 @@ devicePanel.querySelector("#device-form").addEventListener("submit",e=>{e.preven
 // Preserve existing listeners and backend guards; move engineering controls
 // out of operator pages. This is presentation separation, not authorization.
 const technicalPanel=document.createElement("section");technicalPanel.className="card lab-config";
-technicalPanel.innerHTML='<div style="padding:14px"><h3>Diagnostica e collaudo</h3><p class="small muted">Consultazione TL2310 non validata. Backup di collaudo. Funzioni riservate alla verifica tecnica: solo PC e dati sintetici, nessuna autorizzazione produttiva.</p><p id="field-technical-status" role="status">Connessione…</p><div class="lab-files"><a class="btn secondary" href="/diagnostics">Diagnostica firmware</a></div></div>';
+technicalPanel.innerHTML='<div style="padding:14px"><h3>Diagnostica e collaudo</h3><p class="small muted">Backup di collaudo e strumenti diagnostici isolati. Le prove sperimentali sono riservate a PC e dati sintetici.</p><p id="field-technical-status" role="status">Connessione…</p><div class="lab-files"><a class="btn secondary" href="/diagnostics">Diagnostica firmware</a></div></div>';
 const technicalOriginal=technicalPanel.firstElementChild;
 const advancedDiagnostics=document.createElement("details");advancedDiagnostics.className="diagnostic-group";
 advancedDiagnostics.innerHTML='<summary>Diagnostica avanzata</summary><div></div>';
@@ -1834,7 +1838,7 @@ c3RecoveryPanel.innerHTML='<h3>Consultazione interrotta — solo SD di prova</h3
 systemOperations.append(c3RecoveryPanel);
 const instrumentSettings=settingsSection("Configurazione strumento","Identità usata nell’intestazione del report. Cartella di acquisizione ed estensioni non configurabili in questa build.");
 settingsFields(instrumentSettings,["print-site","print-instrument","print-asset"]);
-const behaviorSettings=settingsSection("Comportamento operativo","L’apertura dell’interfaccia non sospende l’acquisizione. Ritorno automatico configurabile per inattività, senza archiviazione implicita. Consultazione e ritorno restano limitati alle prove PC autorizzate.");
+const behaviorSettings=settingsSection("Comportamento operativo","L’apertura dell’interfaccia non sospende l’acquisizione. Ritorno automatico configurabile per inattività, senza archiviazione implicita. La consultazione richiede la conferma di fine scritture; nessuna qualificazione della microSD.");
 const buttonNote=document.createElement("p");buttonNote.className="small muted";buttonNote.textContent="Pulsante fisico, se disponibile: pressione breve per risveglio LCD, da 3 a meno di 10 s per ritorno senza archiviare, da 10 s per setup AP. Collaudo fisico ancora necessario.";behaviorSettings.append(buttonNote);
 const consultTimerPanel=document.createElement("div");consultTimerPanel.hidden=true;
 consultTimerPanel.innerHTML='<div class="lab-fields"><label>Ritorno in acquisizione dopo<select id="consult-timeout"><option value="0">Disattivato</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label><button id="consult-timeout-load" type="button" class="btn quiet">Carica valore corrente</button><button id="consult-timeout-save" type="button" class="btn primary" disabled>Salva timeout</button></div><p class="small muted" id="consult-timeout-msg">Caricare il valore corrente. Il timeout non archivia le misure.</p>';
@@ -1870,7 +1874,7 @@ settingsFields(reportSettings,["print-date","print-signature"]);
 reportSettings.append(analytic);
 print.remove();
 const archiveNotice=document.createElement("p");archiveNotice.id="field-archive-unavailable";archiveNotice.className="small muted";
-archiveNotice.textContent="Lettura archivio disponibile in consultazione PC; chiusura e backup limitati al collaudo, non alla produzione.";
+archiveNotice.textContent="Lettura e archiviazione locale disponibili in consultazione; backup di collaudo separato.";
 fieldArchive.after(archiveNotice);
 const localHeading=$("#csv-input").closest("section").querySelector("h3");localHeading.textContent="Importazione CSV da PC";
 analytic.querySelector("summary").textContent="Parametri analitici e QC — configurare i valori approvati";
@@ -2147,7 +2151,7 @@ function secureRender(){
   $("#secure-ota-hint").textContent=serialMismatch?"Riconciliare il firmware installato prima di aggiornare o avviare l’acquisizione.":!o||!fresh?"Stato OTA non verificabile.":active?"Aggiornamento in corso. Seguire il monitor; nessun altro comando autorizzato salvo annullamento.":o.lease&&!secureOtaToken?"Sessione già attiva. Uscire e autenticarsi nuovamente per annullare una sessione non più accessibile.":
     o.state==="BOOTSTRAP_REQUIRED"?"Prima convalidare A: manutenzione, riavvio, autenticazione STA e conferma.":
     o.state==="REBOOT_SELECTED"?"Slot già selezionato. Verificare lo stato prima di riavviare; non ripetere l'upload.":
-    o.phase==="IDLE"&&field.owner==="USB_HOST"?(canPrepare?"Espellere in sicurezza la memoria da Windows, quindi avviare l’aggiornamento. Il passaggio in manutenzione è interno.":"Selezione BIN possibile; avvio non autorizzato. Usare un PC e una memoria qualificati con espulsione sicura. Non forzare il rilascio del TL2310."):
+    o.phase==="IDLE"&&field.owner==="USB_HOST"?(canPrepare?"Espellere in sicurezza la memoria da Windows, quindi avviare l’aggiornamento. Il passaggio in manutenzione è interno.":"Selezione BIN possibile; avvio non autorizzato. Usare un PC con espulsione sicura della memoria. Non forzare il rilascio del TL2310."):
     guided&&o.state==="PENDING_UPDATE"&&!o.can_confirm?"Verifica tecnica automatica del dispositivo. Il limite temporale riguarda soltanto questa verifica, non la prova funzionale.":
     guided&&o.can_confirm?"Accedere dalla rete STA e confermare il firmware prima della scadenza.":
     guided&&o.can_ack?"Verificare l'esito del boot e riconciliare il record.":
@@ -2381,7 +2385,7 @@ async function prepareOtaPcHandoff(){
   const status=await fetch("/api/status",{cache:"no-store"});
   if(!status.ok)throw Error("Stato memoria non verificato");
   const before=await status.json();
-  if(before.owner!=="USB_HOST"||before.busy||before.error||!before.operator_pc_ready||!before.revision)throw Error("PC non qualificato o stato cambiato");
+  if(before.owner!=="USB_HOST"||before.busy||before.error||!before.operator_pc_ready||!before.revision)throw Error("Memoria non disponibile o stato cambiato");
   const response=await fetch("/api/operator/consult",{method:"POST",cache:"no-store",headers:{"X-Field-Revision":before.revision,"X-PoC-Host-Ejected":"yes",...await c3OperatorHeaders()}});
   if(!response.ok){secureMessage("Sospensione acquisizione non autorizzata: "+response.status+" "+await response.text(), "error");return false;}
   const after=await fetch("/api/status",{cache:"no-store"});
@@ -2408,7 +2412,7 @@ $("#release-ota-download").addEventListener("click",()=>void secureExclusive(asy
   if(!m?.different||(!secureFirmware?.can_begin&&!otaCanPrepare())||secureFirmware.state!=="READY"||secureOtaToken)return;
   const offline=secureFirmware.offline_ota_entry===true;
   const pc=secureFirmware.phase==="IDLE"&&!offline;
-  if(!await appConfirm("Scaricare e verificare "+m.version+" da GitHub? "+(offline?"Memoria non disponibile: acquisizione sospesa. ":pc?"Solo PC qualificato: confermare espulsione sicura Windows già eseguita. La memoria sarà sospesa. Non usare sul TL2310. ":"")+"Il riavvio è separato."))return;
+  if(!await appConfirm("Scaricare e verificare "+m.version+" da GitHub? "+(offline?"Memoria non disponibile: acquisizione sospesa. ":pc?"Solo PC: confermare espulsione sicura Windows già eseguita. La memoria sarà sospesa. Non eseguire questa manutenzione sul TL2310. ":"")+"Il riavvio è separato."))return;
   await withOtaPreparation(async()=>{
   const r=await secureRequest("/api/admin/firmware/maintenance","POST",undefined,undefined,pc?{"X-OTA-PC-Ejected":"yes"}:{},60000);
   if(!r.ok){secureMessage("Manutenzione non autorizzata.", "error");return;}
@@ -2448,7 +2452,7 @@ $("#secure-ota-enter").addEventListener("click",()=>void secureExclusive(async()
   const file=$("#secure-ota-file").files?.[0];
   if(combined&&!validOtaFile(file)){secureMessage("Selezionare un BIN firmato di dimensione valida.", "warning");return;}
   if(combined){
-    if(!await appConfirm("Preparare e verificare "+file.name+" nello slot inattivo? "+(offline?"Memoria non disponibile: acquisizione sospesa. ":pc?"Solo PC qualificato: confermare espulsione sicura Windows già eseguita. La memoria sarà sospesa. Non usare sul TL2310. ":"")+"Il riavvio richiede conferma separata."))return;
+    if(!await appConfirm("Preparare e verificare "+file.name+" nello slot inattivo? "+(offline?"Memoria non disponibile: acquisizione sospesa. ":pc?"Solo PC: confermare espulsione sicura Windows già eseguita. La memoria sarà sospesa. Non eseguire questa manutenzione sul TL2310. ":"")+"Il riavvio richiede conferma separata."))return;
   }else if(pc&&!await appConfirm("Solo PC e SD di prova: espulsione sicura Windows già completata e consultazione aperta? Non usare sul TL2310."))return;
   await withOtaPreparation(async()=>{
   const r=await secureRequest("/api/admin/firmware/maintenance","POST",undefined,undefined,pc?{"X-OTA-PC-Ejected":"yes"}:{},60000);
@@ -2545,10 +2549,10 @@ $("#serial-recovery-form").addEventListener("submit",e=>{e.preventDefault();void
 $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async()=>{
   if(otaMonitorStale||!secureFirmware?.can_release)return;
   const pcTrial=secureFirmware.trial_phase==="TRIAL_PC_ONLY";
-  if(!await appConfirm(pcTrial?"Avviare la prova prima dell’accettazione, esclusivamente su PC e SD di prova? Il rollback non è disponibile.":"Rilasciare HOLD e avviare USB su PC e SD di prova autorizzati?"))return;
-  const r=await secureRequest("/api/admin/firmware/release","POST",undefined,undefined,{"X-OTA-Confirm":pcTrial?"release-test":"release",...(c3Mode()?{"X-OTA-PC-Ejected":"yes"}:{})},60000);
+  if(!await appConfirm(pcTrial?"Avviare la prova prima dell’accettazione, esclusivamente su PC e SD di prova? Il rollback non è disponibile.":"Uscire dalla manutenzione e riprendere l’acquisizione USB?"))return;
+  const r=await secureRequest("/api/admin/firmware/release","POST",undefined,undefined,{"X-OTA-Confirm":pcTrial?"release-test":"release",...(c3Mode()&&pcTrial?{"X-OTA-PC-Ejected":"yes"}:{})},60000);
   const detail=await r.text();
-  secureMessage(r.ok?"MSC disponibile; verificare sul PC.":"Rilascio non confermato ("+r.status+"): "+detail, r.ok?"info":"error");
+  secureMessage(r.ok?"USB disponibile; verificare acquisizione sullo strumento collegato.":"Rilascio non confermato ("+r.status+"): "+detail, r.ok?"info":"error");
 }));
 gear.addEventListener("click",()=>{
   if(c3Mode()&&(field.status?.ota_active||secureFirmware?.monitor?.active||(!secureCsrf&&otaMonitorReadAllowed&&otaMonitorNeeded()))){openOtaMonitor();return;}
@@ -2568,8 +2572,8 @@ const toolsBox=diagnosticTools.querySelector("div");
 toolsBox.append(localImport,$("#field-export"),$("#field-originals"),$("#field-raw-exports"));
 const archiveLocal=$("#archive-folder").closest(".lab-files");toolsBox.append(archiveLocal);
 const safety=measurements.querySelector(".lab-notice"),archiveSafety=archiveView.querySelector(".lab-notice");
-// Presentation only: PC trial restrictions remain enforced by the device
-// and are disclosed in the action confirmations and diagnostics.
+// Isolated trial restrictions remain enforced by the device; ordinary local
+// operations do not require a disposable-card marker.
 safety.hidden=true;archiveSafety.hidden=true;
 const reportHead=reportCard.querySelector(".card-head"),sectionTitle=reportHead.firstElementChild;
 sectionTitle.classList.add("section-title");
@@ -2580,7 +2584,7 @@ const closeTest=document.createElement("button");closeTest.type="button";closeTe
 let closePending=null;
 reportActions.append(closeTest);
 closeTest.addEventListener("click",async()=>{
-  if(field.loading||field.commanding||field.owner!=="FIRMWARE"||!field.status?.pc_workflow)return;
+  if(field.loading||field.commanding||field.owner!=="FIRMWARE"||!field.status?.operator_pc_ready)return;
   let phase="conferma";
   try{
     const headers={"X-Field-Read":"yes","X-Field-Write":"close-test","Content-Type":"application/json"};
@@ -2590,7 +2594,7 @@ closeTest.addEventListener("click",async()=>{
       const operator=c3Mode()&&field.status?.operator_pc_ready;
       if(!operator)throw Error("Flusso operatore non abilitato nello stato corrente");
       if(field.status?.backup_history_known!==true)throw Error("Storico SMB da verificare una sola volta nelle impostazioni Backup SMB.");
-      const summary="Archiviare "+state.files.length+" CSV della SD di prova, con i soli risultati selezionati ("+report.counts.included+") e "+report.corrections.length+" correzioni ID confermate? Non usare sul TL2310.";
+      const summary="Archiviare "+state.files.length+" CSV, con i soli risultati selezionati ("+report.counts.included+") e "+report.corrections.length+" correzioni ID confermate?"+(field.status?.pc_trial_only?" Solo PC e SD di prova.":"");
       let closureDate;
       if(field.status?.clock_ready&&field.status?.local_date){
         closureDate=field.status.local_date;
@@ -2629,7 +2633,7 @@ closeTest.addEventListener("click",async()=>{
       const payload=serializeCumulative(report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:reportValue("print-site"),asset:reportValue("print-asset")});
       const job=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,"0")).join("");
       const body=JSON.stringify({job,month,closureDate,dateConfirmed:true,payload,sources,corrections});
-      if(new TextEncoder().encode(body).length>49152)throw Error("Chiusura oltre limite del collaudo");
+      if(new TextEncoder().encode(body).length>49152)throw Error("Chiusura oltre limite del dispositivo");
       closePending={rev,body,operator};
     }else if(!await appConfirm("Ripetere esattamente il lavoro persistente precedente?"))return;
     if(field.owner!=="FIRMWARE"||field.status?.revision!==closePending.rev)throw Error("Revisione cambiata; verificare archivio e stato prima del recupero");
@@ -2777,7 +2781,7 @@ operatorStyle.textContent+= "\n/* Approved compact consultation layout; presenta
 operatorStyle.textContent+= "\n.field-workspace .consult-metrics .metric>div:last-child{display:flex;flex-direction:row-reverse;align-items:center;justify-content:flex-end;gap:10px;min-width:0}\n.field-workspace .consult-metrics .metric>div:last-child span{line-height:1.3}\n#field-notices .notice-detail{margin-top:5px;padding:4px 6px;background:var(--surface2)}\n#field-notices .notice-detail summary{font-size:11px;color:var(--muted)}\n.archive-tree-title{padding:10px 14px}\n.archive-tree .archive-summary{justify-content:space-between;align-items:center}\n.archive-tree .archive-summary .archive-actions{margin-left:auto}\n.archive-tree .archive-summary select{width:auto;min-width:0;max-width:100%;min-height:34px;padding:6px 9px;font-size:12px}\n#archive-preview #archive-close{border-color:transparent;background:transparent;color:var(--blue)}\n.field-workspace #report-grid .choice{max-width:100%}\n.field-workspace .consult-page-heading .btn{min-height:34px}\n@media(min-width:1051px){.compact-header .status-group{flex:1 1 270px}.compact-header .compact-device{gap:7px}.compact-header .device-name{padding-left:12px}}\n@media(max-width:520px){.field-workspace .consult-metrics .metric>div:last-child{flex-direction:column-reverse;align-items:flex-start;gap:3px}.archive-tree .archive-summary{flex-wrap:wrap}}\n";
 operatorStyle.textContent+= "\n/* Archive tree: copy the approved offline mockup's hierarchy and spacing. */\n#field-months{display:block;padding:8px 10px 12px}\n#field-months details{margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}\n#field-months .month-toggle{display:flex;align-items:center;gap:8px;padding:8px 7px;min-width:0;border-radius:5px;list-style:none;text-transform:none}\n#field-months .month-toggle:hover{background:var(--surface2)}\n#field-months .month-toggle::before{content:'›';font-size:17px;color:var(--muted);line-height:1;flex:none;width:9px}\n#field-months details[open]>summary::before{transform:rotate(90deg)}\n#field-months .month-toggle>strong{font-size:13px;font-weight:620;flex:1;min-width:0;overflow-wrap:anywhere}\n#field-months .month-card>summary>strong{text-transform:capitalize}\n#field-months .month-toggle>small{font-size:12px;color:var(--muted);white-space:nowrap;flex:none}\n#field-months .archive-folder{color:#b18235;display:flex;align-items:center;flex:none}\n#field-months .archive-branch{margin:0 0 0 14px;padding:0 0 0 7px;border:0;border-left:1px solid var(--line);border-radius:0}\n#field-months details.archive-originals{margin:0;padding:0;border:0}\n#field-months .archive-file-row{display:flex;align-items:center;gap:7px;min-width:0;padding:7px;border:0;border-radius:5px;background:transparent;flex-wrap:nowrap}\n#field-months .archive-file-row:hover{background:var(--surface2)}\n#field-months .archive-file-row.archive-selected{background:var(--blue-bg)}\n#field-months .archive-file-name{flex:1;min-width:0;font-size:12px;line-height:1.3;overflow-wrap:anywhere}\n#field-months .archive-file-name strong{font-size:12px;font-weight:620}\n#field-months .archive-file-name small{display:block;font-size:11px;color:var(--muted)}\n#field-months .archive-file-type{display:flex;align-items:center;color:var(--green);flex:none}\n#field-months .archive-file-type.raw{color:var(--muted)}\n#field-months .archive-file-actions{display:flex;align-items:center;gap:0;flex-wrap:nowrap;flex:none}\n#field-months .archive-file-actions .btn{width:28px;height:28px;min-height:28px;padding:0;color:var(--blue);border:0;border-radius:5px;background:transparent}\n#field-months .archive-file-actions .btn:hover{background:var(--blue-bg)}\n#field-months .archive-file-actions .btn svg{width:16px;height:16px}\n";
 document.head.append(operatorStyle);
-// Reuse a single state card in either tab. Its only action is the existing guarded PC consultation.
+// Reuse the same guarded consultation action for both tabs.
 const fieldGate=document.createElement("section");fieldGate.className="card hero acquisition-view";fieldGate.id="field-gate";
 fieldGate.innerHTML='<div id="field-gate-icon" class="hero-icon"></div><span id="field-gate-pill" class="pill neutral"><i></i><span></span></span><h2 id="field-gate-title"></h2><p id="field-gate-text"></p><div id="field-gate-action"></div><small id="field-gate-hint"></small><p id="field-gate-message" class="small muted" role="status"></p>';
 fieldGate.querySelector("#field-gate-action").append(commands.querySelector("#field-consult"));
@@ -2835,8 +2839,8 @@ function fieldSyncView(auto){
   $("#consult-warning-text").textContent=suspended?"Da verificare":String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(Math.floor(seconds%60)).padStart(2,"0");
   consultTimer.title=suspended?"Ritorno sospeso: verificare lo stato. Continua consultazione.":"Continua consultazione";
   if(owner==="USB_HOST")closePending=null;
-  closeTest.hidden=!c3Mode()||!status?.pc_workflow;
-  closeTest.disabled=!consulting||!!status?.busy||field.commanding||field.loading||!status?.operator_pc_ready||(!closePending&&(!field.revision||!state.report));
+  closeTest.hidden=!c3Mode()||!consulting;
+  closeTest.disabled=!consulting||!!status?.busy||field.commanding||field.loading||!status?.operator_pc_ready||(!closePending&&(!field.revision||!state.report||!state.files.length));
   closeTest.textContent=closePending?"Riprova archiviazione":"Archivia e torna in acquisizione";
   for(const work of workspaces.values())work.hidden=!consulting;
   view.prepend(fieldGate);fieldGate.hidden=consulting;
@@ -2847,7 +2851,7 @@ function fieldSyncView(auto){
   $("#field-gate-icon").className="hero-icon "+color;$("#field-gate-icon").innerHTML=fieldIcon(acquiring?(archiveActive?"archive":"usb"):waiting?"refresh":"alert",36);
   $("#field-gate-pill").className="pill "+color;$("#field-gate-pill span").textContent=acquiring?"Acquisizione disponibile":waiting?"Operazione in corso":"Non disponibile";
   $("#field-gate-title").textContent=title;
-  $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.storage_recovery_required?"Consultazione interrotta. Verificare la SD di prova offline, quindi usare Impostazioni → Sistema e diagnostica.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Firmware o Sistema e diagnostica, secondo il motivo.":"Verificare lo stato del dispositivo.";
+  $("#field-gate-text").textContent=acquiring?"La microSD è assegnata allo strumento. I CSV sono accessibili durante la consultazione.":waiting?"Attendere il completamento dell’operazione.":status?.storage_recovery_required?"Consultazione interrotta. Verificare la memoria offline, quindi usare Impostazioni → Sistema e diagnostica.":status?.maintenance_hold?"USB e microSD non esposte. Aprire Impostazioni → Firmware o Sistema e diagnostica, secondo il motivo.":"Verificare lo stato del dispositivo.";
   $("#field-gate-action").hidden=!acquiring;
   $("#field-consult").textContent=archiveActive?"Accedi all’archivio":"Consulta misure";
   const recoveryReason={
@@ -2858,7 +2862,7 @@ function fieldSyncView(auto){
     FAT32_AUDIT_CID_MISMATCH:"La microSD non corrisponde a quella della consultazione.",
     AUTO_RECOVERY_WORK_OR_IDENTITY_BLOCKED:"Lavoro o identità non verificabili; dati conservati."
   }[status?.storage_recovery_result]||"Verifica memoria richiesta.";
-  $("#field-gate-hint").textContent=status?.storage_recovery_required?recoveryReason:acquiring&&!status?.operator_pc_ready?"Consultazione non autorizzata per questa memoria. Verificare i requisiti nelle impostazioni.":"";
+  $("#field-gate-hint").textContent=status?.storage_recovery_required?recoveryReason:acquiring&&!status?.operator_pc_ready?"Consultazione non disponibile nello stato corrente. Verificare lo stato della memoria o della manutenzione.":"";
   const notices=[];
   if(status?.last_close_matches_card&&status.last_close_job){
     const labels={PREPARING:"Accettazione non confermata",READY:"Lavoro preparato",ARCHIVED:"Archivio verificato",USB_RESTORED:"Ultima chiusura completata"};

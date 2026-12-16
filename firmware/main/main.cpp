@@ -103,9 +103,8 @@ static void consume_usb_write_activity(uint64_t now){
 static sdmmc_card_t *fat_card = nullptr;
 static tinyusb_msc_storage_handle_t storage = nullptr;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-// The PC marker is inspected on the actual volume, never registered by CID.
-// This is disposable PC evidence only, not a TL2310 handoff certification.
-static bool c3_pc_qualified=false;
+// Historical restricted OTA trial only. Ordinary operation does not qualify a card.
+static bool c3_trial_marker=false;
 static bool c3_trial_pc_only(){
     using namespace smartusb::c3;
     TrialRecord r;
@@ -152,7 +151,7 @@ static void c3_record_usb_restored(){
     if(c3_close_snapshot.valid&&c3_close_snapshot.phase==smartusb::c3::ClosePhase::ARCHIVED)
         c3_close_snapshot.phase=smartusb::c3::ClosePhase::USB_RESTORED;
 }
-static void c3_clear_pc_ram(){c3_pc_qualified=false;}
+static void c3_clear_trial_marker(){c3_trial_marker=false;}
 static bool c3_split_storage_pending(){
     using namespace smartusb::c3;
     return smartusb::InterlockNvs::read()==smartusb::BootInterlock::RELEASED&&
@@ -165,6 +164,8 @@ static bool runtime_storage_allowed=false;
 static bool runtime_host_exposed=false;
 static bool runtime_pc_ejected=false;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
+// A completed ordinary handoff is not an assertion of Windows safe eject.
+static bool runtime_consult_released=false;
 // RAM-only evidence from boot's read-only inspection; never from HTTP.
 static bool c3_offline_controller_quiescent=false;
 static bool c3_offline_ota_unavailable=false;
@@ -279,7 +280,7 @@ static smartusb::c3::fat32::ProbeResult c3_probe_card(sdmmc_card_t &card){
     if(card.csd.sector_size!=512)return {Result::UNSUPPORTED,false,false};
     const auto started=esp_timer_get_time();
     C3AuditReader reader{&card,started+20000000,0};
-    const auto result=inspect_clean({uint64_t(card.csd.capacity),c3_audit_read,&reader});
+    const auto result=inspect_clean({uint64_t(card.csd.capacity),c3_audit_read,&reader},c3_trial_pc_only());
     c3_fat_audit_reads=reader.reads;c3_fat_audit_ms=unsigned((esp_timer_get_time()-started)/1000);
     return result;
 }
@@ -338,6 +339,9 @@ static bool start_usb() {
     runtime_host_exposed=true;
 #endif
     runtime_pc_ejected=false;
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    runtime_consult_released=false;
+#endif
 #endif
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     auto slot = slot_config();
@@ -359,7 +363,7 @@ static bool start_usb() {
         if(sdmmc_host_deinit()!=ESP_OK)ownership.fault();
         return false;
     }
-    c3_pc_qualified=probe.pc_marker;
+    c3_trial_marker=probe.pc_marker;
     runtime_host_exposed=true;
 #endif
     tinyusb_msc_driver_config_t msc{};
@@ -384,7 +388,7 @@ static bool runtime_start_released_storage(){
        smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY||
        ownership.owner()!=Owner::NONE||ownership.busy()||ownership.failed())return false;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    c3_clear_pc_ram();
+    c3_clear_trial_marker();
     c3_offline_ota_unavailable=false;
     c3_offline_controller_quiescent=false;
 #endif
@@ -429,10 +433,10 @@ static const char *c3_reconcile_inspected_storage(bool resume_acquisition,bool a
     sdmmc_card_t *card=nullptr;
     if(esp_vfs_fat_sdmmc_mount(MOUNT,&host,&slot,&mount,&card)!=ESP_OK||!card)
         return c3_storage_recovery_result="RECOVERY_MOUNT_FAILED";
-    const bool marked=test_marker(MOUNT,Mode::PC_WORKFLOW);
     const auto plan=inspect_pc_recovery(MOUNT);
-    bool allowed=c3_local_recovery_allowed(plan)&&(marked||plan.work==RecoveryWork::NO_PENDING)&&
-        (!c3_trial_pc_only()||marked);
+    // Local plan/receipt evidence, not a test marker, authorizes ordinary recovery.
+    bool allowed=c3_local_recovery_allowed(plan)&&
+        (!c3_trial_pc_only()||test_marker(MOUNT,Mode::PC_WORKFLOW));
     // A legacy cleanup marker without a local receipt is not sufficient.
     // Leave staging and outputs untouched rather than trusting a stale NVS job.
     if(allowed&&plan.work==RecoveryWork::CLEANUP){
@@ -471,7 +475,8 @@ static void c3_auto_recover_interrupted(){
 #endif
 static bool runtime_unmount_for_hold(){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    c3_clear_pc_ram();
+    c3_clear_trial_marker();
+    runtime_consult_released=false;
 #endif
     runtime_storage_allowed=false;
     if(!runtime_pc_ejected||storage||!fat_card||smartusb::InterlockNvs::read()!=smartusb::BootInterlock::HOLD){
@@ -492,8 +497,8 @@ static bool runtime_unmount_for_hold(){
 }
 #endif
 [[maybe_unused]] static bool stop_usb_and_mount_fat() {
-    // Experimental PC-only procedure. Human safe-eject acknowledgement is not proof
-    // of host cache persistence. Stop the USB task before deleting its storage.
+    // Require explicit host-idle/release acknowledgement before calling this.
+    // It is not proof of host cache persistence. Stop USB before deleting its storage.
     // The pinned delete API refuses outstanding deferred writes.
     if (!ok(tinyusb_driver_uninstall(), "USB task/PHY stop")) return false;
     if (!ok(tinyusb_msc_delete_storage(storage), "MSC storage delete / deferred write check")) return false;
@@ -516,7 +521,7 @@ static bool runtime_unmount_for_hold(){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     // Keep CONSULTING until the raw inspection of the newly initialized
     // card confirms no work remains. No CID or legacy NVS registration.
-    c3_clear_pc_ram();
+    c3_clear_trial_marker();
 #endif
     return start_usb();
 }
@@ -591,21 +596,27 @@ static esp_err_t consult_handler(httpd_req_t *req) {
     return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
 #else
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    if(!c3_storage_command_allowed(req))return reply(req,"403 Forbidden","Authorized PC workflow required");
-    const bool operator_request=c3_operator_command(req);
+    if(!c3_storage_command_allowed(req))return reply(req,"403 Forbidden","Authorized operator required");
 #else
     if (!field_admin(req)) return reply(req,"403 Forbidden","Authorized PC test administration required");
 #endif
 #ifdef SMARTUSB_STORAGE_COORDINATOR
     if(!runtime_storage_allowed)return reply(req,"409 Conflict","Maintenance HOLD");
 #endif
-    if (req->content_len || !header_is(req, "X-PoC-Host-Ejected", "yes"))
-        return reply(req, "400 Bad Request", "First safely eject disposable PC media; explicit confirmation required");
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    const bool pc_ejected=header_is(req,"X-PoC-Host-Ejected","yes");
+    const bool restricted_trial=c3_trial_pc_only();
+    if(req->content_len||(!pc_ejected&&!header_is(req,"X-C3-Host-Ready","yes")))
+        return reply(req,"400 Bad Request","Confirm host idle and writes completed before consultation");
     if(!field_revision_matches(req)||ownership.owner()!=Owner::USB_HOST||ownership.busy()||ownership.failed())
-        return reply(req,"409 Conflict","Reload current PC-test state");
-    if(operator_request&&!c3_pc_qualified)
-        return reply(req,"403 Forbidden","Disposable PC marker not verified; USB unchanged");
+        return reply(req,"409 Conflict","Reload current storage state");
+    if(restricted_trial&&(!pc_ejected||!c3_trial_marker))
+        return reply(req,"403 Forbidden","Restricted OTA trial requires disposable PC media and safe eject; USB unchanged");
+#else
+    if(req->content_len||!header_is(req,"X-PoC-Host-Ejected","yes"))
+        return reply(req,"400 Bad Request","First safely eject disposable PC media; explicit confirmation required");
+#endif
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
     if(!smartusb::c3::StorageGuardNvs::begin())
         return reply(req,"503 Service Unavailable","Consultation guard not confirmed; USB unchanged");
 #endif
@@ -619,14 +630,17 @@ static esp_err_t consult_handler(httpd_req_t *req) {
     if (!completed) return reply(req, "500 Internal Server Error", "Handoff failed; no automatic recovery; inspect UART");
     field_revision=esp_random();
 #ifdef SMARTUSB_STORAGE_COORDINATOR
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    runtime_consult_released=true;
+    runtime_pc_ejected=pc_ejected;
+    c3_trial_marker=restricted_trial&&fat_card&&smartusb::archive_test::test_marker("/sd",smartusb::archive_test::Mode::PC_WORKFLOW);
+    if(restricted_trial&&!c3_trial_marker)
+        return reply(req,"409 Conflict","Restricted trial marker changed; return without writing");
+#else
     runtime_pc_ejected=true;
 #endif
-#ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    c3_pc_qualified=fat_card&&smartusb::archive_test::test_marker("/sd",smartusb::archive_test::Mode::PC_WORKFLOW);
-    if((operator_request||c3_trial_pc_only())&&!c3_pc_qualified)
-        return reply(req,"409 Conflict","PC marker changed; no archive; return without writing");
 #endif
-    return reply(req, "200 OK", "FAT mounted; experimental only, host cache not certified");
+    return reply(req,"200 OK","FAT mounted; host release acknowledged, cache not independently certified");
 #endif
 }
 enum class FieldReturn { OK, ALREADY_USB, BLOCKED, FAILED };
@@ -677,7 +691,7 @@ static esp_err_t return_handler(httpd_req_t *req) {
     return reply(req, "403 Forbidden", "Experimental handoff disabled in this build");
 #else
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    if(!c3_storage_command_allowed(req))return reply(req,"403 Forbidden","Authorized PC workflow required");
+    if(!c3_storage_command_allowed(req))return reply(req,"403 Forbidden","Authorized operator required");
 #else
     if (!field_admin(req)) return reply(req,"403 Forbidden","Direct test AP and its password required");
 #endif

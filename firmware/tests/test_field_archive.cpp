@@ -86,8 +86,12 @@ int main(){
     assert(save(pc+"/logger/Test.csv",h+reading("old")));
     assert(save(pc+"/logger/Other.csv",h+reading("002")));
     const Corrections edits={{"Test.csv",{{1,"old","001"}}}};
-    assert(!strcmp(run(pc,"12345678","2026-12",payload,nullptr,Mode::PC_WORKFLOW,edits),"TEST_MARKER_REQUIRED"));
-    assert(save(pc+"/C3-PC-TEST.txt","SMARTUSB-C3-PC-TEST\n"));
+    assert(absent(pc+"/C3-PC-TEST.txt")); // normal close must never need a test marker
+    const string empty=root+"/empty";
+    assert(mkdir_ok(empty)&&pc_work_reconciled(empty));
+    assert(smartusb::c3::inspect_pc_recovery(empty).work==smartusb::c3::RecoveryWork::NO_PENDING);
+    assert(!strcmp(recover_pc_work(empty),"NO_PENDING_WORK"));
+    assert(absent(empty+"/logger")&&absent(empty+"/Backup")&&absent(empty+"/C3-PC-TEST.txt"));
     const string lock=pc+"/logger/.~lock.Test.csv#";
     assert(save(lock,"lock fixture"));
     vector<string> selected;
@@ -150,7 +154,7 @@ int main(){
     // intact. Restarting cleanup is idempotent and removes only work copies.
     const string clean=root+"/clean";
     assert(mkdir_ok(clean)&&mkdir_ok(clean+"/logger"));
-    assert(save(clean+"/C3-PC-TEST.txt","SMARTUSB-C3-PC-TEST\n"));
+    assert(absent(clean+"/C3-PC-TEST.txt"));
     for(int i=1;i<=5;++i){
         const string job="0000000"+std::to_string(i);
         assert(save(clean+"/logger/Test.csv",h+reading("old")));
@@ -180,7 +184,7 @@ int main(){
     // boot replay with no clock uses stored plan, without a second append.
     const string dated=root+"/dated";
     assert(mkdir_ok(dated)&&mkdir_ok(dated+"/logger"));
-    assert(save(dated+"/C3-PC-TEST.txt","SMARTUSB-C3-PC-TEST\n"));
+    assert(absent(dated+"/C3-PC-TEST.txt"));
     assert(save(dated+"/logger/Test.csv",h+reading("old")));
     smartusb::c3::ClosureDate date,other_date,read_date;
     assert(smartusb::c3::resolve_closure_date(nullptr,"2026-12-13",date));
