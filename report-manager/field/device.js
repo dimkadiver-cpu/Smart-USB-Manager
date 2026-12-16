@@ -578,7 +578,7 @@ downloadArchive=function(path){
 $("#field-export").addEventListener("click",()=>{
   try{
     if(!state.report)throw Error("Nessun report elaborato");
-    const data=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:reportValue("print-site"),asset:reportValue("print-asset")});
+    const data=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:"",asset:reportValue("print-asset")},{schema:"v2"});
     const url=URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"}));
     const a=document.createElement("a");a.href=url;a.download="cumulativo-COLLAUDO.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     fieldMsg("Cumulativo di prova scaricato sul PC. Nessuna scrittura SD.", "success");
@@ -1748,7 +1748,12 @@ closeTest.addEventListener("click",async()=>{
         byFile.get(edit.fileKey).push({recordIndex:edit.recordIndex,expectedComment:edit.expectedComment,newComment:edit.newComment});
       }
       const corrections=[...byFile].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,edits])=>({name,edits:edits.sort((a,b)=>a.recordIndex-b.recordIndex)}));
-      const payload=serializeCumulative(report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:reportValue("print-site"),asset:reportValue("print-asset")});
+      phase="verifica formato cumulativo";
+      const months=await fieldList("archive-months");if(months.revision!==rev)throw Error("Revisione archivio cambiata");
+      let schema="v2";
+      if(months.entries.includes(month)){const dest=await fieldList("archive&month="+month);if(dest.revision!==rev)throw Error("Revisione archivio cambiata");if(!["none","legacy","v2"].includes(dest.cumulative_schema))throw Error("Formato cumulativo non riconosciuto");if(dest.cumulative_schema==="legacy"){schema="legacy";if(report.rows.some(r=>r.included&&r.note)&&!await appConfirm("Il mese contiene un cumulativo precedente senza colonna Note. Le note rimangono nel PDF, non verranno archiviate in questo cumulativo. Continuare?"))return;}}
+      if(state.epoch!==epoch||state.report!==report||field.owner!=="FIRMWARE")throw Error("Report modificato durante la verifica");
+      const payload=serializeCumulative(report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:"",asset:reportValue("print-asset")},{schema});
       const job=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,"0")).join("");
       const body=JSON.stringify({job,month,closureDate,dateConfirmed:true,payload,sources,corrections});
       if(new TextEncoder().encode(body).length>49152)throw Error("Chiusura oltre limite del dispositivo");
@@ -1768,7 +1773,7 @@ closeTest.addEventListener("click",async()=>{
     // Reopen the confirmation only after a definite rejection; keep the
     // exact body on transport failure or ambiguous/partly completed work.
     if(response.ok||result==="ARCHIVE_DONE_USB_NOT_RESTORED"||result==="ARCHIVE_DONE_CLEANUP_PENDING"||
-       ["CLOSURE_DATE_REQUIRED_OR_CHANGED","BACKUP_HISTORY_REQUIRED","BACKUP_MONTH_CONFLICT","JOB_ALREADY_ARCHIVED","JOB_RECEIPT_CONFLICT","LEGACY_JOB_ID_RESERVED"].includes(result))closePending=null;
+       ["CUMULATIVE_SCHEMA_CONFLICT","CLOSURE_DATE_REQUIRED_OR_CHANGED","BACKUP_HISTORY_REQUIRED","BACKUP_MONTH_CONFLICT","JOB_ALREADY_ARCHIVED","JOB_RECEIPT_CONFLICT","LEGACY_JOB_ID_RESERVED"].includes(result))closePending=null;
   }catch(e){fieldMsg("Chiusura non confermata ("+phase+"): "+e.message+" · Verificare stato e archivio prima di ripetere.", "error");}
   finally{field.commanding=false;void fieldRefresh();}
 });

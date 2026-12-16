@@ -153,7 +153,13 @@ static esp_err_t field_list_handler(httpd_req_t *req) {
     if(good){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
         if(month_index){s.limit=512;good=field_month_index(s);}
-        else if(one_month)good=field_one_month(s,query+20);
+        else if(one_month){
+            good=field_one_month(s,query+20);
+            if(good){char path[80];snprintf(path,sizeof(path),"/sd/Backup/%.4s/%.2s/%s.csv",query+20,query+25,query+20);
+                using namespace smartusb::archive_test;
+                const unsigned kind=cumulative_file_kind(path);
+                good=cJSON_AddStringToObject(root,"cumulative_schema",absent(path)?"none":kind==1?"legacy":kind==2?"v2":"invalid")!=nullptr;}
+        }
         else
 #endif
         good=logger?field_scan_csv(s,"logger",true):field_scan_archive(s);

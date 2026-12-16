@@ -64,6 +64,18 @@ int main(){
     assert(cumulative_payload_ok(field_payload));
     assert(!cumulative_payload_ok(string(HEADER)+"a;b\r\n"));
     assert(!cumulative_payload_ok(string(HEADER)+HEADER));
+    const string new_payload=string(HEADER_V2)+"01/12/2026;08:00:00;001;0.12;TEST;10/12/2026;\"nota; prova\";T\r\n";
+    assert(cumulative_payload_ok(new_payload)&&!cumulative_payload_ok(string(HEADER_V2)+HEADER));
+    const string schema=root+"/schema";assert(mkdir_ok(schema)&&mkdir_ok(schema+"/logger"));
+    assert(save(schema+"/logger/One.csv","one"));
+    assert(!strcmp(run(schema,"12345670","2026-12",new_payload,nullptr,Mode::PC_WORKFLOW),"DONE"));
+    assert(cleanup_completed_pc(schema,"12345670","2026-12",new_payload,{}));
+    assert(save(schema+"/logger/Two.csv","two"));
+    assert(!strcmp(run(schema,"12345671","2026-12",payload,nullptr,Mode::PC_WORKFLOW),"CUMULATIVE_SCHEMA_CONFLICT"));
+    assert(regular(schema+"/logger/Two.csv")&&pc_work_reconciled(schema));
+    assert(!strcmp(run(schema,"12345672","2026-12",new_payload,nullptr,Mode::PC_WORKFLOW),"DONE"));
+    string new_actual;assert(small(schema+"/Backup/2026/12/2026-12.csv",new_actual,10000));assert(new_actual==new_payload+new_payload.substr(sizeof(HEADER_V2)-1));
+    assert(cleanup_completed_pc(schema,"12345672","2026-12",new_payload,{}));
     // Real-layout PC-only candidate, marker required, exact corrected bytes,
     // interrupted publication and retry. Never touch the FieldTest source.
     const string pc=root+"/pc";

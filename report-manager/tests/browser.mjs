@@ -46,7 +46,7 @@ const test=async function(csv,fieldMode){
   assert(state.report.rows[0].display==="9.90","QC selected");assert(state.report.rows[1].display==="<0.10","LOQ");
   assert($("#report-body").rows.length===4,"DOM row count");
   let sampleNumber=0;for(const [i,row] of state.report.rows.entries()){
-    const tr=$("#report-body").rows[i];assert(tr.cells.length===8,"separate N°, analysis date, readings, notes and row actions columns");
+    const tr=$("#report-body").rows[i];assert(tr.cells.length===9,"separate N°, analysis date, readings, technical details, editable notes and row actions columns");
     const expected=row.kind==="sample"&&row.id?String(++sampleNumber):"";
     assert(tr.cells[1].textContent===expected,"sample-only numbering; QC and missing ID blank");
   }
@@ -323,6 +323,7 @@ const test=async function(csv,fieldMode){
         assert(headers.get("X-Field-Revision")===remoteRev,"current closure revision");
         const body=JSON.parse(options.body);
         assert(body.month==="2026-12"&&body.closureDate==="2026-12-13"&&body.dateConfirmed===true&&body.sources[0].name==="test.csv","confirmed date and sources");
+        assert(body.payload.startsWith(CUMULATIVE_HEADER_V2.join(";")+"\r\n")&&!body.payload.includes(";Sede;"),"new month cumulative without site");
         closeRequests++;
         if(closeRequests===1)return new Response("CLOSURE_DATE_REQUIRED_OR_CHANGED",{status:409});
         remoteOwner="USB_HOST";return new Response("ARCHIVE_DONE_USB_RESTORED");
@@ -358,6 +359,8 @@ const test=async function(csv,fieldMode){
         return json({...deviceValues,revision:deviceRev});
       }
       if(remoteOwner!=="FIRMWARE")return new Response("ownership",{status:409});
+      if(url==="/api/field/list?scope=archive-months")return json({revision:remoteRev,entries:["2026-01"]});
+      if(url==="/api/field/list?scope=archive&month=2026-01")return json({revision:remoteRev,entries:entries.archive,cumulative_schema:"legacy"});
       if(url.startsWith("/api/field/list?scope="))return json({revision:remoteRev,entries:entries[url.split("=")[1]]});
       if(url.startsWith("/api/field/file?id=")){
         if(headers.get("X-Field-Revision")!==remoteRev)return new Response("stale",{status:409});

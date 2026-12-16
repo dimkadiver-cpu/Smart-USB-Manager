@@ -19,7 +19,9 @@
 // Fault injection is host-test-only via an optional callback at safe checkpoints.
 namespace smartusb::archive_test {
 using std::string;using std::vector;
-inline constexpr char HEADER[]="Data misura;Ora;ID campione;NTU;Operatore;Data report;Sede;Cespite\r\n";
+inline constexpr char HEADER[]="Data misura;Ora;ID campione;NTU;Operatore;Data report;Sede;Cespite\r\n"; // legacy
+inline constexpr char HEADER_V2[]="Data misura;Ora;ID campione;NTU;Operatore;Data report;Note;Cespite\r\n";
+static_assert(sizeof(HEADER)==sizeof(HEADER_V2),"Versioned headers must have the same encoded length");
 inline constexpr size_t MAX_FILE=8*1024*1024,MAX_PAYLOAD=16384,MAX_FILES=16;
 // A closure contains at most 16 source CSVs; a month accumulates many closures.
 inline constexpr size_t MAX_MONTH_ORIGINALS=256;
@@ -71,13 +73,22 @@ inline bool copy_new(const string &src,const string &dst){
     FILE *f=create(dst);if(!f)return false;
     return close_write(f,append_file(f,src))&&equal(src,dst);
 }
-inline bool header_ok(const string &p){
-    FILE *f=fopen(p.c_str(),"rb");if(!f)return false;
-    char b[sizeof(HEADER)-1];bool ok=fread(b,1,sizeof(b),f)==sizeof(b)&&memcmp(b,HEADER,sizeof(b))==0;
-    return fclose(f)==0&&ok;
+// Header kinds are explicit; never append one schema to another.
+inline unsigned cumulative_header_kind(const char *data,size_t size){
+    if(size<sizeof(HEADER)-1)return 0;
+    if(!memcmp(data,HEADER,sizeof(HEADER)-1))return 1;
+    if(!memcmp(data,HEADER_V2,sizeof(HEADER_V2)-1))return 2;
+    return 0;
 }
+inline unsigned cumulative_file_kind(const string &p){
+    FILE *f=fopen(p.c_str(),"rb");if(!f)return 0;
+    char b[sizeof(HEADER)-1];const auto n=fread(b,1,sizeof(b),f);
+    const auto kind=cumulative_header_kind(b,n);
+    return fclose(f)==0?kind:0;
+}
+inline bool header_ok(const string &p){return cumulative_file_kind(p)!=0;}
 inline bool payload_ok(const string &p){
-    if(p.size()<sizeof(HEADER)-1||p.size()>MAX_PAYLOAD||p.compare(0,sizeof(HEADER)-1,HEADER)!=0||p.find('\0')!=string::npos)return false;
+    if(p.size()>MAX_PAYLOAD||!cumulative_header_kind(p.data(),p.size())||p.find('\0')!=string::npos)return false;
     return p.size()>=2&&p.compare(p.size()-2,2,"\r\n")==0;
 }
 // Strict cumulative CSV shape: eight fields, CRLF outside quotes, one
@@ -88,6 +99,7 @@ inline bool cumulative_payload_ok(const string &p){
     vector<string> fields;string value;
     auto push=[&](){fields.push_back(value);value.clear();closed=false;started=false;};
     constexpr const char *header[]={"Data misura","Ora","ID campione","NTU","Operatore","Data report","Sede","Cespite"};
+    constexpr const char *header_v2[]={"Data misura","Ora","ID campione","NTU","Operatore","Data report","Note","Cespite"};
     for(size_t i=sizeof(HEADER)-1;i<p.size();++i){
         const char c=p[i];
         if(quoted){
@@ -102,9 +114,9 @@ inline bool cumulative_payload_ok(const string &p){
             push();
         }else if(c=='\r'){
             if(i+1>=p.size()||p[++i]!='\n'||col!=7)return false;
-            push();bool repeated=true;
-            for(size_t j=0;j<8;++j)if(fields[j]!=header[j])repeated=false;
-            if(repeated)return false;
+            push();bool repeated=true,repeated_v2=true;
+            for(size_t j=0;j<8;++j){if(fields[j]!=header[j])repeated=false;if(fields[j]!=header_v2[j])repeated_v2=false;}
+            if(repeated||repeated_v2)return false;
             fields.clear();col=0;
         }else if(c=='\n'||closed)return false;
         else if(c=='"'){if(started)return false;quoted=true;started=true;}
@@ -254,6 +266,7 @@ inline bool staged_cumulative_matches(const string &work,const string &payload,b
     FILE *f=fopen((work+"/new").c_str(),"rb");if(!f)return false;
     bool good=true;size_t total=0;
     if(had_old){
+        if(cumulative_file_kind(work+"/old")!=cumulative_header_kind(payload.data(),payload.size())){fclose(f);return false;}
         FILE *old=fopen((work+"/old").c_str(),"rb");
         if(!old)good=false;
         else{
@@ -352,6 +365,7 @@ inline const char *run(const string &root,const string &job,const string &month,
             if(std::find(list.begin(),list.end(),file.name)==list.end())return "EDIT_SOURCE_MISSING";
         had_old=!absent(cumulative);
         if(had_old&&(!regular(cumulative)||!header_ok(cumulative)))return "INVALID_CUMULATIVE";
+        if(had_old&&cumulative_file_kind(cumulative)!=cumulative_header_kind(payload.data(),payload.size()))return "CUMULATIVE_SCHEMA_CONFLICT";
         if(trace)trace("STAGING_FILES");
         if(!mkdir_ok(work)||!mkdir_ok(work+"/raw")||
            (!corrections.empty()&&!mkdir_ok(work+"/corrected")))return "WORK_ERROR";

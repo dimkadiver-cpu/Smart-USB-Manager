@@ -56,7 +56,7 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
 
 #archive-view[hidden],#measurements-view[hidden],#archive-preview[hidden]{display:none!important}
 #archive-files td,#archive-results td{overflow-wrap:anywhere}
-#report-grid{table-layout:fixed;min-width:680px}#report-grid tbody tr{height:44px}#report-grid tbody td{height:44px;padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;vertical-align:middle}#report-grid tbody tr:last-child td{border-bottom:1px solid transparent}#report-grid tbody td:first-child,#report-grid .sample-number{text-align:center}#report-grid .reading-choice{display:flex;align-items:center;gap:6px;min-width:0}#report-grid .reading-count{flex:0 0 auto;color:var(--muted);font-variant-numeric:tabular-nums}#report-grid .choice{flex:1 1 0}#report-grid .choice,#report-grid .cell-editor{display:block;height:28px;min-height:28px;max-height:28px;max-width:100%;min-width:0;width:100%;padding:2px 6px;box-sizing:border-box}#report-grid .report-note span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#report-grid .sample-number{font-variant-numeric:tabular-nums;color:var(--muted)}
+#report-grid{table-layout:fixed;min-width:820px}#report-grid tbody tr{height:36px}#report-grid tbody td{height:36px;padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;vertical-align:middle}#report-grid tbody tr:last-child td{border-bottom:1px solid transparent}#report-grid tbody td:first-child,#report-grid .sample-number{text-align:center}#report-grid .reading-choice{display:flex;align-items:center;gap:6px;min-width:0}#report-grid .reading-count{flex:0 0 auto;color:var(--muted);font-variant-numeric:tabular-nums}#report-grid .choice{flex:1 1 0}#report-grid .choice,#report-grid .cell-editor{display:block;height:28px;min-height:28px;max-height:28px;max-width:100%;min-width:0;width:100%;padding:2px 6px;box-sizing:border-box}#report-grid .report-note span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#report-grid .sample-number{font-variant-numeric:tabular-nums;color:var(--muted)}
 #archive-results-wrap[hidden],#archive-match-nav[hidden]{display:none!important}#archive-preview-body tr.archive-match{background:#fff1b8;outline:2px solid #b68b19;outline-offset:-2px}#archive-match-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
 .print-preview[hidden]{display:none}
 .print-preview{position:fixed;inset:0;z-index:100;background:#192c40d9;display:flex;flex-direction:column;overflow:hidden}
@@ -119,7 +119,7 @@ footer{border-top:1px solid var(--line);background:var(--surface);color:var(--mu
 <section class="card lab-card"><div class="card-head"><div><h3>Risultati elaborati</h3><p id="file-summary" class="muted small"></p></div><button id="print-report" class="btn secondary" disabled>Stampa / PDF</button></div>
 <div class="report-tools"><label class="grow">File da elaborare<select id="scope"><option value="all">Tutti i CSV</option></select></label><label>Ordinamento<select id="report-order"><option value="original">Ordine originale</option><option value="id">ID crescente</option></select></label><label>Operatore report<input id="report-operator" placeholder="Indicare operatore"></label></div>
 <details class="report-session" id="report-session"><summary>Intestazione report</summary><div class="lab-fields"><label>Sede per questo report<input id="session-site" maxlength="160" placeholder="Da configurazione"></label><label>Data report<input id="print-date" type="date"></label><label><span><input id="show-report-date" type="checkbox"> Mostra data nel PDF</span></label><label>Firma<select id="session-signature"><option value="">Da configurazione</option><option value="yes">Mostra firma</option><option value="no">Nascondi firma</option></select></label></div></details><div id="issues" role="alert" class="lab-error" hidden></div>
-<div class="table-wrap"><table class="report-grid" id="report-grid" aria-label="Risultati elaborati"><colgroup><col style="width:38px"><col style="width:45px"><col style="width:19%"><col style="width:13%"><col style="width:105px"><col style="width:24%"><col><col style="width:44px"></colgroup><thead><tr><th><input type="checkbox" id="include-all" aria-label="Includi tutti i validi"></th><th>N°</th><th data-col="0" tabindex="0">ID campione</th><th data-col="1" tabindex="0">Risultato (NTU)</th><th>Data analisi</th><th>Misure</th><th>Note</th><th aria-label="Azioni"></th></tr></thead><tbody id="report-body"></tbody></table></div>
+<div class="table-wrap"><table class="report-grid" id="report-grid" aria-label="Risultati elaborati"><colgroup><col style="width:38px"><col style="width:45px"><col style="width:17%"><col style="width:12%"><col style="width:105px"><col style="width:21%"><col style="width:14%"><col><col style="width:44px"></colgroup><thead><tr><th><input type="checkbox" id="include-all" aria-label="Includi tutti i validi"></th><th>N°</th><th data-col="0" tabindex="0">ID campione</th><th data-col="1" tabindex="0">Risultato (NTU)</th><th>Data analisi</th><th>Misure</th><th>Dettagli</th><th>Note</th><th aria-label="Azioni"></th></tr></thead><tbody id="report-body"></tbody></table></div>
 <div class="report-foot"><div><strong id="included">0 risultati inclusi</strong><p class="muted small">Click / trascina · Ctrl+C · doppio click per modificare</p></div><div class="inline-actions"><button id="copy-results" class="btn secondary">Copia risultati</button><button id="copy-table" class="btn quiet">Copia tabella</button></div></div></section>
 <details class="card report-source"><summary>CSV originali — sola lettura</summary><div class="table-wrap"><table><thead><tr><th>Nome file</th><th>Record</th><th>Azioni</th></tr></thead><tbody id="raw-files"></tbody></table></div><div id="raw-preview"></div></details>
 </main>
@@ -464,7 +464,8 @@ function copyIncluded(report,mode){
 
 // Isolated serializer for a single confirmed set of report rows, not a file append API.
 
-const CUMULATIVE_HEADER=Object.freeze(["Data misura","Ora","ID campione","NTU","Operatore","Data report","Sede","Cespite"]);
+const CUMULATIVE_HEADER=Object.freeze(["Data misura","Ora","ID campione","NTU","Operatore","Data report","Sede","Cespite"]); // legacy
+const CUMULATIVE_HEADER_V2=Object.freeze(["Data misura","Ora","ID campione","NTU","Operatore","Data report","Note","Cespite"]);
 
 function reportDateText(value){
   const m=typeof value==="string"&&/^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -482,15 +483,17 @@ function encode(value){
   if(typeof value!=="string"||value.includes("\0"))throw Error("Invalid CSV field");
   return /[;"\r\n]/.test(value)?'"'+value.replaceAll('"','""')+'"':value;
 }
-function serializeCumulative(report,metadata){
+function serializeCumulative(report,metadata,{schema="legacy"}={}){
+  if(!["legacy","v2"].includes(schema))throw Error("Invalid cumulative schema");
   const rows=finalRows(report);
   const operator=text(metadata?.operator,"report operator",true);
   const day=reportDateText(metadata?.reportDate);
-  const site=text(metadata?.site,"site");
+  const site=schema==="legacy"?text(metadata?.site,"site"):"";
+  const notes=new Map(report.rows.map(r=>[r.selected.recordKey,r.note??""]));
   const asset=text(metadata?.asset,"asset");
-  return [CUMULATIVE_HEADER,...rows.map(row=>[
+  return [schema==="v2"?CUMULATIVE_HEADER_V2:CUMULATIVE_HEADER,...rows.map(row=>[
     row.timestamp?reportDateText(row.timestamp.date):"",
-    row.timestamp?.time??"",row.id,row.ntu,operator,day,site,asset
+    row.timestamp?.time??"",row.id,row.ntu,operator,day,schema==="v2"?text(notes.get(row.recordKey)??"","note"):site,asset
   ])].map(row=>row.map(encode).join(";")).join("\r\n")+"\r\n";
 }
 
@@ -509,15 +512,19 @@ function archiveDecode(bytes){
   if(!(bytes instanceof Uint8Array)||bytes.byteLength>ARCHIVE_MAX_BYTES)throw Error("Archive file exceeds limit or invalid bytes");
   return new TextDecoder("utf-8",{fatal:true}).decode(bytes);
 }
-function parseCumulativeArchive(text){
+function cumulativeArchiveData(text){
   const rows=decodeCsv(text,{delimiter:";"});
-  if(!rows.length||rows[0].fields.length!==CUMULATIVE_HEADER.length||CUMULATIVE_HEADER.some((v,i)=>rows[0].fields[i]!==v))throw Error("Unsupported cumulative header");
-  return rows.slice(1).map(({fields,line},index)=>{
-    if(fields.length!==CUMULATIVE_HEADER.length)throw Error("Invalid cumulative record at line "+line);
-    if(fields.every((v,i)=>v===CUMULATIVE_HEADER[i]))throw Error("Repeated cumulative header at line "+line);
+  const same=(fields,header)=>fields.length===header.length&&header.every((v,i)=>fields[i]===v);
+  const header=rows.length&&[CUMULATIVE_HEADER,CUMULATIVE_HEADER_V2].find(h=>same(rows[0].fields,h));
+  if(!header)throw Error("Unsupported cumulative header");
+  const records=rows.slice(1).map(({fields,line},index)=>{
+    if(fields.length!==header.length)throw Error("Invalid cumulative record at line "+line);
+    if([CUMULATIVE_HEADER,CUMULATIVE_HEADER_V2].some(h=>same(fields,h)))throw Error("Repeated cumulative header at line "+line);
     return {recordIndex:index+1,line,fields};
   });
+  return {header:[...header],records};
 }
+function parseCumulativeArchive(text){return cumulativeArchiveData(text).records;}
 function previewArchive(entry,bytes,{offset=0,limit=100}={}){
   const source=archiveEntry(entry.path);
   if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("Invalid preview page");
@@ -526,8 +533,8 @@ function previewArchive(entry,bytes,{offset=0,limit=100}={}){
     const raw=parseTl2310(text,source.path);
     return {header:raw.header,metadata:raw.metadata,total:raw.records.length,rows:raw.records.slice(offset,offset+limit).map(r=>r.fields)};
   }
-  const records=parseCumulativeArchive(text);
-  return {header:[...CUMULATIVE_HEADER],metadata:null,total:records.length,rows:records.slice(offset,offset+limit).map(r=>r.fields)};
+  const {header,records}=cumulativeArchiveData(text);
+  return {header,metadata:null,total:records.length,rows:records.slice(offset,offset+limit).map(r=>r.fields)};
 }
 async function searchArchive(entries,read,{id,month="all",limit=500,signal}={}){
   if(typeof id!=="string"||!id.trim())throw Error("Enter complete sample ID");
@@ -742,7 +749,7 @@ function render(){
       const label=(x.resultText||"vuota")+(when?" · "+when:"")+(by?" · "+by:"")+(!x.valid?" · non valida":"");
       return '<option value="'+esc(x.recordKey)+'" title="'+esc(x.source.fileKey+":"+x.source.line)+'" '+(x.recordKey===c.recordKey?"selected ":"")+(!x.valid?"disabled ":"")+'>'+esc(label)+'</option>';
     }).join("");
-    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td class="analysis-date" title="'+esc(c.source.timestamp?.time??"Data/ora non verificata")+'">'+esc(c.source.timestamp?c.source.timestamp.date.split("-").reverse().join("/"):"—")+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span><input class="report-note-editor" data-report-note="'+i+'" maxlength="160" aria-label="Nota report '+esc(r.id)+'" value="'+esc(r.note)+'" placeholder="Nota…"></td><td class="row-actions"><button type="button" class="row-menu-trigger" data-row-menu="'+i+'" aria-label="Azioni per '+esc(r.id||"riga")+'" aria-haspopup="true" aria-expanded="false">⋮</button></td></tr>';
+    return '<tr class="'+(!r.included?"excluded":"")+'"><td><input type="checkbox" aria-label="Includi '+esc(r.id||"record")+'" data-include="'+i+'" '+(r.included?"checked ":"")+(!r.valid?"disabled":"")+'></td><td class="sample-number">'+(r.kind==="sample"&&r.id?++sampleNumber:"")+'</td><td data-cell="'+i+',0" tabindex="0" class="'+(!r.id?"bad":"")+'">'+esc(r.id)+'</td><td data-cell="'+i+',1" tabindex="0" class="number '+(!r.valid?"bad":c.flags.some(f=>["HIGH","QC_OUT_OF_RANGE"].includes(f))?"high":"")+'">'+esc(r.display)+'</td><td class="analysis-date" title="'+esc(c.source.timestamp?.time??"Data/ora non verificata")+'">'+esc(c.source.timestamp?c.source.timestamp.date.split("-").reverse().join("/"):"—")+'</td><td>'+(r.candidates.length>1?'<div class="reading-choice"><span class="reading-count" title="Numero misure">'+r.candidates.length+'</span><select class="choice" data-pick="'+i+'" aria-label="Scegli misura '+esc(r.id)+'" title="'+esc(c.source.fileKey+":"+c.source.line)+'">'+options+'</select></div>':'<span class="small muted">1</span>')+'</td><td class="report-note" title="'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'"><span class="small '+(!r.valid?"amber":c.flags.includes("QC_OUT_OF_RANGE")||c.flags.includes("HIGH")?"red":"muted")+'">'+esc(notes.join(" · ")||(r.candidates.length>1?"":c.source.fileKey+":"+c.source.line))+'</span></td><td class="report-note-entry"><input class="report-note-editor" data-report-note="'+i+'" maxlength="160" aria-label="Nota report '+esc(r.id)+'" value="'+esc(r.note)+'" placeholder="Nota…"></td><td class="row-actions"><button type="button" class="row-menu-trigger" data-row-menu="'+i+'" aria-label="Azioni per '+esc(r.id||"riga")+'" aria-haspopup="true" aria-expanded="false">⋮</button></td></tr>';
   }).join("");
   $("#include-all").checked=valid.length>0&&valid.length===included.length;
   $("#include-all").indeterminate=included.length>0&&included.length!==valid.length;
@@ -1634,7 +1641,7 @@ downloadArchive=function(path){
 $("#field-export").addEventListener("click",()=>{
   try{
     if(!state.report)throw Error("Nessun report elaborato");
-    const data=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:reportValue("print-site"),asset:reportValue("print-asset")});
+    const data=serializeCumulative(state.report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:"",asset:reportValue("print-asset")},{schema:"v2"});
     const url=URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"}));
     const a=document.createElement("a");a.href=url;a.download="cumulativo-COLLAUDO.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     fieldMsg("Cumulativo di prova scaricato sul PC. Nessuna scrittura SD.", "success");
@@ -2804,7 +2811,12 @@ closeTest.addEventListener("click",async()=>{
         byFile.get(edit.fileKey).push({recordIndex:edit.recordIndex,expectedComment:edit.expectedComment,newComment:edit.newComment});
       }
       const corrections=[...byFile].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([name,edits])=>({name,edits:edits.sort((a,b)=>a.recordIndex-b.recordIndex)}));
-      const payload=serializeCumulative(report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:reportValue("print-site"),asset:reportValue("print-asset")});
+      phase="verifica formato cumulativo";
+      const months=await fieldList("archive-months");if(months.revision!==rev)throw Error("Revisione archivio cambiata");
+      let schema="v2";
+      if(months.entries.includes(month)){const dest=await fieldList("archive&month="+month);if(dest.revision!==rev)throw Error("Revisione archivio cambiata");if(!["none","legacy","v2"].includes(dest.cumulative_schema))throw Error("Formato cumulativo non riconosciuto");if(dest.cumulative_schema==="legacy"){schema="legacy";if(report.rows.some(r=>r.included&&r.note)&&!await appConfirm("Il mese contiene un cumulativo precedente senza colonna Note. Le note rimangono nel PDF, non verranno archiviate in questo cumulativo. Continuare?"))return;}}
+      if(state.epoch!==epoch||state.report!==report||field.owner!=="FIRMWARE")throw Error("Report modificato durante la verifica");
+      const payload=serializeCumulative(report,{operator:$("#report-operator").value,reportDate:$("#print-date").value,site:"",asset:reportValue("print-asset")},{schema});
       const job=Array.from(crypto.getRandomValues(new Uint8Array(4)),x=>x.toString(16).padStart(2,"0")).join("");
       const body=JSON.stringify({job,month,closureDate,dateConfirmed:true,payload,sources,corrections});
       if(new TextEncoder().encode(body).length>49152)throw Error("Chiusura oltre limite del dispositivo");
@@ -2824,7 +2836,7 @@ closeTest.addEventListener("click",async()=>{
     // Reopen the confirmation only after a definite rejection; keep the
     // exact body on transport failure or ambiguous/partly completed work.
     if(response.ok||result==="ARCHIVE_DONE_USB_NOT_RESTORED"||result==="ARCHIVE_DONE_CLEANUP_PENDING"||
-       ["CLOSURE_DATE_REQUIRED_OR_CHANGED","BACKUP_HISTORY_REQUIRED","BACKUP_MONTH_CONFLICT","JOB_ALREADY_ARCHIVED","JOB_RECEIPT_CONFLICT","LEGACY_JOB_ID_RESERVED"].includes(result))closePending=null;
+       ["CUMULATIVE_SCHEMA_CONFLICT","CLOSURE_DATE_REQUIRED_OR_CHANGED","BACKUP_HISTORY_REQUIRED","BACKUP_MONTH_CONFLICT","JOB_ALREADY_ARCHIVED","JOB_RECEIPT_CONFLICT","LEGACY_JOB_ID_RESERVED"].includes(result))closePending=null;
   }catch(e){fieldMsg("Chiusura non confermata ("+phase+"): "+e.message+" · Verificare stato e archivio prima di ripetere.", "error");}
   finally{field.commanding=false;void fieldRefresh();}
 });

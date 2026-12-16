@@ -1,6 +1,6 @@
 import { HEADER, decodeCsv, parseTl2310 } from "../src/tl2310.mjs";
 import { buildReport, finalRows, copyIncluded } from "../src/report.mjs";
-import { CUMULATIVE_HEADER, serializeCumulative } from "../src/cumulative.mjs";
+import { CUMULATIVE_HEADER, CUMULATIVE_HEADER_V2, serializeCumulative } from "../src/cumulative.mjs";
 import { correctRawIds } from "../src/raw-corrections.mjs";
 import { archiveEntry, parseCumulativeArchive, previewArchive, searchArchive } from "../src/archive.mjs";
 
@@ -100,6 +100,7 @@ async function runTests(){
     const r=buildReport([f],settings,{edits:[{recordKey:f.records[0].key,ntu:"0.75"}]});
     eq(serializeCumulative(r,meta).split("\r\n").filter(Boolean).slice(1),["01/01/2026;08:00:00;A;0.75;REPORT_OP;07/12/2026;LAB;TURB-001",";;B;0.50;REPORT_OP;07/12/2026;LAB;TURB-001"]);
   });
+  test("new cumulative contains note instead of site and historical reader accepts both",()=>{const r=report([{id:"A"}]);r.rows[0].note='nota; "test"';const csv=serializeCumulative(r,{...meta,site:"MUST NOT APPEAR"},{schema:"v2"});ok(csv.startsWith(CUMULATIVE_HEADER_V2.join(";")+"\r\n")&&!csv.includes("MUST NOT APPEAR"));eq(parseCumulativeArchive(csv)[0].fields[6],'nota; "test"');});
   test("cumulative empty selection header only, metadata required",()=>{
     const r=report([]);
     eq(serializeCumulative(r,meta),CUMULATIVE_HEADER.join(";")+"\r\n");

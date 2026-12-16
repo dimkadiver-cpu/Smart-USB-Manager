@@ -1,6 +1,6 @@
 // Read-only historical archive. No analytical processing or persistence.
 import { decodeCsv, parseTl2310 } from "./tl2310.mjs";
-import { CUMULATIVE_HEADER } from "./cumulative.mjs";
+import { CUMULATIVE_HEADER, CUMULATIVE_HEADER_V2 } from "./cumulative.mjs";
 
 export const ARCHIVE_MAX_BYTES=8*1024*1024;
 export function archiveEntry(path){
@@ -15,15 +15,19 @@ export function archiveDecode(bytes){
   if(!(bytes instanceof Uint8Array)||bytes.byteLength>ARCHIVE_MAX_BYTES)throw Error("Archive file exceeds limit or invalid bytes");
   return new TextDecoder("utf-8",{fatal:true}).decode(bytes);
 }
-export function parseCumulativeArchive(text){
+function cumulativeArchiveData(text){
   const rows=decodeCsv(text,{delimiter:";"});
-  if(!rows.length||rows[0].fields.length!==CUMULATIVE_HEADER.length||CUMULATIVE_HEADER.some((v,i)=>rows[0].fields[i]!==v))throw Error("Unsupported cumulative header");
-  return rows.slice(1).map(({fields,line},index)=>{
-    if(fields.length!==CUMULATIVE_HEADER.length)throw Error("Invalid cumulative record at line "+line);
-    if(fields.every((v,i)=>v===CUMULATIVE_HEADER[i]))throw Error("Repeated cumulative header at line "+line);
+  const same=(fields,header)=>fields.length===header.length&&header.every((v,i)=>fields[i]===v);
+  const header=rows.length&&[CUMULATIVE_HEADER,CUMULATIVE_HEADER_V2].find(h=>same(rows[0].fields,h));
+  if(!header)throw Error("Unsupported cumulative header");
+  const records=rows.slice(1).map(({fields,line},index)=>{
+    if(fields.length!==header.length)throw Error("Invalid cumulative record at line "+line);
+    if([CUMULATIVE_HEADER,CUMULATIVE_HEADER_V2].some(h=>same(fields,h)))throw Error("Repeated cumulative header at line "+line);
     return {recordIndex:index+1,line,fields};
   });
+  return {header:[...header],records};
 }
+export function parseCumulativeArchive(text){return cumulativeArchiveData(text).records;}
 export function previewArchive(entry,bytes,{offset=0,limit=100}={}){
   const source=archiveEntry(entry.path);
   if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>200)throw Error("Invalid preview page");
@@ -32,8 +36,8 @@ export function previewArchive(entry,bytes,{offset=0,limit=100}={}){
     const raw=parseTl2310(text,source.path);
     return {header:raw.header,metadata:raw.metadata,total:raw.records.length,rows:raw.records.slice(offset,offset+limit).map(r=>r.fields)};
   }
-  const records=parseCumulativeArchive(text);
-  return {header:[...CUMULATIVE_HEADER],metadata:null,total:records.length,rows:records.slice(offset,offset+limit).map(r=>r.fields)};
+  const {header,records}=cumulativeArchiveData(text);
+  return {header,metadata:null,total:records.length,rows:records.slice(offset,offset+limit).map(r=>r.fields)};
 }
 export async function searchArchive(entries,read,{id,month="all",limit=500,signal}={}){
   if(typeof id!=="string"||!id.trim())throw Error("Enter complete sample ID");
