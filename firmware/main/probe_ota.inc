@@ -179,7 +179,8 @@ static bool c3_trial_can_restore(const smartusb::c3::TrialRecord &r){
 static bool probe_ota_sta_ready(){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     if(!c3_has_active||c3_trial.active()||c3_persistence_uncertain||!c3_sta_ready())return false;
-    if(!runtime_storage_allowed&&!smartusb::c3::storage_boot_allowed(smartusb::c3::StorageGuardNvs::read()))return false;
+    // SPEC09: authenticated STA readiness is independent of offline storage.
+    // Entry, staging and handback retain their own ownership/interlock gates.
     smartusb::StaProfile saved;
     wifi_config_t cfg{};const char *host=nullptr;
     const bool ok=c3_setup_store.network(saved)==smartusb::c3::LoadState::VALID&&
