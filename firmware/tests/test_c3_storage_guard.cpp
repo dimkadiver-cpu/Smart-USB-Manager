@@ -92,9 +92,29 @@ static void offline_ota_matrix(){
     for(auto member:{&OfflineOtaFacts::busy,&OfflineOtaFacts::fault,&OfflineOtaFacts::storage_allowed}){
         auto bad=f;bad.*member=true;assert(!offline_ota_entry(bad)&&!offline_network_recovery(bad));
     }
-    for(auto guard:{StorageGuard::ABSENT,StorageGuard::INVALID,StorageGuard::CONSULTING}){
+    for(auto guard:{StorageGuard::ABSENT,StorageGuard::INVALID}){
         auto bad=f;bad.guard=guard;assert(!offline_ota_entry(bad)&&!offline_network_recovery(bad));
     }
+    // Offline transactions with a durable CONSULTING guard can survive OTA,
+    // but no combination of the firmware facts authorizes acquisition.
+    auto pending=f;pending.guard=StorageGuard::CONSULTING;
+    pending.no_known_work=false;pending.storage_unavailable=false;
+    assert(offline_pending_work(pending)&&offline_ota_entry(pending));
+    assert(!storage_boot_allowed(pending.guard));
+    for(auto member:{&OfflineOtaFacts::expected_absent,&OfflineOtaFacts::stage_idle,
+                     &OfflineOtaFacts::controller_quiescent,&OfflineOtaFacts::host_never_exposed,
+                     &OfflineOtaFacts::owner_none,&OfflineOtaFacts::msc_absent,&OfflineOtaFacts::fat_unmounted}){
+        auto x=pending;x.*member=false;
+        assert(!offline_pending_work(x)&&!offline_ota_entry(x)&&!offline_network_recovery(x));
+    }
+    for(auto member:{&OfflineOtaFacts::busy,&OfflineOtaFacts::fault,&OfflineOtaFacts::storage_allowed}){
+        auto x=pending;x.*member=true;assert(!offline_ota_entry(x)&&!offline_network_recovery(x));
+    }
+    auto x=pending;x.terminal_trial=false;
+    assert(offline_network_recovery(x)&&!offline_ota_entry(x));
+    x=pending;x.guard=StorageGuard::CLEAN;assert(!offline_ota_entry(x));
+    x=pending;x.interlock=BootInterlock::HOLD;assert(!offline_ota_entry(x));
+    x=pending;x.ota=BootDisposition::PENDING_UPDATE;assert(!offline_ota_entry(x));
     auto bad=f;bad.interlock=BootInterlock::HOLD;assert(!offline_ota_entry(bad));
     bad=f;bad.ota=BootDisposition::PENDING_UPDATE;assert(!offline_ota_entry(bad));
     // No card: failed audit with positive host deinit and no observed work

@@ -146,7 +146,12 @@ assert 'if(!secureFirmware.can_begin||secureFirmware.phase!=="IDLE"||secureFirmw
 print("PASS operator map and qualified OTA preparation contracts (static)")
 
 # A live consultation is not a storage recovery. Persisted guard is unchanged.
-assert 'recovery_required=c3_split_storage_pending()&&!live_consultation' in routes
+assert 'recovery_required=(c3_split_storage_pending()||c3_can_recover_pending_handback())&&!live_consultation' in routes
+assert 'const bool ota_recovery=c3_can_recover_pending_handback();' in routes
+assert 'if(!resume&&!ota_recovery' in routes
+assert 'c3_offline_controller_quiescent=false;' in main
+assert 'c3_retain_offline_work_guard()' in ota_src
+assert 'storage_boot_allowed(StorageGuardNvs::read())&&c3_trial_release_verified()' in ota_src
 assert 'fat_card&&runtime_consult_released&&!ownership.failed()' in routes
 assert 'recovery_required?"true":"false",c3_storage_recovery_result' in routes
 # Normal C3 commands never fall back to admin; missing eligibility is a local rejection.

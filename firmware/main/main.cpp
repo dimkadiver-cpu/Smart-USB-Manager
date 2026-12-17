@@ -166,8 +166,9 @@ static bool runtime_pc_ejected=false;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
 // A completed ordinary handoff is not an assertion of Windows safe eject.
 static bool runtime_consult_released=false;
-// RAM-only evidence from boot's read-only inspection; never from HTTP.
-static bool c3_offline_controller_quiescent=false;
+// Fresh boot has not initialized the SD controller. Invalidate this
+// evidence BEFORE every offline SD operation, restore only after teardown.
+static bool c3_offline_controller_quiescent=true;
 static bool c3_offline_ota_unavailable=false;
 static bool c3_offline_work_pending=false;
 #endif
@@ -327,6 +328,17 @@ static bool c3_inspect_offline(bool full,smartusb::c3::fat32::ProbeResult &probe
     c3_storage_recovery_result=c3_audit_reason(probe.result);
     return probe.result==Result::VERIFIED;
 }
+// A verified pending transaction discovered under CLEAN must be persisted
+// before allowing firmware-only operations or any future storage recovery.
+static bool c3_retain_offline_work_guard(){
+    using namespace smartusb::c3;
+    c3_offline_work_pending=true;
+    const auto guard=StorageGuardNvs::read();
+    if(guard==StorageGuard::CONSULTING||
+       (guard==StorageGuard::CLEAN&&StorageGuardNvs::begin()))return true;
+    ownership.fault();c3_storage_recovery_result="RECOVERY_GUARD_UNCERTAIN";
+    refresh_field_led();return false;
+}
 #endif
 static bool start_usb() {
 #if defined(CONFIG_SMART_USB_OTA_FOUNDATION) && !defined(SMARTUSB_STORAGE_COORDINATOR)
@@ -439,8 +451,14 @@ static const char *c3_reconcile_inspected_storage(bool resume_acquisition,bool a
     esp_vfs_fat_sdmmc_mount_config_t mount{};
     mount.format_if_mount_failed=false;mount.max_files=4;
     sdmmc_card_t *card=nullptr;
-    if(esp_vfs_fat_sdmmc_mount(MOUNT,&host,&slot,&mount,&card)!=ESP_OK||!card)
+    // The full audit has deinitialized the host, but mounting reopens it.
+    // Do not carry that earlier quiescence proof across an uncertain mount.
+    c3_offline_controller_quiescent=false;
+    if(esp_vfs_fat_sdmmc_mount(MOUNT,&host,&slot,&mount,&card)!=ESP_OK||!card){
+        if(card)fat_card=card;
+        ownership.fault();refresh_field_led();
         return c3_storage_recovery_result="RECOVERY_MOUNT_FAILED";
+    }
     const auto plan=inspect_pc_recovery(MOUNT);
     // Local plan/receipt evidence, not a test marker, authorizes ordinary recovery.
     bool allowed=c3_local_recovery_allowed(plan)&&
@@ -460,6 +478,8 @@ static const char *c3_reconcile_inspected_storage(bool resume_acquisition,bool a
         fat_card=card;ownership.fault();refresh_field_led();
         return c3_storage_recovery_result="RECOVERY_UNMOUNT_FAILED";
     }
+    c3_offline_controller_quiescent=true;
+    c3_offline_work_pending=!safe;
     if(!safe)return c3_storage_recovery_result=recovered;
     // Recheck the independent OTA interlock before committing CLEAN.
     if(smartusb::InterlockNvs::read()!=interlock||
@@ -923,8 +943,7 @@ extern "C" void app_main() {
         smartusb::c3::fat32::ProbeResult probe;
         if(c3_inspect_offline(false,probe)){
             if(probe.work_pending){
-                if(smartusb::c3::StorageGuardNvs::begin())c3_auto_recover_interrupted();
-                else {ownership.fault();c3_storage_recovery_result="RECOVERY_GUARD_UNCERTAIN";}
+                if(c3_retain_offline_work_guard())c3_auto_recover_interrupted();
             }else if(!runtime_start_released_storage())ownership.fault();
         }else{
             // No SD access is granted. The clean durable guard and a

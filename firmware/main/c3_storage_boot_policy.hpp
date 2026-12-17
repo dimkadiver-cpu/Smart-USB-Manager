@@ -70,14 +70,22 @@ struct OfflineOtaFacts {
     bool owner_none=false,msc_absent=false,fat_unmounted=false,no_known_work=false;
     bool busy=false,fault=false,storage_allowed=false;
 };
+constexpr bool offline_controller_safe(const OfflineOtaFacts &f){
+    return f.interlock==BootInterlock::RELEASED&&
+        f.ota==BootDisposition::READY&&f.expected_absent&&f.stage_idle&&
+        f.controller_quiescent&&f.host_never_exposed&&f.owner_none&&
+        f.msc_absent&&f.fat_unmounted&&!f.busy&&!f.fault&&!f.storage_allowed;
+}
+constexpr bool offline_pending_work(const OfflineOtaFacts &f){
+    // CONSULTING is durable evidence of unresolved storage, not active I/O.
+    // Neither FAT readability nor absence of work is required to write FLASH.
+    // No path here clears CONSULTING or admits MSC.
+    return offline_controller_safe(f)&&f.guard==StorageGuard::CONSULTING;
+}
 constexpr bool offline_network_recovery(const OfflineOtaFacts &f){
     // Protected network/admin recovery does not itself admit an image.
-    // No access to SD and no storage guard transition is authorized.
-    return f.interlock==BootInterlock::RELEASED&&f.guard==StorageGuard::CLEAN&&
-        f.ota==BootDisposition::READY&&f.expected_absent&&f.stage_idle&&
-        f.storage_unavailable&&f.controller_quiescent&&f.host_never_exposed&&
-        f.owner_none&&f.msc_absent&&f.fat_unmounted&&f.no_known_work&&
-        !f.busy&&!f.fault&&!f.storage_allowed;
+    return offline_pending_work(f)||(offline_controller_safe(f)&&
+        f.guard==StorageGuard::CLEAN&&f.storage_unavailable&&f.no_known_work);
 }
 constexpr bool offline_ota_entry(const OfflineOtaFacts &f){
     return offline_network_recovery(f)&&f.terminal_trial;

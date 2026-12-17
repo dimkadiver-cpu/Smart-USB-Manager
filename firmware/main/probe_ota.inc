@@ -41,7 +41,11 @@ static smartusb::MaintenanceFacts probe_ota_facts(){
     f.msc_stopped=storage==nullptr;f.fat_unmounted=fat_card==nullptr;
 #ifdef SMARTUSB_STORAGE_COORDINATOR
     f.host_release_verified=f.msc_stopped&&
-        ((!runtime_host_exposed&&f.owner==Owner::NONE&&f.fat_unmounted)||
+        ((!runtime_host_exposed&&f.owner==Owner::NONE&&f.fat_unmounted
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+          &&c3_offline_controller_quiescent
+#endif
+         )||
          (runtime_pc_ejected&&(f.owner==Owner::FIRMWARE||f.owner==Owner::NONE)));
 #else
     f.host_release_verified=f.owner==Owner::NONE&&f.msc_stopped&&f.fat_unmounted;
@@ -87,7 +91,8 @@ static smartusb::c3::OfflineOtaFacts c3_offline_ota_facts(){
     f.host_never_exposed=!runtime_host_exposed;
     f.owner_none=ownership.owner()==Owner::NONE;
     f.msc_absent=storage==nullptr;f.fat_unmounted=fat_card==nullptr;
-    // No observed pending work is not a claim that an unreadable card is clean.
+    // This is offline storage evidence, not the live I/O fact in Maintenance.
+    // CONSULTING may intentionally carry pending work through an OTA.
     f.no_known_work=!c3_offline_work_pending;
     f.busy=ownership.busy();f.fault=ownership.failed();
     f.storage_allowed=runtime_storage_allowed;
@@ -104,6 +109,20 @@ static bool c3_can_resume_ota_hold(){
         c3::offline_hold_resume(probe_ota_facts(),InterlockNvs::read(),
             ota_boot_snapshot().disposition,ExpectedImageNvs::read(expected)==ExpectedState::ABSENT,
             !probe_ota_token[0]&&!probe_ota_stage.verified(),runtime_storage_allowed);
+}
+// Only an exact, durable OTA handback may use the existing offline storage
+// recovery route on STA while HOLD is retained. Historical HOLD stays AP-only.
+static bool c3_can_recover_pending_handback(){
+    using namespace smartusb;
+    using namespace smartusb::c3;
+    if(runtime_host_exposed||StorageGuardNvs::read()!=StorageGuard::CONSULTING||
+       !c3_can_resume_ota_hold())return false;
+    const auto s=ota_boot_snapshot();
+    TrialRecord trial;ExpectedImage current,actual;
+    return s.disposition==BootDisposition::READY&&
+        s.observed.running_state==NativeOtaState::VALID&&s.observed.running==s.observed.selected&&
+        CurrentImageNvs::read(current)==ExpectedState::VALID&&c3_cached_running_identity(actual)&&
+        TrialNvs::read(trial)==TrialLoad::VALID&&auto_handback_matches(TrialLoad::VALID,trial,current,actual);
 }
 static bool c3_trial_exact_running(const smartusb::ExpectedImage &expected){
     smartusb::VerifiedOtaImage image;
@@ -303,7 +322,12 @@ static void c3_ota_technical_tick(bool (*local_check)()){
                f.host_release_verified&&f.msc_stopped&&f.fat_unmounted&&
                storage_boot_allowed(StorageGuardNvs::read())&&c3_trial_release_verified()){
                 smartusb::c3::fat32::ProbeResult probe{};
-                if(c3_inspect_offline(false,probe)&&!probe.work_pending){
+                const bool audited=c3_inspect_offline(false,probe);
+                if(audited&&probe.work_pending){
+                    if(!c3_retain_offline_work_guard())c3_technical_result="AUTO_STORAGE_GUARD_FAILED";
+                    return;
+                }
+                if(audited&&!probe.work_pending){
                     // Keep the intent until the interlock release is durable.
                     // A reset before that point resumes HOLD; a reset after it
                     // consumes the intent at boot before any new HOLD or MSC.
@@ -390,8 +414,8 @@ static bool probe_ota_network_allowed(){
     // confirmation/cancellation and AP recovery. Otherwise OTA can be
     // advertised yet unreachable when no saved STA connection exists.
     if(smartusb::c3::offline_network_recovery(c3_offline_ota_facts()))return true;
-    if(probe_ota_maintenance.state()==M::IDLE&&c3_split_storage_pending())
-        return probe_ota_boot.disposition==D::READY&&!runtime_host_exposed&&!storage&&!fat_card&&ownership.owner()==Owner::NONE;
+    // Pending offline work is admitted by the same quiescence policy above;
+    // no permissive fallback after a failed controller/mount transition.
 #endif
 #endif
     return probe_ota_maintenance.state()==M::HOLD&&
@@ -571,6 +595,7 @@ static esp_err_t probe_ota_enter(httpd_req_t *req){
                 return probe_reject(req,"503 Service Unavailable","Offline HOLD transition failed");
             }
             // No mount, fake ejection or unmount call: SD was never exposed.
+            // Keep CONSULTING and all on-card work unchanged across OTA.
             c3_offline_ota_unavailable=false;
             panel_work=smartusb::PanelWork::RECOVERY;refresh_field_led();
             probe_ota_boot=smartusb::ota_boot_snapshot();
@@ -853,7 +878,10 @@ static esp_err_t probe_ota_release(httpd_req_t *req){
         return probe_reject(req,"409 Conflict","Clean guard and restricted trial authorization required");
     {
         smartusb::c3::fat32::ProbeResult probe{};
-        if(!c3_inspect_offline(false,probe)||probe.work_pending||(pc_trial&&!probe.pc_marker))
+        const bool audited=c3_inspect_offline(false,probe);
+        if(audited&&probe.work_pending&&!c3_retain_offline_work_guard())
+            return probe_reject(req,"503 Service Unavailable","Offline work guard not confirmed; HOLD retained");
+        if(!audited||probe.work_pending||(pc_trial&&!probe.pc_marker))
             return probe_reject(req,"409 Conflict","SD unavailable or work unresolved; HOLD retained");
     }
     // Explicit release replaces the automatic decision before changing HOLD.

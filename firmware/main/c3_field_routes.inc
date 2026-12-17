@@ -217,7 +217,7 @@ static esp_err_t c3_operator_status(httpd_req_t *req){
     // Only expose recovery when that live session no longer exists; retain the guard itself.
     const bool live_consultation=runtime_storage_allowed&&ownership.owner()==Owner::FIRMWARE&&
         fat_card&&runtime_consult_released&&!ownership.failed();
-    const bool recovery_required=c3_split_storage_pending()&&!live_consultation;
+    const bool recovery_required=(c3_split_storage_pending()||c3_can_recover_pending_handback())&&!live_consultation;
     c3_consult_sync();
     const auto remaining=c3_consult_timer.remaining(c3_now());
     char body[2600]{};
@@ -269,21 +269,22 @@ static esp_err_t c3_device_post(httpd_req_t *req){
     return field_device_post(req);
 }
 
-// One guided path for separately blocked storage. Historical HOLD remains
-// protected AP-only and requires the old explicit OTA release. Never auto
-// release a genuine/ambiguous maintenance interlock.
+// One guided path for separately blocked storage. A verified pending OTA
+// handback may recover offline work on authenticated STA but retains HOLD;
+// the normal handback tick re-audits before release. Historical HOLD remains AP-only.
 static esp_err_t c3_storage_recover_test(httpd_req_t *req){
     using namespace smartusb::c3;
     using M=smartusb::MaintenanceState;
     if(req->content_len||!c3_field_admin(req)||!c3_header(req,"X-C3-Recovery","inspected-test-sd"))
         return c3_reject(req,"403 Forbidden","Admin and explicit offline test SD inspection required");
-    const bool resume=c3_split_storage_pending();
     uint32_t src=0,dst=0;const auto f=c3_request(req,src,dst);
-    if(!resume&&(f.interface!=Interface::AP||!f.protected_ap))
-        return c3_reject(req,"403 Forbidden","Legacy HOLD recovery requires protected AP");
     ProbeOtaLock lock;
     if(!lock)return c3_reject(req,"503 Service Unavailable","OTA busy");
-    if(probe_ota_token[0]||
+    const bool resume=c3_split_storage_pending();
+    const bool ota_recovery=c3_can_recover_pending_handback();
+    if(!resume&&!ota_recovery&&(f.interface!=Interface::AP||!f.protected_ap))
+        return c3_reject(req,"403 Forbidden","Legacy HOLD recovery requires protected AP");
+    if(probe_ota_token[0]||probe_ota_stage.verified()||
        probe_ota_maintenance.state()!=(resume?M::IDLE:M::HOLD))
         return c3_reject(req,"409 Conflict","Maintenance state does not permit storage recovery");
     const char *result=c3_reconcile_inspected_storage(resume);
