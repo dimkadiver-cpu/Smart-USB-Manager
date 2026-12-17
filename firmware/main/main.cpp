@@ -880,6 +880,15 @@ extern "C" void app_main() {
         if(Guard::read()!=G::CLEAN){ownership.fault();refresh_field_led();return;}
         if(smartusb::InterlockNvs::initialize_hold())c3_hold=smartusb::InterlockNvs::read();
     }
+    // Power cut after auto-release but before intent consumption: RELEASED
+    // is durable. Consume the one-shot marker before either exposing storage
+    // or converting RELEASED to a new HOLD. Do not mask an unreadable record.
+    if(c3_hold==smartusb::BootInterlock::RELEASED&&
+       !smartusb::c3::TrialNvs::consume_handback()){
+        ownership.fault();refresh_field_led();
+        ESP_LOGE(TAG,"OTA handback consumption unconfirmed; storage disabled");
+        return;
+    }
     const auto guard=smartusb::c3::StorageGuardNvs::read();
     const bool clean=smartusb::c3::storage_boot_allowed(guard);
     if(c3_hold==smartusb::BootInterlock::RELEASED&&

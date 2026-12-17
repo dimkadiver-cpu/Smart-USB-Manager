@@ -375,7 +375,7 @@ static Snapshot view_locked(){
                 smartusb::c3::TrialRecord trial;
                 if(s.phase==Phase::HOLD_UNKNOWN&&!probe_ota_token[0]&&
                    smartusb::c3::TrialNvs::read(trial)==smartusb::c3::TrialLoad::VALID&&
-                   (trial.open()||trial.state==smartusb::c3::TrialState::ACCEPTED)&&
+                   (trial.open()||trial.accepted())&&
                    trial.candidate.slot==probe_ota_boot.observed.running&&
                    probe_ota_boot.observed.running_state==smartusb::NativeOtaState::VALID)
                     s.phase=Phase::CONFIRMED;

@@ -265,25 +265,38 @@ static void c3_ota_technical_tick(bool (*local_check)()){
         // Storage admission is separate from firmware acceptance. Retry on
         // subsequent ticks, but throttle the offline FAT audit.
         static uint64_t next_release_check=0;
-        static bool auto_handback_pending=false;
-        if(auto_handback_pending&&TrialNvs::read(trial)==TrialLoad::VALID&&trial.state==TrialState::ACCEPTED&&
-           CurrentImageNvs::read(current)==ExpectedState::VALID&&
-           current==trial.terminal_image()&&c3_cached_running_identity(actual)&&actual==current&&
-           local_check&&local_check()&&probe_now()>=next_release_check){
+        const auto trial_load=TrialNvs::read(trial);
+        if(trial_load==TrialLoad::INVALID){
+            c3_technical_result="AUTO_TRIAL_RECORD_INVALID";return;
+        }
+        if(trial_load==TrialLoad::VALID&&trial.auto_handback()){
+            if(CurrentImageNvs::read(current)!=ExpectedState::VALID||
+               !c3_cached_running_identity(actual)||!auto_handback_matches(trial_load,trial,current,actual)){
+                c3_technical_result="AUTO_HANDBACK_IDENTITY_MISMATCH";return;
+            }
+            if(!local_check||!local_check()){
+                c3_technical_result="WAITING_LOCAL_SELF_TEST";return;
+            }
+            if(probe_now()<next_release_check)return;
             next_release_check=probe_now()+30000;
             const auto f=probe_ota_facts();
             ExpectedImage expected;
+            c3_technical_result="WAITING_STORAGE";
             if(InterlockNvs::read()==BootInterlock::HOLD&&
                ExpectedImageNvs::read(expected)==ExpectedState::ABSENT&&
+               ota_boot_snapshot().disposition==D::READY&&!runtime_storage_allowed&&
                !probe_ota_token[0]&&!probe_ota_stage.verified()&&
                f.owner==Owner::NONE&&!f.busy&&!f.fault&&!f.unfinished_work&&
                f.host_release_verified&&f.msc_stopped&&f.fat_unmounted&&
                storage_boot_allowed(StorageGuardNvs::read())&&c3_trial_release_verified()){
                 smartusb::c3::fat32::ProbeResult probe{};
                 if(c3_inspect_offline(false,probe)&&!probe.work_pending){
-                    auto_handback_pending=false;
+                    // Keep the intent until the interlock release is durable.
+                    // A reset before that point resumes HOLD; a reset after it
+                    // consumes the intent at boot before any new HOLD or MSC.
                     const bool durable=InterlockNvs::release_from_hold();
-                    if(!durable||!probe_ota_maintenance.release(f,true,durable)){
+                    if(!durable||!TrialNvs::consume_handback()||
+                       !probe_ota_maintenance.release(f,true,durable)){
                         probe_ota_maintenance.fault();ownership.fault();
                         c3_technical_result="AUTO_RELEASE_FAILED";
                     }else if(!runtime_start_released_storage()){
@@ -298,18 +311,20 @@ static void c3_ota_technical_tick(bool (*local_check)()){
             }
             return;
         }
-        if(TrialNvs::read(trial)==TrialLoad::VALID&&
+        if(trial_load==TrialLoad::VALID&&
            (trial.state==TrialState::OPEN||trial.compatible())&&
            CurrentImageNvs::read(current)==ExpectedState::VALID&&
            current==trial.candidate&&c3_cached_running_identity(actual)&&actual==current&&
            local_check&&local_check()){
             const auto f=probe_ota_facts();
-            if(InterlockNvs::read()==BootInterlock::HOLD&&f.owner==Owner::NONE&&
+            ExpectedImage expected;
+            if(InterlockNvs::read()==BootInterlock::HOLD&&
+               ExpectedImageNvs::read(expected)==ExpectedState::ABSENT&&
+               !runtime_storage_allowed&&!probe_ota_stage.verified()&&f.owner==Owner::NONE&&
                !f.busy&&!f.fault&&!f.unfinished_work&&f.host_release_verified&&
                f.msc_stopped&&f.fat_unmounted&&!probe_ota_token[0]){
-                trial.state=TrialState::ACCEPTED;
-                auto_handback_pending=TrialNvs::save(trial);
-                c3_technical_result=auto_handback_pending?"AUTO_ACCEPTED":"AUTO_ACCEPT_FAILED";
+                trial.state=TrialState::ACCEPTED_HAND_BACK;
+                c3_technical_result=TrialNvs::save(trial)?"AUTO_ACCEPTED":"AUTO_ACCEPT_FAILED";
             }
         }
         return;
@@ -514,6 +529,10 @@ static esp_err_t probe_ota_enter(httpd_req_t *req){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     if(d!=D::REBOOT_SELECTED&&!c3_trial_terminal_slot())
         return probe_reject(req,"409 Conflict","OTA_TRIAL_OPEN_OR_INVALID");
+    // Authenticated new session supersedes any previous one-shot handback.
+    // Fail closed on an uncertain NVS write; never enter a new HOLD with it.
+    if(d!=D::REBOOT_SELECTED&&!smartusb::c3::TrialNvs::consume_handback())
+        return probe_reject(req,"503 Service Unavailable","Handback cancellation not confirmed");
 #endif
 #ifdef SMARTUSB_STORAGE_COORDINATOR
     if(state==M::IDLE){
@@ -811,6 +830,9 @@ static esp_err_t probe_ota_release(httpd_req_t *req){
         if(!c3_inspect_offline(false,probe)||probe.work_pending||(pc_trial&&!probe.pc_marker))
             return probe_reject(req,"409 Conflict","SD unavailable or work unresolved; HOLD retained");
     }
+    // Explicit release replaces the automatic decision before changing HOLD.
+    if(!smartusb::c3::TrialNvs::consume_handback())
+        return probe_reject(req,"503 Service Unavailable","Handback cancellation not confirmed");
 #endif
     const bool durable=smartusb::InterlockNvs::release_from_hold();
     if(!durable||!probe_ota_maintenance.release(facts,true,durable)){

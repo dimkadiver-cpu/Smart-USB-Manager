@@ -54,6 +54,17 @@ public:
         if(state==TrialLoad::VALID&&old==next)return true;
         return persist(next);
     }
+    // Must run under the serialized OTA coordinator, or before boot enables
+    // storage/HTTP. A missing record is legacy; unreadable is not absent.
+    // Once RELEASED is durable, consume before storage startup or a new HOLD.
+    static bool consume_handback(){
+        TrialRecord r;const auto state=read(r);
+        if(state==TrialLoad::ABSENT)return true;
+        if(state!=TrialLoad::VALID)return false;
+        if(!r.auto_handback())return true;
+        r.state=TrialState::ACCEPTED;
+        return save(r);
+    }
     // Called only by the authenticated, quiescent serial recovery adapter.
     // Generic OTA transitions cannot reach this path.
     static bool reconcile_serial(const TrialRecord &observed,const ExpectedImage &actual){

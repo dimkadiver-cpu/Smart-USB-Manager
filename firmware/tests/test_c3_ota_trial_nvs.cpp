@@ -142,5 +142,39 @@ int main(){
     assert(CurrentImageNvs::read(current)==ExpectedState::INVALID);
     assert(!CurrentImageNvs::save_verified(serial));
     assert(TrialNvs::read(read)==TrialLoad::VALID&&read==afterSerial);
-    std::puts("PASS C3 OTA trial record: persistent pair, protected slot, serial recovery, commit failure and transitions");
+    // Atomic automatic acceptance and handback intent. Re-read from NVS
+    // at each simulated reboot; no dependence on volatile controller state.
+    fake_nvs::reset();assert(TrialNvs::consume_handback());
+    assert(TrialNvs::save(r)&&TrialNvs::save(opened));
+    assert(CurrentImageNvs::save_verified(r.candidate));
+    auto pending=opened;pending.state=TrialState::ACCEPTED_HAND_BACK;
+    fake_nvs::fail_commit=true;assert(!TrialNvs::save(pending));fake_nvs::fail_commit=false;
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==opened);
+    fake_nvs::fail_write=true;assert(!TrialNvs::save(pending));fake_nvs::fail_write=false;
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==opened);
+    assert(TrialNvs::save(pending));
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==pending&&read.accepted());
+    assert(CurrentImageNvs::read(current)==ExpectedState::VALID);
+    assert(auto_handback_matches(TrialLoad::VALID,read,current,r.candidate));
+    assert(!auto_handback_matches(TrialLoad::INVALID,read,current,r.candidate));
+    assert(!auto_handback_matches(TrialLoad::VALID,read,current,r.previous));
+    assert(!auto_handback_matches(TrialLoad::VALID,read,image(1,9),r.candidate));
+    assert(!auto_handback_matches(TrialLoad::VALID,accepted,current,r.candidate));
+    assert(trial_storage_slot(TrialLoad::VALID,read,r.candidate.slot));
+    assert(!TrialNvs::save(next)); // cannot supersede an unconsumed intent
+    // Simulate cut after release commit, before consumption: the same
+    // record can be consumed at boot. Failed writes preserve the intent.
+    fake_nvs::fail_commit=true;assert(!TrialNvs::consume_handback());fake_nvs::fail_commit=false;
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==pending);
+    fake_nvs::fail_read=true;assert(!TrialNvs::consume_handback());fake_nvs::fail_read=false;
+    assert(TrialNvs::consume_handback()&&TrialNvs::consume_handback());
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==accepted);
+    assert(!auto_handback_matches(TrialLoad::VALID,read,current,r.candidate));
+    assert(!TrialNvs::save(pending)); // historical ACCEPTED cannot re-arm
+    assert(TrialNvs::save(next));
+    assert(!TrialNvs::save(pending)); // stale pair cannot re-arm a later OTA
+    fake_nvs::values["ota_trial_v1"][4]=99;
+    assert(!TrialNvs::consume_handback()); // never erase invalid evidence
+    assert(TrialNvs::read(read)==TrialLoad::INVALID);
+    std::puts("PASS C3 OTA trial record: persistent pair, protected slot, serial recovery, commit failure and handback transitions");
 }
