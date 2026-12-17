@@ -41,7 +41,8 @@ struct TechnicalFacts {
     bool native_valid=false,confirmed_update=false;
 };
 constexpr bool technical_local_ready(const TechnicalFacts &f){
-    return f.controller&&f.config&&f.guard_clean&&f.hold&&f.quiescent&&f.resources;
+    // SPEC09: offline storage evidence gates handback, not native firmware validity.
+    return f.controller&&f.config&&f.hold&&f.quiescent&&f.resources;
 }
 constexpr bool technical_ready(const TechnicalFacts &f){
     return technical_local_ready(f)&&f.pending&&f.within_deadline;
