@@ -48,6 +48,10 @@ CI primo incremento 50056739220 PASS. Handback persistente dopo rollback con pre
 
 CI task 5 secondo incremento 50057622892 PASS. Controller OTA C3 seleziona e riavvia dopo verifica positiva e cleanup worker, usando gli stessi controlli di selezione e boundary SMB del percorso manuale. Se fallisce conserva evidenze e non ripete selezione. UI e test browser ancora da adeguare. CI del nuovo incremento pendente.
 
+### Task 6 — secondo incremento: interfaccia
+
+CI riavvio automatico 50058945478 PASS. Conferma iniziale BIN/GitHub aggiornata; comandi reboot, confirm, ACK, accettazione/ripristino e riconciliazione seriale spostati in Diagnostica avanzata, annullamento nel monitor. Esito rollback e attesa memoria distinti. Test browser aggiornati per collocazione controlli; CI pendente. Monitor dopo riavvio può richiedere nuova autenticazione; il firmware prosegue localmente.
+
 ### Lavori residui
 
 1. Task 1 CI PASS; revisione transizioni e test fisici nella matrice finale.

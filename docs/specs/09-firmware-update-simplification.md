@@ -79,3 +79,7 @@ For unknown image, missing prior identity or corrupted/unresolved records: fail 
 
 ### P2 — Interrupted update recovery (task 5 increment)
 The local controller may acknowledge an exact PREPARED update with absent expected intent and native READY predecessor, or PREPARED/ABORTED with matching expected candidate and demonstrated ROLLED_BACK/INTERRUPTED disposition. It requires the exact predecessor bytes, selected=running, native VALID, local checks and quiescent HOLD without lease/stage. Existing ACK rechecks partition and commits the terminal outcome before clearing expected. No automatic release from historical ABORTED; no native confirmation or new rollback claim. Unknown or invalid evidence stays held. Tests cover the decision matrix; real power cuts and remaining rollback/handback paths still require validation.
+
+
+### P4 — Guided OTA UI
+Initial authenticated BIN/GitHub transfer authorizes installation and automatic reboot after worker verification and cleanup, retaining all native selection and durable checks. Web monitor is observational; cancellation remains available only when authorized. Manual reboot/confirm/ACK, trial accept/restore and serial recovery are exceptional diagnostics, not ordinary workflow. Authentication may be required again to observe post-reboot status; local verification and handback do not depend on the browser. Physical validation pending.

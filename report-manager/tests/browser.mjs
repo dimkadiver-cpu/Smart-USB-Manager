@@ -558,7 +558,7 @@ const test=async function(csv,fieldMode){
       // Serial rebind: unknown image cannot be authorized by browser-supplied SHA.
       otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:false,can_release:false,trial_identity:"MISMATCH",trial_phase:"ACCEPTED",can_reconcile_serial:false,serial_reconcile_blocker:"SERIAL_IMAGE_NOT_PREVIOUSLY_VERIFIED",running_sha256:"d".repeat(64),running_bytes:8192};
       await secureAdminRefresh();
-      assert(!serialRecoveryPanel.hidden&&$("#secure-ota-enter").hidden&&$("#secure-ota-release").hidden,"identity mismatch blocks ordinary OTA and release");
+      assert(!serialRecoveryPanel.hidden&&advancedDiagnostics.contains(serialRecoveryPanel)&&$("#secure-ota-enter").hidden&&$("#secure-ota-release").hidden,"identity mismatch blocks ordinary OTA and release; recovery in diagnostics");
       assert($("#serial-recovery-run").disabled&&$("#serial-recovery-info").textContent.includes("non corrisponde")&&!$("#serial-recovery-hash"),"unknown serial image fails closed, no editable SHA");
       $("#serial-recovery-run").click();await until(()=>!secureBusy&&!secureRefreshing);
       assert(!otaCalls.length&&!operationDialog.open,"unknown serial image cannot mutate record");
@@ -595,8 +595,8 @@ const test=async function(csv,fieldMode){
       });
       assert(reads===readsBeforePrepare&&!field.commanding,"internal OTA preparation does not read CSV");
       remoteQualified=false;remoteOwner="NONE";await fieldRefresh();await until(()=>!secureRefreshing);
-      // Guided update: one confirmation prepares+verifies, separate reboot,
-      // fresh login confirms+acknowledges. Never release USB automatically.
+      // Guided update: controller owns install and reboot; browser observes.
+      // Exercise exceptional manual controls separately in diagnostics.
       otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"IDLE",lease:false,can_begin:true,can_release:false,offline_ota_entry:true};
       await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.offline_ota_entry===true);
       assert(secureFirmware.offline_ota_entry&&!$("#secure-ota-file").closest("label").hidden,"offline storage failure permits manual BIN selection");
@@ -638,7 +638,7 @@ const test=async function(csv,fieldMode){
       assert($("#ota-monitor-percent").textContent==="100%"&&$("#ota-monitor-phase").textContent.includes("Verifica")&&$("#secure-ota-reboot").disabled,"100 percent still verifying");
       manualComplete();
       await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.can_reboot);
-      assert(otaCalls.join(",")==="maintenance,upload"&&$("#secure-ota-upload").hidden,"guided prepare verified, no implicit reboot");
+      assert(otaCalls.join(",")==="maintenance,upload"&&$("#secure-ota-upload").hidden&&advancedDiagnostics.contains($("#secure-ota-reboot")),"browser does not select or reboot; exceptional action in diagnostics");
       $("#secure-ota-reboot").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
       await until(()=>!secureBusy&&!secureRefreshing&&!secureCsrf);
       cred.value="test1234";$("#secure-login-form").requestSubmit();
@@ -683,7 +683,7 @@ const test=async function(csv,fieldMode){
       // grants trial writes, restore or staging.
       Object.assign(otaFixture,{trial_phase:"TRIAL_RESTRICTED",trial_compatible:false,can_accept:true,can_restore:false,can_begin:false,can_release:false,trial_previous_slot:0,trial_previous_bytes:8192,trial_previous_sha256:"d".repeat(64),trial_candidate_bytes:8192,trial_candidate_sha256:"a".repeat(64)});
       await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.trial_phase==="TRIAL_RESTRICTED");
-      assert(!firmwareTrial.hidden&&!$("#secure-ota-accept").hidden&&$("#secure-ota-accept").textContent.includes("senza rollback")&&$("#secure-ota-restore").hidden&&$("#secure-ota-release").hidden&&$("#secure-ota-enter").hidden,"restricted trial cannot silently release or stage");
+      assert(!firmwareTrial.hidden&&advancedDiagnostics.contains(firmwareTrial)&&!$("#secure-ota-accept").hidden&&$("#secure-ota-accept").textContent.includes("senza rollback")&&$("#secure-ota-restore").hidden&&$("#secure-ota-release").hidden&&$("#secure-ota-enter").hidden,"restricted trial cannot silently release or stage");
       assert($("#secure-ota-digest").textContent.includes("precedente A")&&$("#secure-ota-digest").textContent.includes("d".repeat(64))&&$("#secure-ota-digest").textContent.includes("a".repeat(64)),"trial reports exact stored pair without treating it as compatibility proof");
       Object.assign(otaFixture,{trial_phase:"TRIAL_PC_ONLY",trial_compatible:false,can_accept:true,can_restore:false,can_begin:false,can_release:true});
       await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.trial_phase==="TRIAL_PC_ONLY");
