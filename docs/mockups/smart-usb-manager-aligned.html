@@ -1904,7 +1904,7 @@ firmwareTechnical.innerHTML='<h3>Diagnostica aggiornamento</h3>';
 firmwareTechnical.append(technicalFacts,secureFirmwarePanel.querySelector("#secure-ota-digest"));
 diagnosticsBody.append(firmwareTechnical);
 const serialRecoveryPanel=document.createElement("section");serialRecoveryPanel.className="settings-block";serialRecoveryPanel.hidden=true;
-serialRecoveryPanel.innerHTML='<h3>Registro OTA non coerente</h3><p id="serial-recovery-info" class="small muted"></p><form id="serial-recovery-form"><label>SHA-256 del BIN locale verificato con la chiave del progetto<input id="serial-recovery-hash" type="text" maxlength="64" pattern="[0-9a-fA-F]{64}" required autocomplete="off" spellcheck="false"></label><button id="serial-recovery-run" class="btn primary" type="submit" disabled>Riconcilia firmware installato</button></form><p class="small muted">Solo dopo flash seriale autorizzato. La riconciliazione non riabilita il rollback e mantiene la memoria in pausa.</p>';
+serialRecoveryPanel.innerHTML='<h3>Registro OTA non coerente</h3><p id="serial-recovery-info" class="small muted"></p><form id="serial-recovery-form"><button id="serial-recovery-run" class="btn primary" type="submit" disabled>Riconcilia immagine già verificata</button></form><p class="small muted">Solo dopo flash seriale autorizzato. Il dispositivo richiede un’identità già registrata da OTA firmato. Nessuna nuova fiducia basata sul solo SHA-256; il rollback non viene riabilitato.</p>';
 firmwareTrial.before(serialRecoveryPanel);
 const otaMonitorPanel=document.createElement("section");otaMonitorPanel.id="ota-monitor-panel";otaMonitorPanel.hidden=true;
 otaMonitorPanel.innerHTML='<div class="eyebrow">MONITOR OTA</div><h3>Aggiornamento firmware</h3><div class="ota-monitor-versions"><div><span class="small muted">In esecuzione</span><strong id="ota-monitor-running">—</strong></div><div><span class="small muted">Versione target</span><strong id="ota-monitor-target">—</strong></div></div><p class="small muted" id="ota-monitor-source">Sorgente: —</p><p id="ota-monitor-phase" role="status" aria-live="polite">Stato non verificato</p><div id="ota-monitor-progress" hidden><div class="lab-files"><strong id="ota-monitor-percent">—</strong><span class="small muted" id="ota-monitor-bytes"></span></div><progress id="ota-monitor-bar" max="100" aria-label="Byte firmware accettati"></progress></div><p id="ota-monitor-detail" class="small muted"></p><p id="ota-monitor-warning">Non scollegare la chiavetta.</p><p id="ota-monitor-connection" class="small muted"></p><div id="ota-monitor-actions" class="lab-files" hidden></div>';
@@ -2329,9 +2329,22 @@ function secureRender(){
   $("#firmware-rollback-state").textContent=o?.trial_compatible?"Ripristino consentito soltanto quando il dispositivo lo autorizza.":"Ripristino non disponibile per questa prova.";
   const serialMismatch=o?.trial_identity==="MISMATCH";
   serialRecoveryPanel.hidden=!serialMismatch&&o?.trial_identity!=="UNVERIFIED";
-  $("#serial-recovery-info").textContent=serialMismatch?"Immagine installata diversa dal registro OTA. SHA-256 rilevato: "+(o.running_sha256||"—")+(o.can_reconcile_serial?"":" · Riconciliazione non disponibile in questo stato."):"Identità del firmware non verificata; nessun rilascio autorizzato.";
-  $("#serial-recovery-run").disabled=!fresh||!logged||secureBusy||!o?.can_reconcile_serial||!/^[a-fA-F0-9]{64}$/.test($("#serial-recovery-hash").value);
-  if(!serialMismatch)$("#serial-recovery-hash").value="";
+  const serialBlocker=o?.serial_reconcile_blocker||"UNKNOWN";
+  const serialReason=({
+    SERIAL_TRUST_ANCHOR_ABSENT:"Nessuna identità OTA precedente disponibile.",
+    SERIAL_TRUST_RECORD_INVALID:"Registro dell’identità OTA precedente non leggibile.",
+    SERIAL_IMAGE_NOT_PREVIOUSLY_VERIFIED:"L’immagine non corrisponde a quella già verificata tramite OTA.",
+    LEGACY_RECORD_UNRESOLVED:"Transizione precedente non riconciliata.",
+    TRIAL_RECORD_INVALID:"Registro OTA non valido.",
+    HANDBACK_PENDING:"Rilascio precedente ancora pendente.",
+    STA_REQUIRED:"Accedere dalla rete STA.",
+    STORAGE_GUARD_INVALID:"Registro memoria non valido.",
+    STORAGE_CONTROLLER_UNCERTAIN:"Rilascio del controller memoria non confermato."
+  })[serialBlocker]||("Blocco: "+serialBlocker);
+  $("#serial-recovery-info").textContent=o?.can_reconcile_serial?
+    "Immagine già registrata da OTA firmato. Dopo verifica su PC autorizzato, confermare la riconciliazione.":
+    serialReason+" Non cancellare i registri: utilizzare il recupero su PC autorizzato con un BIN già noto e verificato; se non disponibile, richiedere assistenza.";
+  $("#serial-recovery-run").disabled=!fresh||!logged||secureBusy||!o?.can_reconcile_serial||!/^[a-f0-9]{64}$/.test(o?.running_sha256||"");
   $("#firmware-last-state").textContent=serialMismatch?"Registro precedente non corrispondente al firmware installato":trialPhase==="SERIAL_RECONCILED"?"Firmware seriale riconciliato · "+(o?.version||""):trialPhase==="ACCEPTED"&&o?.technical_check==="WAITING_STORAGE"?"Firmware accettato · memoria in attesa di verifica":trialPhase==="ACCEPTED"?"Firmware accettato · "+(o?.version||""):otaMonitorLast?otaPhaseLabels[otaMonitorLast.phase]+(otaMonitorLast.target_version?" · "+otaMonitorLast.target_version:""):"Nessun esito verificabile.";
   firmwareTechnical.hidden=!logged;
   firmwareManual.hidden=guided&&active;
@@ -2728,13 +2741,13 @@ $("#secure-ota-restore").addEventListener("click",()=>void secureExclusive(async
   if(r.ok){secureReset();secureMessage("Ripristino richiesto; ricollegarsi e verificare lo slot.", "info");}
   else secureMessage("Ripristino non confermato; rileggere lo stato, non ripetere alla cieca.", "error");
 }));
-$("#serial-recovery-hash").addEventListener("input",secureRender);
 $("#serial-recovery-form").addEventListener("submit",e=>{e.preventDefault();void secureExclusive(async()=>{
-  const hash=$("#serial-recovery-hash").value.trim().toLowerCase();
+  const hash=secureFirmware?.running_sha256||"";
   if(otaMonitorStale||!statusFresh()||!secureFirmware?.can_reconcile_serial||!(/^[a-f0-9]{64}$/.test(hash)))return;
-  if(hash!==secureFirmware.running_sha256){secureMessage("SHA-256 del BIN locale non corrispondente al firmware installato.", "error");return;}
-  if(!await appConfirm("Confermi di avere eseguito il flash seriale e verificato il BIN locale con la chiave pubblica del progetto? Riconciliare solo questo firmware; nessun rollback, acquisizione ancora sospesa."))return;
-  const r=await secureRequest("/api/admin/firmware/acknowledge","POST",undefined,undefined,{"X-OTA-Confirm":"reconcile-serial","X-OTA-Image-SHA256":hash},60000);
+  if(!await appConfirm("Confermi il flash seriale autorizzato e la verifica indipendente del BIN e della rilettura flash con la chiave pubblica del progetto conservata sul PC? Riconciliare la sola immagine già nota; nessun rollback, acquisizione ancora sospesa."))return;
+  // Echo the observed identity only to bind the request to this snapshot.
+  // Backend must independently match the prior OTA evidence.
+  const r=await secureRequest("/api/admin/firmware/acknowledge","POST",undefined,undefined,{"X-OTA-Confirm":"reconcile-known-serial","X-OTA-Image-SHA256":hash},60000);
   const detail=await r.text();secureMessage(r.ok?"Firmware riconciliato. Avviare acquisizione da Sistema e diagnostica.":"Riconciliazione non confermata ("+r.status+"): "+detail, r.ok?"success":"error");
 });});
 $("#secure-ota-release").addEventListener("click",()=>void secureExclusive(async()=>{

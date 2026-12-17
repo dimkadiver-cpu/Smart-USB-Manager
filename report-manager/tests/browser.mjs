@@ -280,8 +280,8 @@ const test=async function(csv,fieldMode){
           return new Response("VALID");
         }
         if(action==="acknowledge"){
-          if(headers.get("X-OTA-Confirm")==="reconcile-serial"){
-            assert(otaFixture.can_reconcile_serial&&headers.get("X-OTA-Image-SHA256")===otaFixture.running_sha256&&!options.body,"serial recovery bound to verified local SHA");
+          if(headers.get("X-OTA-Confirm")==="reconcile-known-serial"){
+            assert(otaFixture.can_reconcile_serial&&headers.get("X-OTA-Image-SHA256")===otaFixture.running_sha256&&!options.body,"serial recovery bound to previously verified identity");
             Object.assign(otaFixture,{trial_identity:"MATCH",trial_phase:"SERIAL_RECONCILED",can_reconcile_serial:false,can_begin:true,can_release:true});
             return new Response("Serial image reconciled; HOLD retained");
           }
@@ -555,13 +555,16 @@ const test=async function(csv,fieldMode){
       assert(firmwareSettings.hidden&&!technicalPanel.hidden&&advancedDiagnostics.contains($("#secure-ota-slots"))&&systemOperations.contains($("#secure-ota-release"))&&!advancedDiagnostics.open&&!systemTests.open,"grouped diagnostics and release; advanced groups closed");
       const rel=$("#secure-ota-release");rel.scrollIntoView({block:"center"});assert(rel.getBoundingClientRect().height>0,"release reachable in diagnostics");
       categoryButtons[firmwareCategory].click();
-      // Serial rebind: wrong hash is rejected locally, exact hash requires confirmation.
-      otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:false,can_release:false,trial_identity:"MISMATCH",trial_phase:"ACCEPTED",can_reconcile_serial:true,running_sha256:"d".repeat(64),running_bytes:8192};
+      // Serial rebind: unknown image cannot be authorized by browser-supplied SHA.
+      otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"HOLD",lease:false,can_begin:false,can_release:false,trial_identity:"MISMATCH",trial_phase:"ACCEPTED",can_reconcile_serial:false,serial_reconcile_blocker:"SERIAL_IMAGE_NOT_PREVIOUSLY_VERIFIED",running_sha256:"d".repeat(64),running_bytes:8192};
       await secureAdminRefresh();
       assert(!serialRecoveryPanel.hidden&&$("#secure-ota-enter").hidden&&$("#secure-ota-release").hidden,"identity mismatch blocks ordinary OTA and release");
-      $("#serial-recovery-hash").value="f".repeat(64);$("#serial-recovery-hash").dispatchEvent(new Event("input"));$("#serial-recovery-run").click();await until(()=>!secureBusy&&!secureRefreshing);
-      assert(!otaCalls.length&&!operationDialog.open,"wrong local hash cannot mutate record");
-      $("#serial-recovery-hash").value="D".repeat(64);$("#serial-recovery-hash").dispatchEvent(new Event("input"));$("#serial-recovery-run").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
+      assert($("#serial-recovery-run").disabled&&$("#serial-recovery-info").textContent.includes("non corrisponde")&&!$("#serial-recovery-hash"),"unknown serial image fails closed, no editable SHA");
+      $("#serial-recovery-run").click();await until(()=>!secureBusy&&!secureRefreshing);
+      assert(!otaCalls.length&&!operationDialog.open,"unknown serial image cannot mutate record");
+      Object.assign(otaFixture,{can_reconcile_serial:true,serial_reconcile_blocker:"NONE"});
+      await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.can_reconcile_serial);
+      $("#serial-recovery-run").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();
       await until(()=>!secureBusy&&!secureRefreshing&&secureFirmware?.trial_identity==="MATCH");
       assert(serialRecoveryPanel.hidden&&otaCalls.join(",")==="acknowledge"&&field.owner==="NONE","reconciled identity, no automatic acquisition");
       categoryButtons[7].click();$("#secure-ota-release").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();

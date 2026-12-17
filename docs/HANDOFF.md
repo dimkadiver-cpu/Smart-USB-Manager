@@ -28,15 +28,19 @@ Persistenza dell'intenzione di handback nella stessa scrittura del record trial_
 
 Corretto il blocco configurazione/recovery rete in IDLE senza SD (prima can_begin poteva essere true ma impossibile configurare STA). Distinte evidenze: audit fallito, controller deinizializzato, lavori osservati e assenza esposizione host; nessuna inferenza di FAT pulita da SD non leggibile. Stesso predicato di quiescenza per ammissione HOLD e stato can_begin; verifica prima di consumare handback precedente. Firmware accettato con SD assente mostra attesa memoria; non espone MSC, non richiede ejection fittizia. Test nativi e fixture browser aggiunti. Commit 6f623bc e correzione mockup f19c2fa. CI 50052655952 native-tests e signed C3 integrated PASS, browser-core PASS (50050067084). Nessuna prova fisica.
 
-### Task 3 — OTA con lavori offline pendenti: implementato, CI da verificare
+### Task 3 — OTA con lavori offline pendenti: implementato, CI PASS
 
 Commit firmware de3949d, seguito dall'incremento UI/test/mockup. Ammissione OTA da RELEASED/CONSULTING con identità terminale e boot READY, nessun lease/staging, controller positivamente quiescente, host non esposto, FAT/MSC assenti e nessun I/O/fault. CONSULTING e transazioni su SD restano invariati durante OTA. Quiescenza invalidata prima del mount e ripristinata solo dopo unmount; mount incerto blocca fino a riavvio. Se audit post-OTA trova lavori sotto CLEAN, persistere CONSULTING senza rilasciare. Recupero offline esplicito esistente consentito via STA solo per marker handback esatto; resta HOLD fino a nuova verifica automatica. HOLD storico resta AP-only. Nessun bypass di consultazione attiva, ejection, guardia o ricevute; nessuna nuova scrittura sui dati di archivio introdotta. Test nativi e browser/contratto UI aggiornati. Nessun flash.
+
+### Task 4 — Riconciliazione seriale: incremento conservativo, CI da verificare
+
+Commit firmware beb2c90: disabilitato rebind precedente basato sul solo SHA. Riconciliazione esplicita solo con identità esatta già registrata tramite OTA firmato in CurrentImageNvs (lunghezza/hash, slot eventualmente diverso), trial terminale senza handback pendente, native VALID/READY, HOLD, nessun expected/lease/staging e controller quiescente. Guard CLEAN/CONSULTING conservata. Nessun aggiornamento del record identità da immagine seriale; nessuna affermazione rollback né rilascio automatico. UI elimina SHA manuale, mostra motivo e percorso di servizio. Il controllo è evidenza software conservata, non autenticazione hardware: presuppone PC autorizzato, chiave pubblica indipendente e NVS preservata. Per immagine sconosciuta, record mancante/invalido o transizione irrisolta, blocco e recupero controllato con BIN precedente noto e verificato; dettagli in SPEC. Non esiste ancora un trust anchor indipendente per ammettere automaticamente nuove immagini seriali arbitrarie. Il guasto fisico originario potrebbe richiedere tale percorso; non confermato. Nessuna cancellazione NVS, eFuse o flash. Task 3 CI verificata: 50054415846 native-tests e signed C3 integrated PASS, 50054415797 browser-core PASS.
 
 ### Lavori residui
 
 1. Task 1 CI PASS; revisione transizioni e test fisici nella matrice finale.
-2. Task 2 CI PASS; verificare CI task 3. Prossimo task: riconciliazione seriale.
-3. Riconciliazione seriale: audit trust chain e migrazione record legacy; non fidarsi del solo SHA o di chiavi fornite dall'immagine. Nessun Secure Boot hardware abilitato; non programmare eFuse. Se autenticità indipendente non dimostrabile, percorso di recupero esplicito e sicuro.
+2. Task 2 e task 3 CI PASS.
+3. Task 4: verificare CI; resta aperta ammissione di immagini seriali sconosciute e migrazione legacy senza prova indipendente. Non aggirare il blocco; verificare stato fisico e disponibilità del BIN precedente noto prima di qualsiasi intervento. Nessun Secure Boot hardware/eFuse/NVS erase.
 4. Verificare rollback e interruzioni alimentazione secondo matrice SPEC 09.
 5. Semplificare pagina Firmware e LCD: aggiornamento GitHub/BIN, progresso, riavvio, verifica, esito e diagnostica; rimuovere comandi manuali dal flusso ordinario.
 6. Test native/browser, CI completa tramite workflow_dispatch, aggiornamento SPEC e handoff; build firmata locale e collaudo fisico ESP32/Hach prima di merge/release.
