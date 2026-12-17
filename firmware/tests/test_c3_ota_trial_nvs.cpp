@@ -95,6 +95,18 @@ int main(){
     assert(!serial_reconciled_record(opened,serial,read));
     assert(!serial_reconciled_record(accepted,image(0,9),read));
     assert(!serial_reconciled_record(accepted,accepted.candidate,read));
+    // SPEC09 legacy identity classification does not authorize admission.
+    assert(classify_legacy_identity(TrialLoad::ABSENT,accepted,serial)==LegacyIdentity::ABSENT);
+    assert(classify_legacy_identity(TrialLoad::INVALID,accepted,serial)==LegacyIdentity::INVALID);
+    assert(classify_legacy_identity(TrialLoad::VALID,accepted,ExpectedImage{})==LegacyIdentity::INVALID);
+    assert(classify_legacy_identity(TrialLoad::VALID,TrialRecord{},serial)==LegacyIdentity::INVALID);
+    assert(classify_legacy_identity(TrialLoad::VALID,accepted,accepted.candidate)==LegacyIdentity::TERMINAL_MATCH);
+    assert(classify_legacy_identity(TrialLoad::VALID,accepted,serial)==LegacyIdentity::TERMINAL_SAME_SLOT);
+    assert(classify_legacy_identity(TrialLoad::VALID,accepted,image(0,9))==LegacyIdentity::TERMINAL_OTHER_SLOT);
+    assert(classify_legacy_identity(TrialLoad::VALID,opened,serial)==LegacyIdentity::UNRESOLVED);
+    assert(classify_legacy_identity(TrialLoad::VALID,r,serial)==LegacyIdentity::UNRESOLVED);
+    assert(classify_legacy_identity(TrialLoad::VALID,rolled,rolled.previous)==LegacyIdentity::TERMINAL_MATCH);
+    assert(classify_legacy_identity(TrialLoad::VALID,restored,restored.previous)==LegacyIdentity::TERMINAL_MATCH);
     assert(!TrialNvs::save(rebound));
     assert(!TrialNvs::reconcile_serial(opened,serial));
     fake_nvs::fail_commit=true;assert(!TrialNvs::reconcile_serial(accepted,serial));fake_nvs::fail_commit=false;
