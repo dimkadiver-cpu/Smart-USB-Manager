@@ -76,6 +76,7 @@ int main(){
     technical.controller=technical.config=technical.guard_clean=technical.hold=true;
     technical.quiescent=technical.resources=technical.pending=technical.within_deadline=true;
     assert(technical_ready(technical)); // no STA/NTP/SMB inputs
+    technical.guard_clean=false;assert(technical_ready(technical)); // offline guard must not veto native validation
     technical.within_deadline=false;assert(!technical_ready(technical));
     technical.within_deadline=true;technical.quiescent=false;assert(!technical_ready(technical));
     technical.quiescent=true;technical.config=false;assert(!technical_ready(technical));
