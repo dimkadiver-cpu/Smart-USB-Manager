@@ -91,13 +91,19 @@ int main(){
     fake_nvs::values["ota_trial_v1"][4]=99;
     assert(TrialNvs::read(read)==TrialLoad::INVALID&&!TrialNvs::save(next));
     assert(!trial_terminal_slot(TrialLoad::INVALID,read,0));
-    // Serial rebind is separate from ordinary transition; requires an exact
-    // observed terminal record and same running slot, no open trial/rollback.
+    // Serial rebind is separate from ordinary transition. Only an exact
+    // image previously recorded by signed OTA is eligible, never a new digest
+    // supplied by the serial image or administrator. Native checks are external.
     fake_nvs::reset();assert(TrialNvs::save(r)&&TrialNvs::save(opened)&&TrialNvs::save(accepted));
     const auto serial=image(1,9);TrialRecord rebound;
     assert(serial_reconciled_record(accepted,serial,rebound)&&rebound.terminal()&&!rebound.compatible());
     assert(!serial_reconciled_record(opened,serial,read));
-    assert(!serial_reconciled_record(accepted,image(0,9),read));
+    const auto relocated=image(0,9);
+    TrialRecord moved;
+    assert(serial_reconciled_record(accepted,relocated,moved)&&moved.terminal()&&!moved.compatible());
+    assert(moved.previous.slot==1&&moved.candidate==relocated);
+    auto pending_serial=accepted;pending_serial.state=TrialState::ACCEPTED_HAND_BACK;
+    assert(!serial_reconciled_record(pending_serial,serial,read));
     assert(!serial_reconciled_record(accepted,accepted.candidate,read));
     // SPEC09 legacy identity classification does not authorize admission.
     assert(classify_legacy_identity(TrialLoad::ABSENT,accepted,serial)==LegacyIdentity::ABSENT);
@@ -112,6 +118,14 @@ int main(){
     assert(classify_legacy_identity(TrialLoad::VALID,rolled,rolled.previous)==LegacyIdentity::TERMINAL_MATCH);
     assert(classify_legacy_identity(TrialLoad::VALID,restored,restored.previous)==LegacyIdentity::TERMINAL_MATCH);
     assert(!TrialNvs::save(rebound));
+    assert(!TrialNvs::reconcile_serial(accepted,serial)); // no prior evidence
+    assert(!serial_identity_previously_verified(ExpectedState::ABSENT,serial,serial));
+    assert(!serial_identity_previously_verified(ExpectedState::INVALID,serial,serial));
+    assert(!serial_identity_previously_verified(ExpectedState::VALID,accepted.candidate,serial));
+    assert(serial_identity_previously_verified(ExpectedState::VALID,serial,relocated));
+    assert(CurrentImageNvs::save_verified(accepted.candidate));
+    assert(!TrialNvs::reconcile_serial(accepted,serial)); // prior different bytes
+    assert(CurrentImageNvs::save_verified(serial)); // fixture: earlier signed OTA proof
     assert(!TrialNvs::reconcile_serial(opened,serial));
     fake_nvs::fail_commit=true;assert(!TrialNvs::reconcile_serial(accepted,serial));fake_nvs::fail_commit=false;
     assert(TrialNvs::read(read)==TrialLoad::VALID&&read==accepted);
@@ -119,9 +133,20 @@ int main(){
     assert(TrialNvs::read(read)==TrialLoad::VALID&&read==rebound);
     assert(trial_terminal_image(TrialLoad::VALID,read,serial)&&!trial_terminal_image(TrialLoad::VALID,read,accepted.candidate));
     assert(!TrialNvs::reconcile_serial(accepted,image(1,8)));
+    // Other-slot service recovery with prior exact image bytes. No new proof
+    // is written; a failed readback is recoverable by observing terminal MATCH.
+    fake_nvs::fail_read_after_commit=true;
+    assert(!TrialNvs::reconcile_serial(rebound,relocated));fake_nvs::fail_read=false;
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read.candidate==relocated&&read.state==TrialState::SERIAL_RECONCILED);
+    ExpectedImage proof;
+    assert(CurrentImageNvs::read(proof)==ExpectedState::VALID&&proof==serial);
+    assert(!TrialNvs::reconcile_serial(rebound,relocated));
+    assert(TrialNvs::reconcile_serial(read,serial));
     TrialRecord afterSerial;afterSerial.previous=serial;afterSerial.candidate=image(0,5);
     assert(TrialNvs::save(afterSerial));
     // SPEC09 independent current identity: persistence, failure and isolation.
+    // Separate fixture restores the historical trial without a current record.
+    fake_nvs::reset();assert(TrialNvs::save(afterSerial));
     ExpectedImage current;
     assert(CurrentImageNvs::read(current)==ExpectedState::ABSENT);
     assert(!CurrentImageNvs::save_verified(ExpectedImage{}));

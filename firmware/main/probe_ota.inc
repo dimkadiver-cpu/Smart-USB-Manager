@@ -154,8 +154,13 @@ static bool c3_trial_release_verified(){
 static const char *c3_serial_reconcile_blocker(const smartusb::c3::TrialRecord &r,const smartusb::ExpectedImage &actual){
     using namespace smartusb;
     using namespace smartusb::c3;
-    TrialRecord next;ExpectedImage expected;const auto f=probe_ota_facts();
-    if(!serial_reconciled_record(r,actual,next))return "LEGACY_RECORD_OR_SLOT";
+    TrialRecord next;ExpectedImage expected,known;const auto f=probe_ota_facts();
+    if(r.auto_handback())return "HANDBACK_PENDING";
+    if(!serial_reconciled_record(r,actual,next))return "LEGACY_RECORD_UNRESOLVED";
+    const auto evidence=CurrentImageNvs::read(known);
+    if(evidence==ExpectedState::ABSENT)return "SERIAL_TRUST_ANCHOR_ABSENT";
+    if(evidence!=ExpectedState::VALID)return "SERIAL_TRUST_RECORD_INVALID";
+    if(!serial_identity_previously_verified(evidence,known,actual))return "SERIAL_IMAGE_NOT_PREVIOUSLY_VERIFIED";
     if(probe_ota_boot.disposition!=BootDisposition::READY)return "BOOT_NOT_READY";
     if(probe_ota_boot.observed.running_state!=NativeOtaState::VALID)return "NATIVE_NOT_VALID";
     if(probe_ota_boot.observed.running!=actual.slot||probe_ota_boot.observed.selected!=actual.slot)return "SLOT_MISMATCH";
@@ -172,7 +177,9 @@ static const char *c3_serial_reconcile_blocker(const smartusb::c3::TrialRecord &
     if(!f.host_release_verified)return "HOST_RELEASE_UNVERIFIED";
     if(!f.msc_stopped)return "MSC_ACTIVE";
     if(!f.fat_unmounted)return "FAT_MOUNTED";
-    if(!storage_boot_allowed(StorageGuardNvs::read()))return "STORAGE_GUARD";
+    if(!c3_offline_controller_quiescent&&!runtime_pc_ejected)return "STORAGE_CONTROLLER_UNCERTAIN";
+    const auto guard=StorageGuardNvs::read();
+    if(guard!=StorageGuard::CLEAN&&guard!=StorageGuard::CONSULTING)return "STORAGE_GUARD_INVALID";
     return nullptr;
 }
 static bool c3_serial_reconcile_allowed(const smartusb::c3::TrialRecord &r,const smartusb::ExpectedImage &actual){
@@ -542,7 +549,10 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     const bool actual_ok=pair&&c3_cached_running_identity(actual);
     const bool mismatch=actual_ok&&trial.terminal()&&!(actual==trial.terminal_image());
     const bool serial=sta&&mismatch&&c3_serial_reconcile_allowed(trial,actual);
-    const char *serial_blocker=!sta?"STA_REQUIRED":!actual_ok?"IDENTITY_UNAVAILABLE":!mismatch?"NO_TERMINAL_MISMATCH":c3_serial_reconcile_blocker(trial,actual);
+    const char *serial_blocker=trial_load==smartusb::c3::TrialLoad::INVALID?"TRIAL_RECORD_INVALID":
+        trial_load==smartusb::c3::TrialLoad::ABSENT?"TRIAL_RECORD_ABSENT":
+        !actual_ok?"IDENTITY_UNAVAILABLE":!trial.terminal()?"LEGACY_RECORD_UNRESOLVED":
+        !mismatch?"NO_TERMINAL_MISMATCH":!sta?"STA_REQUIRED":c3_serial_reconcile_blocker(trial,actual);
     char actual_hash[65]{};
     if(actual_ok)for(unsigned i=0;i<32;++i){actual_hash[2*i]=digits[actual.sha256[i]>>4];actual_hash[2*i+1]=digits[actual.sha256[i]&15];}
     const auto n=snprintf(body+used-1,sizeof(body)-used+1,
@@ -554,7 +564,7 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
         pair&&trial.compatible()&&smartusb::c3::approved_trial_previous(trial.previous)?"true":"false",
         pair?unsigned(trial.previous.slot):255u,pair?unsigned(trial.previous.length):0u,previous_hash,
         pair?unsigned(trial.candidate.length):0u,candidate_hash,
-        !pair?"NOT_AVAILABLE":!actual_ok?"UNVERIFIED":mismatch?"MISMATCH":trial.terminal()?"MATCH":"TRIAL",
+        trial_load==smartusb::c3::TrialLoad::INVALID?"UNVERIFIED":!pair?"NOT_AVAILABLE":!actual_ok?"UNVERIFIED":mismatch?"MISMATCH":trial.terminal()?"MATCH":"TRIAL",
         serial?"true":"false",serial_blocker?serial_blocker:"NONE",actual_ok?unsigned(actual.length):0u,actual_hash);
     if(n<0||size_t(n)>=sizeof(body)-used+1)return probe_reject(req,"503 Service Unavailable","Firmware status overflow");
     return c3_monitor_status_response(req,body);
@@ -759,17 +769,21 @@ static esp_err_t probe_ota_ack(httpd_req_t *req){
     if(req->content_len||!probe_ota_auth(req,false))
         return probe_reject(req,"403 Forbidden","Explicit reconciliation required");
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-    if(probe_header(req,"X-OTA-Confirm","reconcile-serial")){
+    if(probe_header(req,"X-OTA-Confirm","reconcile-serial"))
+        return probe_reject(req,"409 Conflict","Legacy SHA-only recovery disabled; refresh Firmware page");
+    if(probe_header(req,"X-OTA-Confirm","reconcile-known-serial")){
         using namespace smartusb;
         using namespace smartusb::c3;
         TrialRecord old;ExpectedImage actual;
         probe_ota_boot=ota_boot_snapshot();
-        if(TrialNvs::read(old)!=TrialLoad::VALID||!c3_read_running_identity(actual)||!c3_serial_reconcile_allowed(old,actual))
-            return probe_reject(req,"409 Conflict","Serial reconciliation unavailable; HOLD retained");
+        if(TrialNvs::read(old)!=TrialLoad::VALID||!c3_read_running_identity(actual))
+            return probe_reject(req,"409 Conflict","Serial identity or trial record unavailable; HOLD retained");
+        if(const char *blocker=c3_serial_reconcile_blocker(old,actual))
+            return probe_reject(req,"409 Conflict",blocker);
         char hash[65]{};constexpr char digits[]="0123456789abcdef";
         for(unsigned i=0;i<32;++i){hash[2*i]=digits[actual.sha256[i]>>4];hash[2*i+1]=digits[actual.sha256[i]&15];}
         if(!probe_header(req,"X-OTA-Image-SHA256",hash))
-            return probe_reject(req,"409 Conflict","Verified local BIN SHA-256 required; HOLD retained");
+            return probe_reject(req,"409 Conflict","Running image changed; reload firmware status");
         if(!TrialNvs::reconcile_serial(old,actual))
             return probe_reject(req,"503 Service Unavailable","Serial record commit/readback not confirmed; HOLD retained");
         return probe_reply(req,"200 OK","Serial image reconciled; HOLD retained; no rollback compatibility");

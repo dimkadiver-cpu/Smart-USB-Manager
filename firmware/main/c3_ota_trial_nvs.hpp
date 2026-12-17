@@ -65,9 +65,13 @@ public:
         r.state=TrialState::ACCEPTED;
         return save(r);
     }
-    // Called only by the authenticated, quiescent serial recovery adapter.
-    // Generic OTA transitions cannot reach this path.
+    // Explicit, authenticated service only. Never seed the independent
+    // current-image record from the serial image being reconciled, even if
+    // its digest matches a browser input. Missing/invalid proof fails closed.
     static bool reconcile_serial(const TrialRecord &observed,const ExpectedImage &actual){
+        ExpectedImage known;
+        const auto evidence=CurrentImageNvs::read(known);
+        if(!serial_identity_previously_verified(evidence,known,actual))return false;
         TrialRecord old,next;
         if(read(old)!=TrialLoad::VALID||!(old==observed)||!serial_reconciled_record(old,actual,next))return false;
         return persist(next);

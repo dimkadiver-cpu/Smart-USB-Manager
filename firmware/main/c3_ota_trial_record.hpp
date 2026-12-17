@@ -73,12 +73,22 @@ inline bool superseded_legacy_prepare(const TrialRecord &old,const TrialRecord &
         old.previous==next.previous&&old.candidate.slot==next.candidate.slot&&
         !(old.candidate==next.candidate);
 }
-// A separate, explicitly authorized serial recovery may bind an exact verified
-// running image to a terminal record in the SAME slot. The other image is
-// historical evidence only; this never establishes rollback compatibility.
+// Only an exact image identity previously recorded by signed OTA may be
+// considered for an explicit service rebind. A serial flash may relocate
+// the same bytes to the other slot; native selection is checked separately.
+// This is preserved software evidence, not a hardware root of trust.
+inline bool serial_identity_previously_verified(ExpectedState state,const ExpectedImage &known,
+                                                 const ExpectedImage &actual){
+    return state==ExpectedState::VALID&&known.valid()&&actual.valid()&&
+        known.kind==ExpectedKind::UPDATE&&actual.kind==ExpectedKind::UPDATE&&
+        known.length==actual.length&&known.sha256==actual.sha256;
+}
+// Construct the replacement only; caller MUST independently check the
+// existing verified identity, explicit authorization and coherent native boot.
+// The other image is historical evidence, never rollback compatibility.
 inline bool serial_reconciled_record(const TrialRecord &old,const ExpectedImage &actual,TrialRecord &next){
-    if(!old.valid()||!old.terminal()||!actual.valid()||actual.kind!=ExpectedKind::UPDATE||
-        actual.slot!=old.terminal_image().slot||actual==old.terminal_image())return false;
+    if(!old.valid()||!old.terminal()||old.auto_handback()||
+        !actual.valid()||actual.kind!=ExpectedKind::UPDATE||actual==old.terminal_image())return false;
     next={};next.state=TrialState::SERIAL_RECONCILED;
     next.previous=old.previous.slot==actual.slot?old.candidate:old.previous;
     next.candidate=actual;
