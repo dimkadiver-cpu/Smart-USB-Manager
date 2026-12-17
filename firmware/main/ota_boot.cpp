@@ -239,6 +239,16 @@ bool ota_acknowledge(Maintenance &maintenance,const MaintenanceFacts &facts){
         s.disposition!=BootDisposition::INTERRUPTED))return false;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     if(!reconcile_trial_terminal(s)){maintenance.fault();return false;}
+    // SPEC09: persist the exact confirmed OTA identity before erasing intent.
+    // Repeated ACK after a power cut is safe: the trial transition and
+    // CurrentImageNvs write are idempotent. No serial trust is inferred.
+    if(s.disposition==BootDisposition::CONFIRMED&&s.expected.kind==ExpectedKind::UPDATE){
+        if(!s.observed.expected_matches||s.observed.running_state!=NativeOtaState::VALID||
+           s.observed.running!=s.expected.slot||s.observed.selected!=s.expected.slot||
+           !c3::CurrentImageNvs::save_verified(s.expected)){
+            maintenance.fault();return false;
+        }
+    }
 #endif
     if(!ExpectedImageNvs::erase_matching(s.expected)){maintenance.fault();return false;}
     if(!maintenance.retain_hold_after_terminal(facts,InterlockNvs::read()==BootInterlock::HOLD,true)){
