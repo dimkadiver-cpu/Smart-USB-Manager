@@ -855,7 +855,7 @@ const c3PasswordPanel=document.createElement("section");c3PasswordPanel.classNam
 c3PasswordPanel.innerHTML='<h3>Password amministratore</h3><p class="small muted">Cambio password solo da AP protetto. Se dimenticata, tenere premuto il pulsante fisico per almeno 15 s, rilasciare e aprire 192.168.4.1 dall’AP.</p><form id="c3-password-form" autocomplete="off"><div class="lab-fields"><label>Password attuale<input id="c3-current-pw" type="password" minlength="8" maxlength="63" required></label><label>Nuova password<input id="c3-new-pw" type="password" minlength="8" maxlength="63" required></label><label>Conferma nuova password<input id="c3-again-pw" type="password" minlength="8" maxlength="63" required></label></div><button id="c3-password-save" class="btn primary" type="submit" disabled>Cambia password</button></form>';
 c3PasswordPanel.hidden=true;systemAdmin.querySelector("div").append(c3PasswordPanel);
 const c3RecoveryPanel=document.createElement("section");c3RecoveryPanel.className="field-settings-section";c3RecoveryPanel.hidden=true;
-c3RecoveryPanel.innerHTML='<h3>Consultazione interrotta — solo SD di prova</h3><p class="small muted">USB resta bloccata. Ispezionare la SD di prova fuori dal dongle, quindi reinserirla. Il recupero ripete soltanto il lavoro già preparato e verificabile, senza aggiungere nuovi risultati. Se i dati sono ambigui si ferma. Richiede ispezione offline e amministratore. Il recupero della memoria è indipendente da OTA; un HOLD precedente richiede ancora AP e rilascio esplicito.</p><button id="c3-recover-test" class="btn secondary" type="button" disabled>Recupera lavoro di prova e mantieni HOLD</button>';
+c3RecoveryPanel.innerHTML='<h3>Consultazione interrotta — solo SD di prova</h3><p class="small muted">USB resta bloccata. Ispezionare la SD di prova fuori dal dongle, quindi reinserirla. Il recupero ripete soltanto il lavoro già preparato e verificabile, senza aggiungere nuovi risultati. Se i dati sono ambigui si ferma. Richiede ispezione offline e amministratore. Il recupero della memoria è indipendente da OTA. Dopo un aggiornamento verificato il dispositivo ricontrolla automaticamente la memoria; un HOLD precedente richiede ancora AP e rilascio esplicito.</p><button id="c3-recover-test" class="btn secondary" type="button" disabled>Recupera lavoro di prova e mantieni HOLD</button>';
 systemOperations.append(c3RecoveryPanel);
 const instrumentSettings=settingsSection("Configurazione strumento","Identità usata nell’intestazione del report. Cartella di acquisizione ed estensioni non configurabili in questa build.");
 settingsFields(instrumentSettings,["print-site","print-instrument","print-asset"]);
@@ -1155,9 +1155,11 @@ function secureRender(){
   $("#secure-auth-state").textContent=logged?"Sessione amministrativa attiva":"Accesso amministrativo richiesto";
   $("#secure-network-status").textContent=n?("STA: "+(n.sta_ip||"—")+(n.https_name?" · https://"+n.https_name:"")+" · "+n.result+(n.trial?" · "+n.remaining_s+" s":"")+" · AP "+(n.ap_retained?"attivo":"non attivo")):"Stato non verificato";
   c3RecoveryPanel.hidden=!c3Mode()||field.status?.consultation_interrupted!==true;
-  const splitRecovery=field.status?.storage_recovery_required===true;
-  $("#c3-recover-test").textContent=splitRecovery?"Recupera memoria e torna in acquisizione":"Recupera lavoro di prova e mantieni HOLD";
-  $("#c3-recover-test").disabled=!logged||!n||(!splitRecovery&&n.via_sta!==false)||secureBusy||o?.lease===true;
+  const storageRecovery=field.status?.storage_recovery_required===true;
+  const otaRecovery=storageRecovery&&field.status?.maintenance_hold===true;
+  const splitRecovery=storageRecovery&&!otaRecovery;
+  $("#c3-recover-test").textContent=otaRecovery?"Recupera memoria e verifica acquisizione":splitRecovery?"Recupera memoria e torna in acquisizione":"Recupera lavoro di prova e mantieni HOLD";
+  $("#c3-recover-test").disabled=!logged||!n||(!storageRecovery&&n.via_sta!==false)||secureBusy||o?.lease===true||o?.monitor?.active===true;
   c3BackupPanel.hidden=!c3Mode();
   historyPanel.hidden=field.status?.backup_history_known!==false;
   $("#c3-history-save").disabled=!statusFresh()||!logged||secureBusy;
@@ -1274,7 +1276,7 @@ function secureRender(){
     guided&&o.can_confirm?"Accedere dalla rete STA e confermare il firmware prima della scadenza.":
     guided&&o.can_ack?"Verificare l'esito del boot e riconciliare il record.":
     guided&&o.can_reboot&&secureOtaToken?"Immagine verificata: controllare SHA-256 e confermare il riavvio.":
-    guided&&o.technical_check==="WAITING_STORAGE"?"Firmware verificato. La memoria non è ancora autorizzata: verificare la microSD; se assente, inserirla a dispositivo spento. Nessuna esposizione USB prima dei controlli.":
+    guided&&o.technical_check==="WAITING_STORAGE"?(field.status?.consultation_interrupted?"Firmware verificato. Lavori di archiviazione da recuperare in Sistema e diagnostica; acquisizione sospesa fino ai controlli.":"Firmware verificato. La memoria non è ancora autorizzata: verificare la microSD; se assente, inserirla a dispositivo spento. Nessuna esposizione USB prima dei controlli."):
     guided&&o.offline_ota_entry===true?"Memoria non disponibile. È possibile aggiornare il firmware senza SD; l’acquisizione resta sospesa. Selezionare il BIN firmato.":
     guided&&o.can_begin&&o.state==="READY"?"Selezionare il BIN firmato per preparare l'aggiornamento; l'acquisizione si avvia solo con il pulsante dedicato.":
     guided&&o.can_release?"Per avviare l’acquisizione: Sistema e diagnostica.":

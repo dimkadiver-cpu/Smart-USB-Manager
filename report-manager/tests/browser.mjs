@@ -604,6 +604,13 @@ const test=async function(csv,fieldMode){
       assert($("#firmware-last-state").textContent.includes("memoria in attesa")&&
         $("#secure-ota-hint").textContent.includes("dispositivo spento")&&$("#secure-ota-release").disabled,
         "accepted firmware without SD keeps storage disabled and explains wait");
+      const beforeOfflineRecovery=field.status;
+      field.status={...field.status,consultation_interrupted:true,maintenance_hold:true,storage_recovery_required:true};
+      secureRender();
+      assert(!c3RecoveryPanel.hidden&&$("#c3-recover-test").textContent==="Recupera memoria e verifica acquisizione"&&
+        $("#secure-ota-hint").textContent.includes("Lavori di archiviazione")&&$("#secure-ota-release").disabled,
+        "offline work after verified OTA preserves HOLD and offers separate storage recovery");
+      field.status=beforeOfflineRecovery;
       Object.assign(otaFixture,{phase:"IDLE",offline_ota_entry:true,trial_phase:"LEGACY",technical_check:"NOT_REQUIRED"});
       await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.offline_ota_entry===true);
       const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(8192)],"candidate.bin",{type:"application/octet-stream"}));

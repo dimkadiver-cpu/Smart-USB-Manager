@@ -20,18 +20,22 @@ Il dispositivo aveva mantenuto HOLD dopo flash seriale e recupero storage; il pu
 | 2cd3123 | Separazione readiness STA autenticata da guardia storage |
 | 7bf0e0b | Limitazione handback automatico alla nuova accettazione, indicatore RAM |
 
-### Task 1 — implementato, CI e collaudo da verificare
+### Task 1 — implementato, CI PASS; collaudo da eseguire
 
 Persistenza dell'intenzione di handback nella stessa scrittura del record trial_v1 con stato ACCEPTED_HAND_BACK (10), legato alla coppia precedente/candidata. Non armare ACCEPTED storico. Retry in HOLD dopo reboot solo con identità corrente/running esatta, native READY/VALID, expected assente, assenza lease/staging e guardie storage esistenti. Dopo rilascio interlock durevole consumare il marker prima di avvio MSC; al boot con RELEASED consumare prima di nuovo HOLD o esposizione storage. Nuova sessione o rilascio manuale invalidano l'intenzione; scrittura incerta blocca transizione. Se consumo incerto al boot, bloccare storage mantenendo la diagnostica. Vecchi record restano leggibili; firmware legacy non riconosce stato 10, nessun downgrade arbitrario. Test mock NVS su read/write/commit/readback, interlock HOLD/RELEASED e marker obsoleto; non equivalgono a interruzioni fisiche. Nessun flash.
 
-### Task 2 — OTA senza microSD (guard CLEAN): implementato, CI da verificare
+### Task 2 — OTA senza microSD (guard CLEAN): implementato, CI PASS
 
-Corretto il blocco configurazione/recovery rete in IDLE senza SD (prima can_begin poteva essere true ma impossibile configurare STA). Distinte evidenze: audit fallito, controller deinizializzato, lavori osservati e assenza esposizione host; nessuna inferenza di FAT pulita da SD non leggibile. Stesso predicato di quiescenza per ammissione HOLD e stato can_begin; verifica prima di consumare handback precedente. Firmware accettato con SD assente mostra attesa memoria; non espone MSC, non richiede ejection fittizia. Test nativi e fixture browser aggiunti. Lavori offline noti e guard CONSULTING restano task successivo. Nessuna prova fisica.
+Corretto il blocco configurazione/recovery rete in IDLE senza SD (prima can_begin poteva essere true ma impossibile configurare STA). Distinte evidenze: audit fallito, controller deinizializzato, lavori osservati e assenza esposizione host; nessuna inferenza di FAT pulita da SD non leggibile. Stesso predicato di quiescenza per ammissione HOLD e stato can_begin; verifica prima di consumare handback precedente. Firmware accettato con SD assente mostra attesa memoria; non espone MSC, non richiede ejection fittizia. Test nativi e fixture browser aggiunti. Commit 6f623bc e correzione mockup f19c2fa. CI 50052655952 native-tests e signed C3 integrated PASS, browser-core PASS (50050067084). Nessuna prova fisica.
+
+### Task 3 — OTA con lavori offline pendenti: implementato, CI da verificare
+
+Commit firmware de3949d, seguito dall'incremento UI/test/mockup. Ammissione OTA da RELEASED/CONSULTING con identità terminale e boot READY, nessun lease/staging, controller positivamente quiescente, host non esposto, FAT/MSC assenti e nessun I/O/fault. CONSULTING e transazioni su SD restano invariati durante OTA. Quiescenza invalidata prima del mount e ripristinata solo dopo unmount; mount incerto blocca fino a riavvio. Se audit post-OTA trova lavori sotto CLEAN, persistere CONSULTING senza rilasciare. Recupero offline esplicito esistente consentito via STA solo per marker handback esatto; resta HOLD fino a nuova verifica automatica. HOLD storico resta AP-only. Nessun bypass di consultazione attiva, ejection, guardia o ricevute; nessuna nuova scrittura sui dati di archivio introdotta. Test nativi e browser/contratto UI aggiornati. Nessun flash.
 
 ### Lavori residui
 
 1. Task 1 CI PASS; revisione transizioni e test fisici nella matrice finale.
-2. Verificare CI task 2. Prossimo task: OTA con lavori offline pendenti (guard CONSULTING e transazioni note), separando ammissione firmware da rilascio storage; nessun bypass di I/O attivo o espulsione host.
+2. Task 2 CI PASS; verificare CI task 3. Prossimo task: riconciliazione seriale.
 3. Riconciliazione seriale: audit trust chain e migrazione record legacy; non fidarsi del solo SHA o di chiavi fornite dall'immagine. Nessun Secure Boot hardware abilitato; non programmare eFuse. Se autenticità indipendente non dimostrabile, percorso di recupero esplicito e sicuro.
 4. Verificare rollback e interruzioni alimentazione secondo matrice SPEC 09.
 5. Semplificare pagina Firmware e LCD: aggiornamento GitHub/BIN, progresso, riavvio, verifica, esito e diagnostica; rimuovere comandi manuali dal flusso ordinario.
