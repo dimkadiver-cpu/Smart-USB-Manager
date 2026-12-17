@@ -44,6 +44,10 @@ Riconciliazione locale automatica di PREPARED con predecessore esatto native VAL
 
 CI primo incremento 50056739220 PASS. Handback persistente dopo rollback con predecessore esatto già presente in CurrentImageNvs: stato ABORTED_HAND_BACK (11), consumato in ABORTED prima di MSC. Nessun rilascio automatico da ABORTED storico o predecessore senza identità nota. CI e prove fisiche ancora necessarie. Firmware precedenti non riconoscono stato 11.
 
+### Task 6 — primo incremento: riavvio automatico
+
+CI task 5 secondo incremento 50057622892 PASS. Controller OTA C3 seleziona e riavvia dopo verifica positiva e cleanup worker, usando gli stessi controlli di selezione e boundary SMB del percorso manuale. Se fallisce conserva evidenze e non ripete selezione. UI e test browser ancora da adeguare. CI del nuovo incremento pendente.
+
 ### Lavori residui
 
 1. Task 1 CI PASS; revisione transizioni e test fisici nella matrice finale.

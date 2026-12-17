@@ -289,6 +289,22 @@ static void finish_if_ready(){
         portENTER_CRITICAL(&mux);model.failed(j.id,error,true);portEXIT_CRITICAL(&mux);
     }
     portENTER_CRITICAL(&mux);completion={};job={};portEXIT_CRITICAL(&mux);
+    // SPEC09: initial authenticated transfer authorizes installation too.
+    // Worker cleanup is complete; recheck the session and durable boot state.
+    if(good&&probe_ota_lease_alive()&&quiescent(probe_ota_facts())&&
+       probe_ota_maintenance.generation()==j.gen&&
+       c3_ota_prepare_backup_boundary()&&
+       smartusb::ota_select_update(probe_ota_maintenance,probe_ota_stage,j.gen,probe_ota_facts())&&
+       smartusb::ota_reboot_allowed(probe_ota_facts())){
+        probe_ota_boot=smartusb::ota_boot_snapshot();
+        probe_ota_clear_lease();
+        vTaskDelay(pdMS_TO_TICKS(250));
+        esp_restart();
+    }else if(good){
+        // Keep verified/selected evidence; never retry selection blindly.
+        probe_ota_boot=smartusb::ota_boot_snapshot();
+        controller_error=Error::GUARD;
+    }
 }
 // Called under coordinator lock after normal authentication and preconditions.
 static bool start(httpd_req_t *req,Source src,uint32_t total,const Manifest &manifest_value,uint64_t &id,bool &async_taken){

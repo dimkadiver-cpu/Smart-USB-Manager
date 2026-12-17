@@ -114,7 +114,10 @@ monitor=Path("main/c3_ota_monitor.inc").read_text()
 assert 'c3_local_date(date)' in pull and 'probe_ota_auth(req,true)' in monitor
 assert 'same(j.manifest,actual)' in monitor and 'digest_matches(j.manifest,verified->sha256)' in monitor
 assert 'probe_ota_stage.begin' in monitor and 'probe_ota_stage.finish' in monitor
-assert 'esp_restart(' not in pull+monitor and 'ota_select_update(' not in pull+monitor
+assert 'esp_restart(' not in pull and 'ota_select_update(' not in pull
+finish=monitor.split('static void finish_if_ready(){',1)[1].split('// Called under coordinator lock',1)[0]
+assert finish.index('real_guard(j,f)') < finish.index('ota_select_update(') < finish.index('esp_restart()')
+assert 'c3_ota_prepare_backup_boundary()' in finish and 'ota_reboot_allowed(' in finish
 assert 'httpd_req_async_handler_begin' in monitor and 'httpd_req_async_handler_complete' in monitor
 assert 'c3_monitor_dispatch' in setup and 'u.handler=c3_monitor_dispatch' in setup
 assert 'c3_monitor::finish_if_ready();' in setup and 'c3_monitor::active()' in setup

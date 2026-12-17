@@ -742,6 +742,22 @@ static esp_err_t probe_ota_cancel(httpd_req_t *req){
 #endif
     return probe_reply(req,"200 OK","Canceled; HOLD retained");
 }
+#ifdef CONFIG_SMART_USB_C3_INTEGRATED
+static bool c3_ota_prepare_backup_boundary(){
+        // Previous/rollback images may publish SMB without backup_max_v1.
+        // Require reconciliation on return before accepting new closures or
+        // publication, but do not alter acquisition or an unconfigured unit.
+        smartusb::c3::SmbProfile previous;
+        const auto profile_state=c3_setup_store.smb(previous);
+        smartusb::wipe_secret(&previous,sizeof(previous));
+        smartusb::c3::BackupReceipt receipt;
+        const bool legacy_possible=profile_state!=smartusb::c3::LoadState::ABSENT||
+            smartusb::c3::ReceiptNvs::read(receipt)!=smartusb::c3::ReceiptState::ABSENT;
+        if(legacy_possible&&!smartusb::c3::BoundaryNvs::require_review())
+            return false;
+    return true;
+}
+#endif
 static esp_err_t probe_ota_reboot(httpd_req_t *req){
     ProbeOtaLock lock;if(!lock)return probe_reject(req,"503 Service Unavailable","OTA busy");
     probe_ota_expire();
@@ -753,16 +769,7 @@ static esp_err_t probe_ota_reboot(httpd_req_t *req){
     if(d==D::BOOTSTRAP_REQUIRED)selected=smartusb::ota_select_bootstrap(probe_ota_maintenance,gen,probe_ota_facts());
     else if(d==D::READY){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
-        // Previous/rollback images may publish SMB without backup_max_v1.
-        // Require reconciliation on return before accepting new closures or
-        // publication, but do not alter acquisition or an unconfigured unit.
-        smartusb::c3::SmbProfile previous;
-        const auto profile_state=c3_setup_store.smb(previous);
-        smartusb::wipe_secret(&previous,sizeof(previous));
-        smartusb::c3::BackupReceipt receipt;
-        const bool legacy_possible=profile_state!=smartusb::c3::LoadState::ABSENT||
-            smartusb::c3::ReceiptNvs::read(receipt)!=smartusb::c3::ReceiptState::ABSENT;
-        if(legacy_possible&&!smartusb::c3::BoundaryNvs::require_review())
+        if(!c3_ota_prepare_backup_boundary())
             return probe_reject(req,"503 Service Unavailable","Backup history review record not confirmed; boot unchanged");
 #endif
         selected=smartusb::ota_select_update(probe_ota_maintenance,probe_ota_stage,gen,probe_ota_facts());
