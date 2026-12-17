@@ -1,6 +1,6 @@
 ## 17/12/2026 — SPEC 09 in corso: handoff di ripresa (NON pronto per flash)
 
-**Questo aggiornamento prevale sulle precedenti indicazioni di candidato pronto.** Branch `feature/webapp-display-refinement`; ultimo commit firmware `7bf0e0b2d06ff9cd6adfa74db84f07311c66c450`. CI incrementale conclusa senza errori secondo conferma dell'utente; non verificata indipendentemente in questo aggiornamento. Specifica: `docs/specs/09-firmware-update-simplification.md`. Nessun merge, release, build firmata o collaudo fisico della SPEC 09.
+**Questo aggiornamento prevale sulle precedenti indicazioni di candidato pronto.** Branch `feature/webapp-display-refinement`; implementazione task 1 in `024b44f9dc74505c5204f0214e9f873a5861b184` e successivo incremento di test/diagnostica incluso in questo aggiornamento. CI precedente 7bf0e0b verificata success (run 50045905173); nuova CI da verificare. Specifica: `docs/specs/09-firmware-update-simplification.md`. Nessun merge, release, build firmata o collaudo fisico della SPEC 09.
 
 ### Contesto e incrementi eseguiti
 
@@ -20,15 +20,13 @@ Il dispositivo aveva mantenuto HOLD dopo flash seriale e recupero storage; il pu
 | 2cd3123 | Separazione readiness STA autenticata da guardia storage |
 | 7bf0e0b | Limitazione handback automatico alla nuova accettazione, indicatore RAM |
 
-### Prossimo task prioritario — NON implementato
+### Task 1 — implementato, CI e collaudo da verificare
 
-Rendere persistente l'intenzione di handback automatico in NVS. In `firmware/main/probe_ota.inc`, `c3_ota_technical_tick` usa attualmente `static bool auto_handback_pending`: evita il rilascio indiscriminato di HOLD successivi, ma perde l'intenzione al reboot. Auditare anche la possibilità di una nuova sessione mentre l'intenzione RAM è ancora pendente. Non trattare ACCEPTED storico come autorizzazione al rilascio.
-
-Progettare record associato all'identità verificata e alla specifica transizione OTA; gestire ordine di commit/readback rispetto ad ACCEPTED e interlock, invalidazione prima di nuove sessioni e rilascio manuale, errori NVS, riavvio tra ogni scrittura, idempotenza e marker obsoleto. Verificare anche la finestra tra rilascio interlock e avvio storage. Conservare guardie di ownership, host release, FAT, lavori incompleti e lease. Aggiungere test native con fault injection. Non cancellare NVS indiscriminatamente. Il disegno del record non è ancora deciso.
+Persistenza dell'intenzione di handback nella stessa scrittura del record trial_v1 con stato ACCEPTED_HAND_BACK (10), legato alla coppia precedente/candidata. Non armare ACCEPTED storico. Retry in HOLD dopo reboot solo con identità corrente/running esatta, native READY/VALID, expected assente, assenza lease/staging e guardie storage esistenti. Dopo rilascio interlock durevole consumare il marker prima di avvio MSC; al boot con RELEASED consumare prima di nuovo HOLD o esposizione storage. Nuova sessione o rilascio manuale invalidano l'intenzione; scrittura incerta blocca transizione. Se consumo incerto al boot, bloccare storage mantenendo la diagnostica. Vecchi record restano leggibili; firmware legacy non riconosce stato 10, nessun downgrade arbitrario. Test mock NVS su read/write/commit/readback, interlock HOLD/RELEASED e marker obsoleto; non equivalgono a interruzioni fisiche. Nessun flash.
 
 ### Lavori residui
 
-1. Completare handback persistente e revisione transizioni automatiche.
+1. Verificare CI task 1 e revisione transizioni automatiche; test fisici nella matrice finale.
 2. Completare OTA con SD assente e con lavori offline pendenti, separando ammissione firmware da rilascio storage; nessun bypass di I/O attivo o espulsione host.
 3. Riconciliazione seriale: audit trust chain e migrazione record legacy; non fidarsi del solo SHA o di chiavi fornite dall'immagine. Nessun Secure Boot hardware abilitato; non programmare eFuse. Se autenticità indipendente non dimostrabile, percorso di recupero esplicito e sicuro.
 4. Verificare rollback e interruzioni alimentazione secondo matrice SPEC 09.

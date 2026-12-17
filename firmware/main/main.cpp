@@ -388,6 +388,8 @@ static bool runtime_start_released_storage(){
        smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY||
        ownership.owner()!=Owner::NONE||ownership.busy()||ownership.failed())return false;
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
+    // Defense in depth: no MSC startup with an unconsumed handback.
+    if(!smartusb::c3::TrialNvs::consume_handback())return false;
     c3_clear_trial_marker();
     c3_offline_ota_unavailable=false;
     c3_offline_controller_quiescent=false;
@@ -883,15 +885,18 @@ extern "C" void app_main() {
     // Power cut after auto-release but before intent consumption: RELEASED
     // is durable. Consume the one-shot marker before either exposing storage
     // or converting RELEASED to a new HOLD. Do not mask an unreadable record.
-    if(c3_hold==smartusb::BootInterlock::RELEASED&&
-       !smartusb::c3::TrialNvs::consume_handback()){
+    const bool handback_consumed=c3_hold!=smartusb::BootInterlock::RELEASED||
+        smartusb::c3::TrialNvs::consume_handback();
+    if(!handback_consumed){
+        // Keep RELEASED durable, but do not expose storage or create another
+        // HOLD. Keep setup/diagnostics available for recovery.
         ownership.fault();refresh_field_led();
+        c3_storage_recovery_result="OTA_HANDBACK_NVS_UNCERTAIN";
         ESP_LOGE(TAG,"OTA handback consumption unconfirmed; storage disabled");
-        return;
     }
     const auto guard=smartusb::c3::StorageGuardNvs::read();
     const bool clean=smartusb::c3::storage_boot_allowed(guard);
-    if(c3_hold==smartusb::BootInterlock::RELEASED&&
+    if(handback_consumed&&c3_hold==smartusb::BootInterlock::RELEASED&&
        (smartusb::ota_boot_snapshot().disposition!=smartusb::BootDisposition::READY||
         !c3_trial_release_verified())){
         if(smartusb::InterlockNvs::enter_hold_from_released())c3_hold=smartusb::InterlockNvs::read();
@@ -908,7 +913,7 @@ extern "C" void app_main() {
         ESP_LOGE(TAG,"Interrupted or invalid consultation guard: no automatic USB release; inspect disposable SD offline");
     }
     device_starting=false;
-    if(c3_hold==smartusb::BootInterlock::RELEASED&&clean){
+    if(handback_consumed&&c3_hold==smartusb::BootInterlock::RELEASED&&clean){
         smartusb::c3::fat32::ProbeResult probe;
         if(c3_inspect_offline(false,probe)){
             if(probe.work_pending){

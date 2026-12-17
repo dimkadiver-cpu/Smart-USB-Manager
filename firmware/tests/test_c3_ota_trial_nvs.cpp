@@ -1,3 +1,7 @@
+#ifndef CONFIG_SMART_USB_C3_INTEGRATED
+#define CONFIG_SMART_USB_C3_INTEGRATED 1
+#endif
+#include "interlock_nvs.hpp"
 #include "c3_ota_trial_nvs.hpp"
 #include "c3_ota_trial_compat.hpp"
 #include <cassert>
@@ -145,6 +149,7 @@ int main(){
     // Atomic automatic acceptance and handback intent. Re-read from NVS
     // at each simulated reboot; no dependence on volatile controller state.
     fake_nvs::reset();assert(TrialNvs::consume_handback());
+    assert(InterlockNvs::initialize_hold());
     assert(TrialNvs::save(r)&&TrialNvs::save(opened));
     assert(CurrentImageNvs::save_verified(r.candidate));
     auto pending=opened;pending.state=TrialState::ACCEPTED_HAND_BACK;
@@ -152,7 +157,9 @@ int main(){
     assert(TrialNvs::read(read)==TrialLoad::VALID&&read==opened);
     fake_nvs::fail_write=true;assert(!TrialNvs::save(pending));fake_nvs::fail_write=false;
     assert(TrialNvs::read(read)==TrialLoad::VALID&&read==opened);
-    assert(TrialNvs::save(pending));
+    // Commit succeeds, readback fails: boot can recover the durable intent.
+    fake_nvs::fail_read_after_commit=true;assert(!TrialNvs::save(pending));fake_nvs::fail_read=false;
+    assert(InterlockNvs::read()==BootInterlock::HOLD);
     assert(TrialNvs::read(read)==TrialLoad::VALID&&read==pending&&read.accepted());
     assert(CurrentImageNvs::read(current)==ExpectedState::VALID);
     assert(auto_handback_matches(TrialLoad::VALID,read,current,r.candidate));
@@ -162,12 +169,20 @@ int main(){
     assert(!auto_handback_matches(TrialLoad::VALID,accepted,current,r.candidate));
     assert(trial_storage_slot(TrialLoad::VALID,read,r.candidate.slot));
     assert(!TrialNvs::save(next)); // cannot supersede an unconsumed intent
-    // Simulate cut after release commit, before consumption: the same
-    // record can be consumed at boot. Failed writes preserve the intent.
+    // Interlock commit failure leaves HOLD and the exact durable intent.
+    fake_nvs::fail_commit=true;assert(!InterlockNvs::release_from_hold());fake_nvs::fail_commit=false;
+    assert(InterlockNvs::read()==BootInterlock::HOLD);
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==pending);
+    // Cut after durable release, before marker consumption, including
+    // uncertain readback: boot observes RELEASED and consumes before MSC.
+    fake_nvs::fail_read_after_commit=true;assert(!InterlockNvs::release_from_hold());fake_nvs::fail_read=false;
+    assert(InterlockNvs::read()==BootInterlock::RELEASED);
     fake_nvs::fail_commit=true;assert(!TrialNvs::consume_handback());fake_nvs::fail_commit=false;
     assert(TrialNvs::read(read)==TrialLoad::VALID&&read==pending);
     fake_nvs::fail_read=true;assert(!TrialNvs::consume_handback());fake_nvs::fail_read=false;
+    fake_nvs::fail_read_after_commit=true;assert(!TrialNvs::consume_handback());fake_nvs::fail_read=false;
     assert(TrialNvs::consume_handback()&&TrialNvs::consume_handback());
+    assert(InterlockNvs::enter_hold_from_released()); // later maintenance
     assert(TrialNvs::read(read)==TrialLoad::VALID&&read==accepted);
     assert(!auto_handback_matches(TrialLoad::VALID,read,current,r.candidate));
     assert(!TrialNvs::save(pending)); // historical ACCEPTED cannot re-arm
@@ -176,5 +191,12 @@ int main(){
     fake_nvs::values["ota_trial_v1"][4]=99;
     assert(!TrialNvs::consume_handback()); // never erase invalid evidence
     assert(TrialNvs::read(read)==TrialLoad::INVALID);
+    // Explicit supersession in HOLD consumes without releasing the interlock.
+    fake_nvs::reset();assert(InterlockNvs::initialize_hold());
+    assert(TrialNvs::save(r)&&TrialNvs::save(opened)&&TrialNvs::save(pending));
+    assert(TrialNvs::consume_handback()&&InterlockNvs::read()==BootInterlock::HOLD);
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==accepted);
+    assert(!auto_handback_matches(TrialLoad::VALID,read,r.candidate,r.candidate));
+    assert(TrialNvs::save(next));
     std::puts("PASS C3 OTA trial record: persistent pair, protected slot, serial recovery, commit failure and handback transitions");
 }
