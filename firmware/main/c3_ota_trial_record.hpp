@@ -4,7 +4,7 @@
 namespace smartusb::c3 {
 enum class TrialState : uint8_t { PREPARED=1, OPEN=2, ACCEPTED=3, ABORTED=4,
     OPEN_COMPATIBLE=5, RESTORE_REQUESTED=6, RESTORED=7, RESTORE_FAILED=8, SERIAL_RECONCILED=9,
-    ACCEPTED_HAND_BACK=10 };
+    ACCEPTED_HAND_BACK=10, ABORTED_HAND_BACK=11 };
 enum class TrialLoad { ABSENT, VALID, INVALID };
 struct TrialRecord {
     TrialState state=TrialState::PREPARED;
@@ -16,15 +16,15 @@ struct TrialRecord {
              state==TrialState::ACCEPTED||state==TrialState::ABORTED||
              state==TrialState::OPEN_COMPATIBLE||state==TrialState::RESTORE_REQUESTED||
              state==TrialState::RESTORED||state==TrialState::RESTORE_FAILED||state==TrialState::SERIAL_RECONCILED||
-             state==TrialState::ACCEPTED_HAND_BACK);
+             state==TrialState::ACCEPTED_HAND_BACK||state==TrialState::ABORTED_HAND_BACK);
     }
     // Acceptance and pending handback are committed atomically with the exact pair.
-    bool auto_handback()const{return state==TrialState::ACCEPTED_HAND_BACK;}
-    bool accepted()const{return state==TrialState::ACCEPTED||auto_handback();}
-    bool terminal()const{return accepted()||state==TrialState::ABORTED||state==TrialState::RESTORED||state==TrialState::SERIAL_RECONCILED;}
+    bool auto_handback()const{return state==TrialState::ACCEPTED_HAND_BACK||state==TrialState::ABORTED_HAND_BACK;}
+    bool accepted()const{return state==TrialState::ACCEPTED||state==TrialState::ACCEPTED_HAND_BACK;}
+    bool terminal()const{return accepted()||state==TrialState::ABORTED_HAND_BACK||state==TrialState::ABORTED||state==TrialState::RESTORED||state==TrialState::SERIAL_RECONCILED;}
     bool compatible()const{return state==TrialState::OPEN_COMPATIBLE;}
     bool open()const{return state==TrialState::OPEN||compatible()||state==TrialState::RESTORE_FAILED;}
-    const ExpectedImage &terminal_image()const{return state==TrialState::ABORTED||state==TrialState::RESTORED?previous:candidate;}
+    const ExpectedImage &terminal_image()const{return state==TrialState::ABORTED||state==TrialState::ABORTED_HAND_BACK||state==TrialState::RESTORED?previous:candidate;}
     bool same_pair(const TrialRecord &r)const{return previous==r.previous&&candidate==r.candidate;}
     bool operator==(const TrialRecord &r)const{return state==r.state&&same_pair(r);}
 };
@@ -113,10 +113,10 @@ inline bool trial_transition(TrialLoad load,const TrialRecord &old,const TrialRe
     if(!old.valid())return false;
     if(old==next)return true;
     // Consume this one-shot intent before any later maintenance generation.
-    if(old.auto_handback())return next.state==TrialState::ACCEPTED&&old.same_pair(next);
+    if(old.auto_handback())return next.state==(old.state==TrialState::ABORTED_HAND_BACK?TrialState::ABORTED:TrialState::ACCEPTED)&&old.same_pair(next);
     if(old.terminal())return next.state==TrialState::PREPARED&&next.previous==old.terminal_image();
     if(!old.same_pair(next))return false;
-    return (old.state==TrialState::PREPARED&&(next.state==TrialState::OPEN||next.state==TrialState::OPEN_COMPATIBLE||next.state==TrialState::ABORTED))||
+    return (old.state==TrialState::PREPARED&&(next.state==TrialState::OPEN||next.state==TrialState::OPEN_COMPATIBLE||(next.state==TrialState::ABORTED||next.state==TrialState::ABORTED_HAND_BACK)))||
         (old.open()&&next.state==TrialState::ACCEPTED)||
         ((old.state==TrialState::OPEN||old.compatible())&&next.auto_handback())||
         (old.compatible()&&next.state==TrialState::RESTORE_REQUESTED)||
@@ -129,7 +129,7 @@ inline bool recover_prepared_update(TrialLoad load,const TrialRecord &r,
     ExpectedState expected_state,const ExpectedImage &expected,
     BootDisposition disposition,const BootObservation &boot,const ExpectedImage &running){
     if(load!=TrialLoad::VALID||!r.valid()||
-       (r.state!=TrialState::PREPARED&&r.state!=TrialState::ABORTED)||
+       (r.state!=TrialState::PREPARED&&r.state!=TrialState::ABORTED&&r.state!=TrialState::ABORTED_HAND_BACK)||
        !(running==r.previous)||boot.running!=running.slot||boot.selected!=running.slot||
        boot.running_state!=NativeOtaState::VALID||!boot.running_contract)return false;
     if(expected_state==ExpectedState::ABSENT)
@@ -141,7 +141,7 @@ inline bool recover_prepared_update(TrialLoad load,const TrialRecord &r,
 inline bool auto_handback_matches(TrialLoad load,const TrialRecord &r,
     const ExpectedImage &current,const ExpectedImage &running){
     return load==TrialLoad::VALID&&r.valid()&&r.auto_handback()&&
-        current.valid()&&current==r.candidate&&running==current;
+        current.valid()&&current==r.terminal_image()&&running==current;
 }
 inline const char *trial_label(TrialLoad load,const TrialRecord &r){
     if(load==TrialLoad::ABSENT)return "LEGACY";
@@ -151,6 +151,7 @@ inline const char *trial_label(TrialLoad load,const TrialRecord &r){
         case TrialState::OPEN:return "TRIAL_RESTRICTED";
         case TrialState::ACCEPTED_HAND_BACK:
         case TrialState::ACCEPTED:return "ACCEPTED";
+        case TrialState::ABORTED_HAND_BACK:
         case TrialState::ABORTED:return "ABORTED";
         case TrialState::OPEN_COMPATIBLE:return "TRIAL";
         case TrialState::RESTORE_REQUESTED:return "RESTORE_REQUESTED";

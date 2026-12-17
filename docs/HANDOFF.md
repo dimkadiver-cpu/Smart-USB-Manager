@@ -40,6 +40,10 @@ Commit firmware beb2c90: disabilitato rebind precedente basato sul solo SHA. Ric
 
 Riconciliazione locale automatica di PREPARED con predecessore esatto native VALID e selezionato, prima della selezione o dopo rollback/interruzione dimostrata; ACK esistente verifica nuovamente partizione e persistenza. ABORTED con expected ancora presente riprende la riconciliazione. HOLD resta, nessun rilascio automatico da ABORTED storico. Aggiunta matrice test negativa. Task 4 CI 50055801577 e 50055801568 PASS; ammissione seriale nuova ancora non risolta. CI task 5 e prove fisiche pendenti.
 
+### Task 5 — secondo incremento
+
+CI primo incremento 50056739220 PASS. Handback persistente dopo rollback con predecessore esatto già presente in CurrentImageNvs: stato ABORTED_HAND_BACK (11), consumato in ABORTED prima di MSC. Nessun rilascio automatico da ABORTED storico o predecessore senza identità nota. CI e prove fisiche ancora necessarie. Firmware precedenti non riconoscono stato 11.
+
 ### Lavori residui
 
 1. Task 1 CI PASS; revisione transizioni e test fisici nella matrice finale.

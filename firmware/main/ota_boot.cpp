@@ -99,9 +99,12 @@ bool reconcile_trial_terminal(const OtaBootSnapshot &s){
     }else{
         if(s.observed.running!=r.previous.slot||s.observed.selected!=r.previous.slot||
            !trial_matches_partition(r.previous))return false;
-        if(r.state==TrialState::ABORTED)return true;
+        if(r.state==TrialState::ABORTED||r.state==TrialState::ABORTED_HAND_BACK)return true;
         if(r.state!=TrialState::PREPARED)return false;
-        r.state=TrialState::ABORTED;
+        // Only previously admitted predecessor identity can arm handback.
+        ExpectedImage known;
+        r.state=CurrentImageNvs::read(known)==ExpectedState::VALID&&known==r.previous?
+            TrialState::ABORTED_HAND_BACK:TrialState::ABORTED;
     }
     return TrialNvs::save(r);
 }

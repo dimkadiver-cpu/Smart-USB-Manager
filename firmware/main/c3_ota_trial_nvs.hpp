@@ -62,7 +62,7 @@ public:
         if(state==TrialLoad::ABSENT)return true;
         if(state!=TrialLoad::VALID)return false;
         if(!r.auto_handback())return true;
-        r.state=TrialState::ACCEPTED;
+        r.state=r.state==TrialState::ABORTED_HAND_BACK?TrialState::ABORTED:TrialState::ACCEPTED;
         return save(r);
     }
     // Explicit, authenticated service only. Never seed the independent

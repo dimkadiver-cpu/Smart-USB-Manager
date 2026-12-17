@@ -242,5 +242,18 @@ int main(){
     assert(!recover_prepared_update(TrialLoad::VALID,r,ExpectedState::VALID,r.candidate,BootDisposition::REBOOT_SELECTED,boot,r.previous));
     boot.selected=0;boot.running_state=NativeOtaState::PENDING_VERIFY;
     assert(!recover_prepared_update(TrialLoad::VALID,r,ExpectedState::VALID,r.candidate,BootDisposition::ROLLED_BACK,boot,r.previous));
+    // Native rollback with preserved predecessor identity: durable one-shot
+    // handback is distinct from historical ABORTED and cannot be rearmed.
+    fake_nvs::reset();assert(InterlockNvs::initialize_hold());
+    assert(TrialNvs::save(r)&&CurrentImageNvs::save_verified(r.previous));
+    auto rollback_pending=r;rollback_pending.state=TrialState::ABORTED_HAND_BACK;
+    assert(TrialNvs::save(rollback_pending));
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==rollback_pending);
+    assert(read.auto_handback()&&!read.accepted()&&read.terminal());
+    assert(auto_handback_matches(TrialLoad::VALID,read,r.previous,r.previous));
+    assert(!auto_handback_matches(TrialLoad::VALID,read,r.candidate,r.candidate));
+    assert(InterlockNvs::release_from_hold()&&TrialNvs::consume_handback());
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read.state==TrialState::ABORTED);
+    assert(!TrialNvs::save(rollback_pending));
     std::puts("PASS C3 OTA trial record: persistent pair, protected slot, serial recovery, commit failure and handback transitions");
 }

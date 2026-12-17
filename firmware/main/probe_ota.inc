@@ -302,7 +302,7 @@ static void c3_ota_technical_tick(bool (*local_check)()){
         TrialRecord trial;ExpectedImage actual;
         const auto load=TrialNvs::read(trial);
         const auto f=probe_ota_facts();
-        if(load==TrialLoad::VALID&&(trial.state==TrialState::PREPARED||trial.state==TrialState::ABORTED)&&
+        if(load==TrialLoad::VALID&&(trial.state==TrialState::PREPARED||trial.state==TrialState::ABORTED||trial.state==TrialState::ABORTED_HAND_BACK)&&
            c3_cached_running_identity(actual)&&
            recover_prepared_update(load,trial,probe_ota_boot.record_state,probe_ota_boot.expected,
                probe_ota_boot.disposition,probe_ota_boot.observed,actual)&&
