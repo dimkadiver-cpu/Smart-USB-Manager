@@ -117,5 +117,30 @@ int main(){
     assert(!TrialNvs::reconcile_serial(accepted,image(1,8)));
     TrialRecord afterSerial;afterSerial.previous=serial;afterSerial.candidate=image(0,5);
     assert(TrialNvs::save(afterSerial));
+    // SPEC09 independent current identity: persistence, failure and isolation.
+    ExpectedImage current;
+    assert(CurrentImageNvs::read(current)==ExpectedState::ABSENT);
+    assert(!CurrentImageNvs::save_verified(ExpectedImage{}));
+    fake_nvs::fail_commit=true;
+    assert(!CurrentImageNvs::save_verified(serial));
+    fake_nvs::fail_commit=false;
+    assert(CurrentImageNvs::read(current)==ExpectedState::ABSENT);
+    assert(CurrentImageNvs::save_verified(serial));
+    assert(CurrentImageNvs::read(current)==ExpectedState::VALID&&current==serial);
+    fake_nvs::fail_write=true;
+    assert(CurrentImageNvs::save_verified(serial)); // idempotent
+    assert(!CurrentImageNvs::save_verified(afterSerial.candidate));
+    fake_nvs::fail_write=false;
+    assert(CurrentImageNvs::read(current)==ExpectedState::VALID&&current==serial);
+    fake_nvs::fail_read=true;
+    assert(!CurrentImageNvs::save_verified(afterSerial.candidate));
+    fake_nvs::fail_read=false;
+    assert(CurrentImageNvs::save_verified(afterSerial.candidate));
+    assert(CurrentImageNvs::read(current)==ExpectedState::VALID&&current==afterSerial.candidate);
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==afterSerial);
+    fake_nvs::values["ota_current_v1"][0]=0;
+    assert(CurrentImageNvs::read(current)==ExpectedState::INVALID);
+    assert(!CurrentImageNvs::save_verified(serial));
+    assert(TrialNvs::read(read)==TrialLoad::VALID&&read==afterSerial);
     std::puts("PASS C3 OTA trial record: persistent pair, protected slot, serial recovery, commit failure and transitions");
 }
