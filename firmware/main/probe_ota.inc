@@ -265,7 +265,8 @@ static void c3_ota_technical_tick(bool (*local_check)()){
         // Storage admission is separate from firmware acceptance. Retry on
         // subsequent ticks, but throttle the offline FAT audit.
         static uint64_t next_release_check=0;
-        if(TrialNvs::read(trial)==TrialLoad::VALID&&trial.state==TrialState::ACCEPTED&&
+        static bool auto_handback_pending=false;
+        if(auto_handback_pending&&TrialNvs::read(trial)==TrialLoad::VALID&&trial.state==TrialState::ACCEPTED&&
            CurrentImageNvs::read(current)==ExpectedState::VALID&&
            current==trial.terminal_image()&&c3_cached_running_identity(actual)&&actual==current&&
            local_check&&local_check()&&probe_now()>=next_release_check){
@@ -280,6 +281,7 @@ static void c3_ota_technical_tick(bool (*local_check)()){
                storage_boot_allowed(StorageGuardNvs::read())&&c3_trial_release_verified()){
                 smartusb::c3::fat32::ProbeResult probe{};
                 if(c3_inspect_offline(false,probe)&&!probe.work_pending){
+                    auto_handback_pending=false;
                     const bool durable=InterlockNvs::release_from_hold();
                     if(!durable||!probe_ota_maintenance.release(f,true,durable)){
                         probe_ota_maintenance.fault();ownership.fault();
@@ -306,7 +308,8 @@ static void c3_ota_technical_tick(bool (*local_check)()){
                !f.busy&&!f.fault&&!f.unfinished_work&&f.host_release_verified&&
                f.msc_stopped&&f.fat_unmounted&&!probe_ota_token[0]){
                 trial.state=TrialState::ACCEPTED;
-                c3_technical_result=TrialNvs::save(trial)?"AUTO_ACCEPTED":"AUTO_ACCEPT_FAILED";
+                auto_handback_pending=TrialNvs::save(trial);
+                c3_technical_result=auto_handback_pending?"AUTO_ACCEPTED":"AUTO_ACCEPT_FAILED";
             }
         }
         return;
