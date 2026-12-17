@@ -1,5 +1,5 @@
 # SPEC 09 — Firmware Update Simplification
-Date: 2026-12-17. Status: proposed implementation contract, approved direction; implementation and physical validation pending.
+Date: 2026-12-17. Status: software candidate with full CI PASS; partial serial-service contract and physical validation outstanding. Not release-approved.
 Baseline: b0c0c383ac15b0cb472ecdfd73eec64ceca9cb75. Supersedes conflicting operator-facing OTA requirements in SPEC 03/05/06/07; preserves storage integrity and signing requirements.
 
 ## Evidence and problem
@@ -41,7 +41,7 @@ Apply in priority order; no row authorizes storage handback. Native boot reconci
 | Valid expected intent | NEW or PENDING_VERIFY matching intent | Resume native update validation; retain rollback deadline |
 | Valid expected intent | VALID matching selected running image | Finish interrupted confirmation idempotently |
 | Valid expected intent | Demonstrated rollback | Record rollback; preserve storage guard |
-| Valid expected intent | Interrupted selection without demonstrated rollback | Preserve intent; explicit recovery |
+| Valid expected intent | Interrupted selection without demonstrated rollback | Reconcile locally only with exact prepared predecessor and coherent native state; otherwise preserve intent and require explicit recovery |
 | Absent expected intent | PENDING_VERIFY or NEW | Recovery; do not confirm unknown intent |
 | Terminal trial, exact running identity | VALID, selected equals running | Admit firmware after local checks |
 | Terminal trial, different identity, same or different slot | VALID, selected equals running | Require independently anchored authenticity; replace historical identity only, do not assert rollback |
@@ -64,7 +64,7 @@ The controller keeps the intent until RELEASED is committed and read back, then 
 
 
 ### P3 — OTA without usable microSD (clean guard)
-A clean released boot with failed read-only card inspection, positive controller deinit, no observed pending work and no host exposure permits firmware-only entry; the result is not proof of card absence or clean FAT. Protected network/admin recovery remains available in this state, so STA may be configured and confirmed without inserting SD. Actual OTA still requires terminal trial/boot evidence and an authenticated STA. Retained HOLD admission and can_begin share the same quiescence predicate, including absent expected intent, no staged image/lease, and ownership NONE. Native self-test/ACK do not use SD. After acceptance, pending handback remains durable while media unavailable; storage release still requires actual audit, clean guard and no pending work. No hot swap guarantee; insert media with power off. Interrupted consultation / known offline work is a separate subsequent task; no bypass of its storage guard is introduced here.
+A clean released boot with failed read-only card inspection, positive controller deinit, no observed pending work and no host exposure permits firmware-only entry; the result is not proof of card absence or clean FAT. Protected network/admin recovery remains available in this state, so STA may be configured and confirmed without inserting SD. Actual OTA still requires terminal trial/boot evidence and an authenticated STA. Retained HOLD admission and can_begin share the same quiescence predicate, including absent expected intent, no staged image/lease, and ownership NONE. Native self-test/ACK do not use SD. After acceptance, pending handback remains durable while media unavailable; storage release still requires actual audit, clean guard and no pending work. No hot swap guarantee; insert media with power off. Interrupted consultation / known offline work follows the separate P3 policy below; no bypass of its storage guard.
 
 
 ### P3 — OTA with offline pending storage work
@@ -87,3 +87,11 @@ Initial authenticated BIN/GitHub transfer authorizes installation and automatic 
 
 ### P4 — LCD automatic update flow
 Replace ordinary manual reboot/confirm prompts with verified, restarting, local check and storage-wait labels. Keep exceptional bootstrap confirmation explicit. Show actual transfer progress only, return to ordinary IP/acquisition screen after release, and retain AP/offline recovery address display. Service failures direct the operator to web diagnostics. LCD timing and readability require physical testing.
+
+
+## Final software review — 2026-12-17
+Candidate `02540f08b4f8312181f8a73c848abee4b9e9495a`. Full firmware CI [50065997620](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/50065997620): 8/8 success. Browser core [50060189804](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/50060189804) success on last web change 3ef585a; no later web-code changes. This is compilation and automated test evidence, not device qualification.
+
+Rollback handback increment: ABORTED_HAND_BACK (11) carries a one-shot intent for the exact prior image only when CurrentImageNvs already matches it. It is consumed into ABORTED before MSC using the same admission ordering as acceptance. Historical ABORTED never re-arms. Older readers may reject states 10/11; rollback into older code may require service reconciliation. Interrupted PREPARED without expected record may resolve to ABORTED without an automatic handback. Unknown serial identity and missing or invalid evidence remain unsupported for automatic reconciliation; the original incident is not demonstrated resolved. Ordinary transfer requires a valid session and network through final guard; technical boot checks thereafter run locally. Browser fixtures cover exceptional controls but not a physical automatic reboot. No independent hardware trust claim.
+
+Task 10 documentation review does not certify completion of the full acceptance matrix. See current HANDOFF for exact build candidate, safe pre-install gate and physical test matrix. Local signed build, physical tests and explicit approval are required before merge/release. No destructive migration authorized.

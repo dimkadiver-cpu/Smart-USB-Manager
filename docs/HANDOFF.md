@@ -1,79 +1,59 @@
-## 17/12/2026 — SPEC 09 in corso: handoff di ripresa (NON pronto per flash)
+## 17/12/2026 — SPEC 09: candidato software validato in CI; collaudo fisico non eseguito
 
-**Questo aggiornamento prevale sulle precedenti indicazioni di candidato pronto.** Branch `feature/webapp-display-refinement`; implementazione task 1 in `024b44f9dc74505c5204f0214e9f873a5861b184` e successivo incremento di test/diagnostica incluso in questo aggiornamento. CI precedente 7bf0e0b verificata success (run 50045905173); CI task 1 verificata: run 50048773220, native-tests e signed C3 integrated PASS; altri job saltati come previsto. Specifica: `docs/specs/09-firmware-update-simplification.md`. Nessun merge, release, build firmata o collaudo fisico della SPEC 09.
+**Candidato esatto per build locale:** `02540f08b4f8312181f8a73c848abee4b9e9495a`, branch `feature/webapp-display-refinement`. Questo handoff è documentale e non cambia il candidato. Nessun merge, release, flash o firma con chiavi di produzione. La precedente sezione del 16/12 non identifica più il candidato corrente.
 
-### Contesto e incrementi eseguiti
+### Stato e prove
 
-Il dispositivo aveva mantenuto HOLD dopo flash seriale e recupero storage; il pulsante di riconciliazione restava disabilitato. Causa fisica esatta non confermata. L'utente richiede aggiornamenti ordinari semplici, senza SHA/ACK/accettazione/rilascio manuali, mantenendo firma, rollback nativo e sicurezza storage.
+| Task | Stato | Evidenza |
+| --- | --- | --- |
+| 1 — handback persistente | CI PASS | 024b44f, 2f2db2b; run 50048773220 |
+| 2 — SD assente | CI PASS | 6f623bc, f19c2fa; run 50052655952 |
+| 3 — lavori offline pendenti | CI PASS | de3949d, d8c31f1; run 50054415846, 50054415797 |
+| 4 — seriale | Parziale, CI PASS | beb2c90, 0e1b557; run 50055801577, 50055801568 |
+| 5 — rollback | CI PASS | f962f88, 1468cbd; run 50056739220, 50057622892 |
+| 6 — aggiornamento automatico e UI | CI PASS | 3d68d12, 3ef585a; run 50058945478, 50060189757, 50060189804 |
+| 7 — LCD | CI PASS | f30dbfd; run 50062104109 |
+| 8 — test integrati NVS/mock | CI PASS | b06d839; run 50063528178 |
+| 9 — CI completa | 8/8 PASS | 02540f0; run 50065997620 |
+| 10 — revisione finale | Documentazione aggiornata; riserve sotto | Questo handoff e SPEC 09 |
+| 11 — build firmata locale | NON eseguita | Chiavi esterne sul PC |
+| 12 — collaudo fisico | NON eseguito | Matrice sotto |
+| 13 — merge/release | BLOCCATO | Approvazione fisica necessaria |
 
-| Commit | Intervento |
+CI finale: [50065997620](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/50065997620), native, ESP32-S3, quattro profili signed OTA, SMB e monitor probe tutti success. Browser-core sul commit 3ef585a: [50060189804](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/50060189804) PASS; nessuna modifica al codice web dopo tale commit. La matrice completa è stata attivata sul push perché il pulsante Run workflow non era visibile; mantenuta per ora, senza nuova modifica al workflow.
+
+### Revisione e limiti di accettazione
+
+- Flusso ordinario BIN/GitHub: autorizzazione iniziale, verifica, selezione, riavvio e controllo locale automatici. Il controller conserva controlli nativi, sessione valida alla conclusione del trasferimento, boundary SMB, HOLD e quiescenza; la rete/login durante il trasferimento resta necessaria secondo i guard esistenti. Dopo boot il browser non è necessario per il controllo locale. Test browser verificano anche le azioni straordinarie, non simulano integralmente l'ESP32 che si riavvia da solo.
+- Handback: marker atomico ACCEPTED_HAND_BACK (10) o ABORTED_HAND_BACK (11), identità esatta corrente/terminale, expected assente, native READY/VALID e audit storage. Marker consumato dopo RELEASED durevole prima di MSC; nessun rilascio da ACCEPTED/ABORTED storico. Firmware precedenti possono non riconoscere 10/11: non assumere downgrade compatibile.
+- Rollback automatico con ripresa acquisizione soltanto se il predecessore corrisponde a CurrentImageNvs. Interruzione prima di expected_v1 può riconciliare PREPARED in ABORTED ma non necessariamente armare handback. Un predecessore legacy può non eseguire il nuovo controller di riconciliazione. Non promettere ripresa automatica in tali casi.
+- SD assente o lavori offline non impediscono OTA quando quiescenza verificata. CONSULTING resta persistente; recupero offline esplicito, poi nuovo audit; nessuna esposizione MSC prima di ammissione positiva. Nessun hot swap, formattazione implicita o cancellazione.
+- **Blocco seriale originale non dimostrato risolto.** Il rebind ammette solo identità già nota da OTA e trial terminale, con evidenza software conservata e verifica indipendente su PC. Una nuova immagine seriale sconosciuta, record invalido o mancante può ancora bloccare. La corrispondenza SHA non è autenticità. Hardware Secure Boot/anti-rollback non attivati. Nessun erase NVS, otadata arbitrario o eFuse autorizzato.
+- Test mock NVS e CI non dimostrano atomicità reale, affidabilità temporale del display, rollback su vecchio firmware o integrità dei dati sullo strumento. Non qualificare il candidato per routine.
+
+### Task 11 — Build locale (prima di qualsiasi installazione)
+
+Sul PC autorizzato con ESP-IDF 5.5.4, repository aggiornato e chiavi progetto già esistenti fuori dal repo, usare `firmware/tools/build_c3_package.py --commit 02540f08b4f8312181f8a73c848abee4b9e9495a --signing-key <PEM_privata> --public-key <PEM_pubblica> --work-dir <nuova_directory_privata_senza_spazi>`. I placeholder vanno sostituiti con percorsi reali, non sono un comando pronto al flash. Verificare manifest, firma, hash, commit, layout e dimensioni. Non utilizzare artefatti CI firmati con chiavi temporanee. Conservare package precedente noto e verificato; nessun trasferimento delle chiavi private.
+
+### Task 12 — Gate prima del flash e matrice fisica
+
+Leggere stato effettivo dispositivo (/api/status e diagnostica firmware autenticata), slot running/selected, native state, expected/trial, identity e blocker, HOLD, guard storage e rete; non assumere lo stato storico. Se disponibile ingresso OTA sicuro con firmware attuale, preferirlo. Se attuale installazione seriale sconosciuta o registro incoerente impedisce OTA, fermarsi e definire recupero con BIN già noto e verificato su PC; non installare serialmente alla cieca il nuovo candidato. Nessuna cancellazione NVS, otadata o SD autorizzata. Usare dati di prova e SD di prova; conservare originale; espellere da Windows dove previsto, non simulare espulsione del TL2310. Se il passaggio da TL2310 richiede PC, rispettarlo.
+
+| Prova | Evidenza richiesta |
 | --- | --- |
-| b3d863f | Diagnostica del predicato di blocco riconciliazione seriale |
-| fa3db4b | Tabella migrazione e confine di fiducia nella SPEC |
-| cd2d567 / 9522a88 | Classificazione identità legacy e test |
-| 5b4cb8c / fca0ff9 | CurrentImageNvs e test persistenza |
-| 2e6d9a1 | Persistenza identità OTA confermata prima della cancellazione expected |
-| ec231c3 | Accettazione automatica della candidata verificata |
-| cd786b0 | CI incrementale ridotta a native-tests e signed C3 integrated; suite completa su workflow_dispatch |
-| 9eef856 | Rilascio automatico storage con controlli e audit FAT limitato |
-| b028ddc / 665ca95 | Separazione guardia storage da validazione tecnica e test |
-| 2cd3123 | Separazione readiness STA autenticata da guardia storage |
-| 7bf0e0b | Limitazione handback automatico alla nuova accettazione, indicatore RAM |
+| Boot normale e ripetuto | IP, MSC/acquisizione, owner, guard, configurazioni conservate |
+| BIN e GitHub | Unica conferma ordinaria, progressione reale, reboot senza browser, nuova versione verificata, ripresa sicura |
+| Niente SD / SD vuota FAT32 | OTA consentito se quiescente; nessun MSC senza audit, successivo recupero a dispositivo spento |
+| Lavoro offline pendente | OTA non modifica transazione; guard mantenuta, recupero senza perdita/duplicazione |
+| Interruzioni controllate | Trasferimento, selezione, boot, ACK, handback; registrare stati prima/dopo, nessun rilascio prematuro |
+| Rollback e predecessore legacy | Verificare immagine effettiva, non promettere ripresa se evidenza mancante |
+| Seriale | Solo procedura autorizzata e nota; registrare motivo del blocco per immagini sconosciute |
+| Hach TL2310 | Misure/CSV reali di prova, consultazione/ritorno, assenza conflitto FAT/MSC, dati intatti |
+| LCD | Testo leggibile, percentuale reale, indirizzo recovery, comportamento dopo reboot |
 
-### Task 1 — implementato, CI PASS; collaudo da eseguire
+Registrare esiti e log senza segreti, quindi approvazione prima di merge/release. Nessuna nuova evoluzione SMB inclusa.
 
-Persistenza dell'intenzione di handback nella stessa scrittura del record trial_v1 con stato ACCEPTED_HAND_BACK (10), legato alla coppia precedente/candidata. Non armare ACCEPTED storico. Retry in HOLD dopo reboot solo con identità corrente/running esatta, native READY/VALID, expected assente, assenza lease/staging e guardie storage esistenti. Dopo rilascio interlock durevole consumare il marker prima di avvio MSC; al boot con RELEASED consumare prima di nuovo HOLD o esposizione storage. Nuova sessione o rilascio manuale invalidano l'intenzione; scrittura incerta blocca transizione. Se consumo incerto al boot, bloccare storage mantenendo la diagnostica. Vecchi record restano leggibili; firmware legacy non riconosce stato 10, nessun downgrade arbitrario. Test mock NVS su read/write/commit/readback, interlock HOLD/RELEASED e marker obsoleto; non equivalgono a interruzioni fisiche. Nessun flash.
-
-### Task 2 — OTA senza microSD (guard CLEAN): implementato, CI PASS
-
-Corretto il blocco configurazione/recovery rete in IDLE senza SD (prima can_begin poteva essere true ma impossibile configurare STA). Distinte evidenze: audit fallito, controller deinizializzato, lavori osservati e assenza esposizione host; nessuna inferenza di FAT pulita da SD non leggibile. Stesso predicato di quiescenza per ammissione HOLD e stato can_begin; verifica prima di consumare handback precedente. Firmware accettato con SD assente mostra attesa memoria; non espone MSC, non richiede ejection fittizia. Test nativi e fixture browser aggiunti. Commit 6f623bc e correzione mockup f19c2fa. CI 50052655952 native-tests e signed C3 integrated PASS, browser-core PASS (50050067084). Nessuna prova fisica.
-
-### Task 3 — OTA con lavori offline pendenti: implementato, CI PASS
-
-Commit firmware de3949d, seguito dall'incremento UI/test/mockup. Ammissione OTA da RELEASED/CONSULTING con identità terminale e boot READY, nessun lease/staging, controller positivamente quiescente, host non esposto, FAT/MSC assenti e nessun I/O/fault. CONSULTING e transazioni su SD restano invariati durante OTA. Quiescenza invalidata prima del mount e ripristinata solo dopo unmount; mount incerto blocca fino a riavvio. Se audit post-OTA trova lavori sotto CLEAN, persistere CONSULTING senza rilasciare. Recupero offline esplicito esistente consentito via STA solo per marker handback esatto; resta HOLD fino a nuova verifica automatica. HOLD storico resta AP-only. Nessun bypass di consultazione attiva, ejection, guardia o ricevute; nessuna nuova scrittura sui dati di archivio introdotta. Test nativi e browser/contratto UI aggiornati. Nessun flash.
-
-### Task 4 — Riconciliazione seriale: incremento conservativo, CI PASS
-
-Commit firmware beb2c90: disabilitato rebind precedente basato sul solo SHA. Riconciliazione esplicita solo con identità esatta già registrata tramite OTA firmato in CurrentImageNvs (lunghezza/hash, slot eventualmente diverso), trial terminale senza handback pendente, native VALID/READY, HOLD, nessun expected/lease/staging e controller quiescente. Guard CLEAN/CONSULTING conservata. Nessun aggiornamento del record identità da immagine seriale; nessuna affermazione rollback né rilascio automatico. UI elimina SHA manuale, mostra motivo e percorso di servizio. Il controllo è evidenza software conservata, non autenticazione hardware: presuppone PC autorizzato, chiave pubblica indipendente e NVS preservata. Per immagine sconosciuta, record mancante/invalido o transizione irrisolta, blocco e recupero controllato con BIN precedente noto e verificato; dettagli in SPEC. Non esiste ancora un trust anchor indipendente per ammettere automaticamente nuove immagini seriali arbitrarie. Il guasto fisico originario potrebbe richiedere tale percorso; non confermato. Nessuna cancellazione NVS, eFuse o flash. Task 3 CI verificata: 50054415846 native-tests e signed C3 integrated PASS, 50054415797 browser-core PASS.
-
-### Task 5 — Rollback e interruzioni: primo incremento
-
-Riconciliazione locale automatica di PREPARED con predecessore esatto native VALID e selezionato, prima della selezione o dopo rollback/interruzione dimostrata; ACK esistente verifica nuovamente partizione e persistenza. ABORTED con expected ancora presente riprende la riconciliazione. HOLD resta, nessun rilascio automatico da ABORTED storico. Aggiunta matrice test negativa. Task 4 CI 50055801577 e 50055801568 PASS; ammissione seriale nuova ancora non risolta. CI task 5 e prove fisiche pendenti.
-
-### Task 5 — secondo incremento
-
-CI primo incremento 50056739220 PASS. Handback persistente dopo rollback con predecessore esatto già presente in CurrentImageNvs: stato ABORTED_HAND_BACK (11), consumato in ABORTED prima di MSC. Nessun rilascio automatico da ABORTED storico o predecessore senza identità nota. CI e prove fisiche ancora necessarie. Firmware precedenti non riconoscono stato 11.
-
-### Task 6 — primo incremento: riavvio automatico
-
-CI task 5 secondo incremento 50057622892 PASS. Controller OTA C3 seleziona e riavvia dopo verifica positiva e cleanup worker, usando gli stessi controlli di selezione e boundary SMB del percorso manuale. Se fallisce conserva evidenze e non ripete selezione. UI e test browser ancora da adeguare. CI del nuovo incremento pendente.
-
-### Task 6 — secondo incremento: interfaccia
-
-CI riavvio automatico 50058945478 PASS. Conferma iniziale BIN/GitHub aggiornata; comandi reboot, confirm, ACK, accettazione/ripristino e riconciliazione seriale spostati in Diagnostica avanzata, annullamento nel monitor. Esito rollback e attesa memoria distinti. Test browser aggiornati per collocazione controlli; CI pendente. Monitor dopo riavvio può richiedere nuova autenticazione; il firmware prosegue localmente.
-
-### Task 7 — LCD OTA
-
-CI task 6 50060189757 e 50060189804 PASS. LCD aggiornato alle fasi automatiche: VERIFICATO, RIAVVIO, CONTROLLO, MEMORIA/ATTESA MEMORIA. Conservata convalida web eccezionale bootstrap e indirizzo/AP nelle condizioni di recupero. Nessuna percentuale inventata fuori trasferimento; segnalazione errore/servizio. Test layout estesi, CI e verifica fisica pendenti.
-
-### Task 8 — validazione integrata, incremento NVS
-
-CI LCD 50062104109 PASS. Aggiunta sequenza integrata con adapter NVS effettivi su mock: PREPARED, expected_v1, selezione/pending/VALID o rollback simulati, commit/readback incerti, erase matching, handback e ammissione storage. Nessuna autorizzazione da HOLD o record storico. CI nuova pendente; non è prova di atomicità flash reale né test fisico.
-
-### Task 9 — CI completa avviata tramite push
-
-Task 8 CI 50063528178: native-tests e signed C3 integrated PASS. Il pulsante Run workflow non è disponibile nella UI del repository; workflow_dispatch sul branch di sviluppo non è sufficiente. Ripristinata temporaneamente la matrice completa anche per push su feature/webapp-display-refinement: native, ESP32-S3, quattro profili signed OTA, SMB e monitor probe. Nessuna modifica firmware; risultati da verificare. Dopo la validazione decidere se ripristinare CI incrementale. Nessun flash, merge o release.
-
-### Lavori residui
-
-1. Task 1 CI PASS; revisione transizioni e test fisici nella matrice finale.
-2. Task 2 e task 3 CI PASS.
-3. Task 4: verificare CI; resta aperta ammissione di immagini seriali sconosciute e migrazione legacy senza prova indipendente. Non aggirare il blocco; verificare stato fisico e disponibilità del BIN precedente noto prima di qualsiasi intervento. Nessun Secure Boot hardware/eFuse/NVS erase.
-4. Verificare rollback e interruzioni alimentazione secondo matrice SPEC 09.
-5. Semplificare pagina Firmware e LCD: aggiornamento GitHub/BIN, progresso, riavvio, verifica, esito e diagnostica; rimuovere comandi manuali dal flusso ordinario.
-6. Test native/browser, CI completa tramite workflow_dispatch, aggiornamento SPEC e handoff; build firmata locale e collaudo fisico ESP32/Hach prima di merge/release.
-
-L'utente ha autorizzato tutti i commit necessari senza approvazioni intermedie. Non effettuare flash intermedi. Nessun reset distruttivo autorizzato. Backup SMB e altre evoluzioni fuori ambito. Le sezioni storiche seguenti restano riferimento per le funzionalità precedenti, non autorizzano l'installazione del candidato attuale.
+Specifica: `docs/specs/09-firmware-update-simplification.md`. Le sezioni storiche sotto sono riferimento, non autorizzazione operativa.
 
 ---
 
