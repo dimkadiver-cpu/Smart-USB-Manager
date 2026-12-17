@@ -79,6 +79,19 @@ inline bool serial_reconciled_record(const TrialRecord &old,const ExpectedImage 
     next.candidate=actual;
     return next.valid();
 }
+// SPEC09: classify legacy evidence without granting firmware or storage admission.
+enum class LegacyIdentity { ABSENT, INVALID, TERMINAL_MATCH, TERMINAL_SAME_SLOT,
+    TERMINAL_OTHER_SLOT, UNRESOLVED };
+inline LegacyIdentity classify_legacy_identity(TrialLoad load,const TrialRecord &r,
+    const ExpectedImage &actual){
+    if(!actual.valid()||actual.kind!=ExpectedKind::UPDATE)return LegacyIdentity::INVALID;
+    if(load==TrialLoad::ABSENT)return LegacyIdentity::ABSENT;
+    if(load!=TrialLoad::VALID||!r.valid())return LegacyIdentity::INVALID;
+    if(!r.terminal())return LegacyIdentity::UNRESOLVED;
+    if(r.terminal_image()==actual)return LegacyIdentity::TERMINAL_MATCH;
+    return r.terminal_image().slot==actual.slot?LegacyIdentity::TERMINAL_SAME_SLOT:
+        LegacyIdentity::TERMINAL_OTHER_SLOT;
+}
 inline bool trial_transition(TrialLoad load,const TrialRecord &old,const TrialRecord &next){
     if(!next.valid()||load==TrialLoad::INVALID)return false;
     if(load==TrialLoad::ABSENT)return next.state==TrialState::PREPARED;
