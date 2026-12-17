@@ -119,19 +119,32 @@ static bool c3_trial_release_verified(){
         smartusb::ota_trial_image_verified(r.previous);
     return c3_trial_exact_running(r.terminal_image());
 }
-static bool c3_serial_reconcile_allowed(const smartusb::c3::TrialRecord &r,const smartusb::ExpectedImage &actual){
+static const char *c3_serial_reconcile_blocker(const smartusb::c3::TrialRecord &r,const smartusb::ExpectedImage &actual){
     using namespace smartusb;
     using namespace smartusb::c3;
     TrialRecord next;ExpectedImage expected;const auto f=probe_ota_facts();
-    return serial_reconciled_record(r,actual,next)&&
-        probe_ota_boot.disposition==BootDisposition::READY&&
-        probe_ota_boot.observed.running_state==NativeOtaState::VALID&&
-        probe_ota_boot.observed.running==actual.slot&&probe_ota_boot.observed.selected==actual.slot&&
-        probe_ota_maintenance.state()==MaintenanceState::HOLD&&InterlockNvs::read()==BootInterlock::HOLD&&
-        ExpectedImageNvs::read(expected)==ExpectedState::ABSENT&&
-        !probe_ota_token[0]&&!probe_ota_stage.verified()&&!runtime_storage_allowed&&
-        f.owner==Owner::NONE&&!f.busy&&!f.fault&&!f.unfinished_work&&f.host_release_verified&&f.msc_stopped&&f.fat_unmounted&&
-        storage_boot_allowed(StorageGuardNvs::read());
+    if(!serial_reconciled_record(r,actual,next))return "LEGACY_RECORD_OR_SLOT";
+    if(probe_ota_boot.disposition!=BootDisposition::READY)return "BOOT_NOT_READY";
+    if(probe_ota_boot.observed.running_state!=NativeOtaState::VALID)return "NATIVE_NOT_VALID";
+    if(probe_ota_boot.observed.running!=actual.slot||probe_ota_boot.observed.selected!=actual.slot)return "SLOT_MISMATCH";
+    if(probe_ota_maintenance.state()!=MaintenanceState::HOLD)return "RAM_NOT_HOLD";
+    if(InterlockNvs::read()!=BootInterlock::HOLD)return "NVS_NOT_HOLD";
+    if(ExpectedImageNvs::read(expected)!=ExpectedState::ABSENT)return "EXPECTED_RECORD_PRESENT";
+    if(probe_ota_token[0])return "ACTIVE_LEASE";
+    if(probe_ota_stage.verified())return "STAGED_IMAGE";
+    if(runtime_storage_allowed)return "STORAGE_ENABLED";
+    if(f.owner!=Owner::NONE)return "STORAGE_OWNER";
+    if(f.busy)return "STORAGE_BUSY";
+    if(f.fault)return "STORAGE_FAULT";
+    if(f.unfinished_work)return "STORAGE_UNFINISHED";
+    if(!f.host_release_verified)return "HOST_RELEASE_UNVERIFIED";
+    if(!f.msc_stopped)return "MSC_ACTIVE";
+    if(!f.fat_unmounted)return "FAT_MOUNTED";
+    if(!storage_boot_allowed(StorageGuardNvs::read()))return "STORAGE_GUARD";
+    return nullptr;
+}
+static bool c3_serial_reconcile_allowed(const smartusb::c3::TrialRecord &r,const smartusb::ExpectedImage &actual){
+    return c3_serial_reconcile_blocker(r,actual)==nullptr;
 }
 static bool c3_trial_ready(const smartusb::c3::TrialRecord &r){
     const auto f=probe_ota_facts();
@@ -406,10 +419,11 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     const bool actual_ok=pair&&c3_cached_running_identity(actual);
     const bool mismatch=actual_ok&&trial.terminal()&&!(actual==trial.terminal_image());
     const bool serial=sta&&mismatch&&c3_serial_reconcile_allowed(trial,actual);
+    const char *serial_blocker=!sta?"STA_REQUIRED":!actual_ok?"IDENTITY_UNAVAILABLE":!mismatch?"NO_TERMINAL_MISMATCH":c3_serial_reconcile_blocker(trial,actual);
     char actual_hash[65]{};
     if(actual_ok)for(unsigned i=0;i<32;++i){actual_hash[2*i]=digits[actual.sha256[i]>>4];actual_hash[2*i+1]=digits[actual.sha256[i]&15];}
     const auto n=snprintf(body+used-1,sizeof(body)-used+1,
-        ",\"offline_ota_entry\":%s,\"can_prepare\":%s,\"trial_phase\":\"%s\",\"technical_check\":\"%s\",\"can_accept\":%s,\"can_restore\":%s,\"trial_compatible\":%s,\"trial_previous_slot\":%u,\"trial_previous_bytes\":%u,\"trial_previous_sha256\":\"%s\",\"trial_candidate_bytes\":%u,\"trial_candidate_sha256\":\"%s\",\"trial_identity\":\"%s\",\"can_reconcile_serial\":%s,\"running_bytes\":%u,\"running_sha256\":\"%s\"}",
+        ",\"offline_ota_entry\":%s,\"can_prepare\":%s,\"trial_phase\":\"%s\",\"technical_check\":\"%s\",\"can_accept\":%s,\"can_restore\":%s,\"trial_compatible\":%s,\"trial_previous_slot\":%u,\"trial_previous_bytes\":%u,\"trial_previous_sha256\":\"%s\",\"trial_candidate_bytes\":%u,\"trial_candidate_sha256\":\"%s\",\"trial_identity\":\"%s\",\"can_reconcile_serial\":%s,\"serial_reconcile_blocker\":\"%s\",\"running_bytes\":%u,\"running_sha256\":\"%s\"}",
         offline_begin?"true":"false",prepare?"true":"false",
         pair&&smartusb::c3::pc_test_trial(trial)?"TRIAL_PC_ONLY":smartusb::c3::trial_label(trial_load,trial),c3_technical_result,
         sta&&trial_load==smartusb::c3::TrialLoad::VALID&&c3_trial_can_accept(trial)?"true":"false",
@@ -418,7 +432,7 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
         pair?unsigned(trial.previous.slot):255u,pair?unsigned(trial.previous.length):0u,previous_hash,
         pair?unsigned(trial.candidate.length):0u,candidate_hash,
         !pair?"NOT_AVAILABLE":!actual_ok?"UNVERIFIED":mismatch?"MISMATCH":trial.terminal()?"MATCH":"TRIAL",
-        serial?"true":"false",actual_ok?unsigned(actual.length):0u,actual_hash);
+        serial?"true":"false",serial_blocker?serial_blocker:"NONE",actual_ok?unsigned(actual.length):0u,actual_hash);
     if(n<0||size_t(n)>=sizeof(body)-used+1)return probe_reject(req,"503 Service Unavailable","Firmware status overflow");
     return c3_monitor_status_response(req,body);
 #else
