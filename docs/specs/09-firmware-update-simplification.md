@@ -30,3 +30,5 @@ P0 complete audit of boot, trial, expected record, maintenance, storage guard, f
 
 ## Open decisions
 Exact legacy migration and independently anchored serial authenticity mechanism require audit of ota_inspect_image, bootloader signing trust and serial provisioning. No automatic trust based on candidate-supplied key or hash alone. Whether native UNDEFINED can be safely commissioned depends on verified boot/partition contract. Current physical device can be reset for testing only with explicit scope for configuration loss; no destructive command authorized by this specification.
+
+<!-- Connector write verification on isolated test branch; no firmware changes. -->
