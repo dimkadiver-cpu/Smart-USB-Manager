@@ -56,6 +56,10 @@ CI riavvio automatico 50058945478 PASS. Conferma iniziale BIN/GitHub aggiornata;
 
 CI task 6 50060189757 e 50060189804 PASS. LCD aggiornato alle fasi automatiche: VERIFICATO, RIAVVIO, CONTROLLO, MEMORIA/ATTESA MEMORIA. Conservata convalida web eccezionale bootstrap e indirizzo/AP nelle condizioni di recupero. Nessuna percentuale inventata fuori trasferimento; segnalazione errore/servizio. Test layout estesi, CI e verifica fisica pendenti.
 
+### Task 8 — validazione integrata, incremento NVS
+
+CI LCD 50062104109 PASS. Aggiunta sequenza integrata con adapter NVS effettivi su mock: PREPARED, expected_v1, selezione/pending/VALID o rollback simulati, commit/readback incerti, erase matching, handback e ammissione storage. Nessuna autorizzazione da HOLD o record storico. CI nuova pendente; non è prova di atomicità flash reale né test fisico.
+
 ### Lavori residui
 
 1. Task 1 CI PASS; revisione transizioni e test fisici nella matrice finale.

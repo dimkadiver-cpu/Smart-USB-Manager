@@ -2,6 +2,8 @@
 #define CONFIG_SMART_USB_C3_INTEGRATED 1
 #endif
 #include "interlock_nvs.hpp"
+#include "ota_expected_nvs.hpp"
+#include "c3_storage_boot_policy.hpp"
 #include "c3_ota_trial_nvs.hpp"
 #include "c3_ota_trial_compat.hpp"
 #include <cassert>
@@ -255,5 +257,61 @@ int main(){
     assert(InterlockNvs::release_from_hold()&&TrialNvs::consume_handback());
     assert(TrialNvs::read(read)==TrialLoad::VALID&&read.state==TrialState::ABORTED);
     assert(!TrialNvs::save(rollback_pending));
+    // Integrated durable record sequence: use production NVS adapters,
+    // native observations are simulated, never call this hardware validation.
+    for(bool rollback:{false,true}){
+        fake_nvs::reset();assert(InterlockNvs::initialize_hold());
+        assert(CurrentImageNvs::save_verified(r.previous)&&TrialNvs::save(r));
+        ExpectedImage intent;
+        fake_nvs::fail_commit=true;assert(!ExpectedImageNvs::write_new(r.candidate));fake_nvs::fail_commit=false;
+        assert(ExpectedImageNvs::read(intent)==ExpectedState::ABSENT);
+        fake_nvs::fail_read_after_commit=true;assert(!ExpectedImageNvs::write_new(r.candidate));fake_nvs::fail_read=false;
+        assert(ExpectedImageNvs::read(intent)==ExpectedState::VALID&&intent==r.candidate);
+        BootObservation native{0,0,NativeOtaState::VALID,NativeOtaState::UNKNOWN,true,false,false};
+        assert(reconcile_boot(ExpectedState::VALID,intent,native)==BootDisposition::INTERRUPTED);
+        native.selected=1;native.expected_state=NativeOtaState::NEW;native.expected_matches=true;
+        assert(reconcile_boot(ExpectedState::VALID,intent,native)==BootDisposition::REBOOT_SELECTED);
+        native.running=1;native.running_state=NativeOtaState::PENDING_VERIFY;native.rollback_possible=true;
+        assert(reconcile_boot(ExpectedState::VALID,intent,native)==BootDisposition::PENDING_UPDATE);
+        auto handback=r;
+        const auto actual=rollback?r.previous:r.candidate;
+        if(rollback){
+            native.running=0;native.selected=0;native.running_state=NativeOtaState::VALID;
+            native.expected_state=NativeOtaState::ABORTED;
+            assert(reconcile_boot(ExpectedState::VALID,intent,native)==BootDisposition::ROLLED_BACK);
+            handback.state=TrialState::ABORTED_HAND_BACK;
+            assert(TrialNvs::save(handback));
+        }else{
+            native.running_state=NativeOtaState::VALID;
+            assert(reconcile_boot(ExpectedState::VALID,intent,native)==BootDisposition::CONFIRMED);
+            assert(TrialNvs::save(opened));
+            fake_nvs::fail_read_after_commit=true;assert(!CurrentImageNvs::save_verified(actual));fake_nvs::fail_read=false;
+            assert(CurrentImageNvs::save_verified(actual));
+            handback.state=TrialState::ACCEPTED_HAND_BACK;
+        }
+        // Intent cannot be erased with another identity; failed commits
+        // retain it. Readback uncertainty after erase must be resolved at boot.
+        assert(!ExpectedImageNvs::erase_matching(r.previous));
+        fake_nvs::fail_commit=true;assert(!ExpectedImageNvs::erase_matching(intent));fake_nvs::fail_commit=false;
+        assert(ExpectedImageNvs::read(intent)==ExpectedState::VALID);
+        fake_nvs::fail_read_after_commit=true;assert(!ExpectedImageNvs::erase_matching(intent));fake_nvs::fail_read=false;
+        assert(ExpectedImageNvs::read(intent)==ExpectedState::ABSENT);
+        assert(reconcile_boot(ExpectedState::ABSENT,intent,native)==BootDisposition::READY);
+        if(!rollback)assert(TrialNvs::save(handback));
+        assert(TrialNvs::read(read)==TrialLoad::VALID&&read==handback);
+        assert(CurrentImageNvs::read(current)==ExpectedState::VALID&&auto_handback_matches(TrialLoad::VALID,read,current,actual));
+        StorageBootFacts storage{BootInterlock::HOLD,StorageGuard::CLEAN,BootDisposition::READY,true,false,false};
+        assert(storage_boot_action(storage)==StorageBootAction::BLOCK_HOLD);
+        storage.guard=StorageGuard::CONSULTING;
+        assert(storage_boot_action(storage)==StorageBootAction::BLOCK_HOLD);
+        storage.guard=StorageGuard::CLEAN;storage.acquisition_card_admitted=true;
+        assert(storage_boot_action(storage)==StorageBootAction::BLOCK_HOLD);
+        assert(InterlockNvs::release_from_hold()&&TrialNvs::consume_handback());
+        storage.interlock=InterlockNvs::read();
+        assert(storage_boot_action(storage)==StorageBootAction::START_ACQUISITION);
+        assert(TrialNvs::read(read)==TrialLoad::VALID&&!read.auto_handback());
+        assert(InterlockNvs::enter_hold_from_released());
+        assert(!TrialNvs::save(handback));
+    }
     std::puts("PASS C3 OTA trial record: persistent pair, protected slot, serial recovery, commit failure and handback transitions");
 }
