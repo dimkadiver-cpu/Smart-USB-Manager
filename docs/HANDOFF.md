@@ -1,4 +1,33 @@
-## 17/12/2026 — SPEC 09: candidato software validato in CI; collaudo fisico non eseguito
+## 17/12/2026 — SPEC 09: installazione pulita riuscita, acquisizione operativa; OTA fisico ancora da collaudare
+
+**Stato corrente (prevale su tutte le sezioni sottostanti):** firmware `ota-l1-c3-02540f08b4f8`, candidato `02540f08b4f8312181f8a73c848abee4b9e9495a`, branch `feature/webapp-display-refinement`. CI completa [50065997620](https://github.com/dimkadiver-cpu/Smart-USB-Manager/actions/runs/50065997620) 8/8 PASS. Build locale con chiavi RSA progetto esistenti, ESP-IDF 5.5.4. Installazione pulita completata; utente conferma acquisizione funzionante. Nessun merge/release.
+
+### Evidenze del collaudo del 17/12
+
+- BIN locale: 1.576.960 byte, SHA256 `5d3de05f5ea804f4b72c426dd4102ddea1d38bfa765bdf4699c375527a8a4440`; esptool image-info conferma versione, compilazione 14:55:48, ESP-IDF v5.5.4. Flash seriale iniziale solo app a 0x10000, verifica digest riuscita. Log boot conferma OTA_0 a 0x10000, versione esatta.
+- Dopo flash della sola app preservando NVS, diagnostica fisica: A/A, READY · HOLD, registro incoerente; SHA corrente sopra, SHA registrato `d0c3d0bd62fefd75865ae40f60e29bb59b65f0c95e4618807ca38ef3c1ebbaf3`. Messaggio «Nessuna identità OTA precedente disponibile» (coerente con SERIAL_TRUST_ANCHOR_ABSENT). Riconciliazione disabilitata e acquisizione bloccata. **Task 4 non risolto nel percorso seriale non distruttivo.**
+- Utente ha autorizzato esplicitamente cancellazione integrale flash interna per questa singola prova (tabula rasa). esptool v5.4.0, ESP32-S3 rev0.2, COM4: erase-flash riuscito. Primo tentativo write-flash fallito prima della scrittura per bootloader.bin mancante; successivo flash completo riferito riuscito dall'utente, con package previsto bootloader a 0x0, partizioni a 0x8000, app a 0x10000, ota_data_initial a 0x610000. Output del secondo flash non fornito. Nessuna modifica eFuse richiesta o riferita.
+- Dopo installazione pulita: messaggio iniziale «Acquisizione sospesa. Il rilascio richiede le verifiche del dispositivo», non più il mismatch OTA. Utente conferma successivamente acquisizione funzionante. Non acquisiti ancora JSON/diagnostica post-rilascio né evidenza dettagliata CSV Hach; non inferire esito di ulteriori prove.
+- La cancellazione ha eliminato i precedenti registri interni e le configurazioni; non è una soluzione al difetto di aggiornamento seriale conservativo. Nessuna ulteriore cancellazione autorizzata. Non assumere preservazione delle configurazioni da questo test.
+
+### Stato aggiornato e prossimi passi
+
+| Task | Stato |
+| --- | --- |
+| 1–3, 5–8 | CI PASS, prove fisiche specifiche ancora da completare |
+| 4 — riconciliazione seriale | FAIL fisico con nuova immagine e NVS preservata; riaprire |
+| 9 — CI completa | 8/8 PASS |
+| 10 — revisione finale | Documentata (70ac7fe), da integrare a esito collaudo |
+| 11 — build locale | Completata secondo evidenze BIN/boot |
+| 12 — installazione pulita/acquisizione | PASS riferito dall'utente |
+| 12 — OTA BIN/GitHub, handback, rollback e matrice fisica | PENDENTE |
+| 13 — merge/release | BLOCCATO |
+
+Priorità: acquisire /api/status e diagnostica autenticata nello stato operativo attuale. Preparare una nuova revisione firmata di prova distinta, senza modifiche funzionali (verificare che identità/versione risultino effettivamente diverse), con CI e build locale usando le stesse chiavi esistenti; non eseguito ancora. Verificare ingresso OTA da acquisizione con rilascio host reale, trasferimento BIN, selezione, riavvio, verifica locale, accettazione e handback senza comandi manuali ordinari. Poi provare GitHub OTA e la restante matrice fisica. Rispettare tutte le guardie; non forzare rollback, ejection, otadata o NVS. Rivedere task 4 per una procedura seriale sicura con identità indipendentemente attendibile, senza assumere autenticità dal solo SHA. Non dichiarare pronto per routine né effettuare merge/release prima dell'approvazione.
+
+---
+
+## 17/12/2026 — SPEC 09: stato storico precedente al collaudo fisico
 
 **Candidato esatto per build locale:** `02540f08b4f8312181f8a73c848abee4b9e9495a`, branch `feature/webapp-display-refinement`. Questo handoff è documentale e non cambia il candidato. Nessun merge, release, flash o firma con chiavi di produzione. La precedente sezione del 16/12 non identifica più il candidato corrente.
 
