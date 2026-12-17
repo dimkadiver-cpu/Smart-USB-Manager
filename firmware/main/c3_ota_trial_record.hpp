@@ -123,6 +123,20 @@ inline bool trial_transition(TrialLoad load,const TrialRecord &old,const TrialRe
         (old.state==TrialState::RESTORE_REQUESTED&&(next.state==TrialState::RESTORED||
             next.state==TrialState::RESTORE_FAILED||next.state==TrialState::OPEN_COMPATIBLE));
 }
+// Recover only a durable, exact PREPARED update whose predecessor is
+// demonstrably running. Never infer rollback from interrupted selection.
+inline bool recover_prepared_update(TrialLoad load,const TrialRecord &r,
+    ExpectedState expected_state,const ExpectedImage &expected,
+    BootDisposition disposition,const BootObservation &boot,const ExpectedImage &running){
+    if(load!=TrialLoad::VALID||!r.valid()||
+       (r.state!=TrialState::PREPARED&&r.state!=TrialState::ABORTED)||
+       !(running==r.previous)||boot.running!=running.slot||boot.selected!=running.slot||
+       boot.running_state!=NativeOtaState::VALID||!boot.running_contract)return false;
+    if(expected_state==ExpectedState::ABSENT)
+        return r.state==TrialState::PREPARED&&disposition==BootDisposition::READY;
+    return expected_state==ExpectedState::VALID&&expected==r.candidate&&
+        (disposition==BootDisposition::ROLLED_BACK||disposition==BootDisposition::INTERRUPTED);
+}
 // A historical ACCEPTED record is never an auto-release authorization.
 inline bool auto_handback_matches(TrialLoad load,const TrialRecord &r,
     const ExpectedImage &current,const ExpectedImage &running){

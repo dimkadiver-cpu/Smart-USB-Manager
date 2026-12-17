@@ -290,6 +290,38 @@ static void c3_ota_technical_tick(bool (*local_check)()){
     const bool confirmed=probe_ota_boot.disposition==D::CONFIRMED&&
         probe_ota_boot.record_state==smartusb::ExpectedState::VALID&&
         probe_ota_boot.expected.kind==smartusb::ExpectedKind::UPDATE;
+    // Recover the exact predecessor after a cut before selection or native
+    // rollback. Do not mark a candidate VALID, infer a rollback, or arm
+    // automatic storage release from an old ABORTED record.
+    if(!pending&&!confirmed&&probe_ota_maintenance.state()==M::HOLD&&
+       !probe_ota_token[0]&&!probe_ota_stage.verified()&&!runtime_storage_allowed&&
+       (probe_ota_boot.disposition==D::READY||probe_ota_boot.disposition==D::ROLLED_BACK||
+        probe_ota_boot.disposition==D::INTERRUPTED)){
+        using namespace smartusb;
+        using namespace smartusb::c3;
+        TrialRecord trial;ExpectedImage actual;
+        const auto load=TrialNvs::read(trial);
+        const auto f=probe_ota_facts();
+        if(load==TrialLoad::VALID&&(trial.state==TrialState::PREPARED||trial.state==TrialState::ABORTED)&&
+           c3_cached_running_identity(actual)&&
+           recover_prepared_update(load,trial,probe_ota_boot.record_state,probe_ota_boot.expected,
+               probe_ota_boot.disposition,probe_ota_boot.observed,actual)&&
+           InterlockNvs::read()==BootInterlock::HOLD&&f.owner==Owner::NONE&&
+           !f.busy&&!f.fault&&!f.unfinished_work&&f.host_release_verified&&
+           f.msc_stopped&&f.fat_unmounted&&local_check&&local_check()){
+            const auto prior=probe_ota_boot.disposition;
+            if(ota_acknowledge(probe_ota_maintenance,f)){
+                probe_ota_boot=ota_boot_snapshot();
+                c3_technical_result=prior==D::ROLLED_BACK?"ROLLBACK_RECONCILED":"INTERRUPTED_RECONCILED";
+                c3_monitor_note_ack(prior==D::READY?D::INTERRUPTED:prior);
+            }else{
+                probe_ota_boot=ota_boot_snapshot();
+                c3_technical_result="RECOVERY_ACK_FAILED";
+                probe_ota_maintenance.fault();
+            }
+            return;
+        }
+    }
     // SPEC09: finish a technically confirmed update even after reboot between
     // ACK and acceptance. Require the independently persisted OTA identity;
     // a legacy or serial mismatch cannot enter this path.

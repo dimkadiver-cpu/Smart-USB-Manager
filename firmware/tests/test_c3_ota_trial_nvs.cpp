@@ -223,5 +223,24 @@ int main(){
     assert(TrialNvs::read(read)==TrialLoad::VALID&&read==accepted);
     assert(!auto_handback_matches(TrialLoad::VALID,read,r.candidate,r.candidate));
     assert(TrialNvs::save(next));
+    // Cut before expected intent, cut before boot selection, native rollback,
+    // and cut after ABORTED but before clearing expected. No false acceptance.
+    BootObservation boot{0,0,NativeOtaState::VALID,NativeOtaState::UNKNOWN,true,false,false};
+    assert(recover_prepared_update(TrialLoad::VALID,r,ExpectedState::ABSENT,{},BootDisposition::READY,boot,r.previous));
+    assert(recover_prepared_update(TrialLoad::VALID,r,ExpectedState::VALID,r.candidate,BootDisposition::INTERRUPTED,boot,r.previous));
+    boot.expected_state=NativeOtaState::ABORTED;
+    assert(recover_prepared_update(TrialLoad::VALID,r,ExpectedState::VALID,r.candidate,BootDisposition::ROLLED_BACK,boot,r.previous));
+    auto aborted=r;aborted.state=TrialState::ABORTED;
+    assert(recover_prepared_update(TrialLoad::VALID,aborted,ExpectedState::VALID,r.candidate,BootDisposition::ROLLED_BACK,boot,r.previous));
+    assert(!recover_prepared_update(TrialLoad::VALID,aborted,ExpectedState::ABSENT,{},BootDisposition::READY,boot,r.previous));
+    assert(!recover_prepared_update(TrialLoad::VALID,opened,ExpectedState::VALID,r.candidate,BootDisposition::ROLLED_BACK,boot,r.previous));
+    assert(!recover_prepared_update(TrialLoad::INVALID,r,ExpectedState::VALID,r.candidate,BootDisposition::ROLLED_BACK,boot,r.previous));
+    assert(!recover_prepared_update(TrialLoad::VALID,r,ExpectedState::INVALID,r.candidate,BootDisposition::ROLLED_BACK,boot,r.previous));
+    assert(!recover_prepared_update(TrialLoad::VALID,r,ExpectedState::VALID,image(1,9),BootDisposition::ROLLED_BACK,boot,r.previous));
+    assert(!recover_prepared_update(TrialLoad::VALID,r,ExpectedState::VALID,r.candidate,BootDisposition::ROLLED_BACK,boot,image(0,9)));
+    boot.selected=1;
+    assert(!recover_prepared_update(TrialLoad::VALID,r,ExpectedState::VALID,r.candidate,BootDisposition::REBOOT_SELECTED,boot,r.previous));
+    boot.selected=0;boot.running_state=NativeOtaState::PENDING_VERIFY;
+    assert(!recover_prepared_update(TrialLoad::VALID,r,ExpectedState::VALID,r.candidate,BootDisposition::ROLLED_BACK,boot,r.previous));
     std::puts("PASS C3 OTA trial record: persistent pair, protected slot, serial recovery, commit failure and handback transitions");
 }

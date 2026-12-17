@@ -32,9 +32,13 @@ Corretto il blocco configurazione/recovery rete in IDLE senza SD (prima can_begi
 
 Commit firmware de3949d, seguito dall'incremento UI/test/mockup. Ammissione OTA da RELEASED/CONSULTING con identità terminale e boot READY, nessun lease/staging, controller positivamente quiescente, host non esposto, FAT/MSC assenti e nessun I/O/fault. CONSULTING e transazioni su SD restano invariati durante OTA. Quiescenza invalidata prima del mount e ripristinata solo dopo unmount; mount incerto blocca fino a riavvio. Se audit post-OTA trova lavori sotto CLEAN, persistere CONSULTING senza rilasciare. Recupero offline esplicito esistente consentito via STA solo per marker handback esatto; resta HOLD fino a nuova verifica automatica. HOLD storico resta AP-only. Nessun bypass di consultazione attiva, ejection, guardia o ricevute; nessuna nuova scrittura sui dati di archivio introdotta. Test nativi e browser/contratto UI aggiornati. Nessun flash.
 
-### Task 4 — Riconciliazione seriale: incremento conservativo, CI da verificare
+### Task 4 — Riconciliazione seriale: incremento conservativo, CI PASS
 
 Commit firmware beb2c90: disabilitato rebind precedente basato sul solo SHA. Riconciliazione esplicita solo con identità esatta già registrata tramite OTA firmato in CurrentImageNvs (lunghezza/hash, slot eventualmente diverso), trial terminale senza handback pendente, native VALID/READY, HOLD, nessun expected/lease/staging e controller quiescente. Guard CLEAN/CONSULTING conservata. Nessun aggiornamento del record identità da immagine seriale; nessuna affermazione rollback né rilascio automatico. UI elimina SHA manuale, mostra motivo e percorso di servizio. Il controllo è evidenza software conservata, non autenticazione hardware: presuppone PC autorizzato, chiave pubblica indipendente e NVS preservata. Per immagine sconosciuta, record mancante/invalido o transizione irrisolta, blocco e recupero controllato con BIN precedente noto e verificato; dettagli in SPEC. Non esiste ancora un trust anchor indipendente per ammettere automaticamente nuove immagini seriali arbitrarie. Il guasto fisico originario potrebbe richiedere tale percorso; non confermato. Nessuna cancellazione NVS, eFuse o flash. Task 3 CI verificata: 50054415846 native-tests e signed C3 integrated PASS, 50054415797 browser-core PASS.
+
+### Task 5 — Rollback e interruzioni: primo incremento
+
+Riconciliazione locale automatica di PREPARED con predecessore esatto native VALID e selezionato, prima della selezione o dopo rollback/interruzione dimostrata; ACK esistente verifica nuovamente partizione e persistenza. ABORTED con expected ancora presente riprende la riconciliazione. HOLD resta, nessun rilascio automatico da ABORTED storico. Aggiunta matrice test negativa. Task 4 CI 50055801577 e 50055801568 PASS; ammissione seriale nuova ancora non risolta. CI task 5 e prove fisiche pendenti.
 
 ### Lavori residui
 
