@@ -1,3 +1,44 @@
+## 17/12/2026 — SPEC 09 in corso: handoff di ripresa (NON pronto per flash)
+
+**Questo aggiornamento prevale sulle precedenti indicazioni di candidato pronto.** Branch `feature/webapp-display-refinement`; ultimo commit firmware `7bf0e0b2d06ff9cd6adfa74db84f07311c66c450`. CI incrementale conclusa senza errori secondo conferma dell'utente; non verificata indipendentemente in questo aggiornamento. Specifica: `docs/specs/09-firmware-update-simplification.md`. Nessun merge, release, build firmata o collaudo fisico della SPEC 09.
+
+### Contesto e incrementi eseguiti
+
+Il dispositivo aveva mantenuto HOLD dopo flash seriale e recupero storage; il pulsante di riconciliazione restava disabilitato. Causa fisica esatta non confermata. L'utente richiede aggiornamenti ordinari semplici, senza SHA/ACK/accettazione/rilascio manuali, mantenendo firma, rollback nativo e sicurezza storage.
+
+| Commit | Intervento |
+| --- | --- |
+| b3d863f | Diagnostica del predicato di blocco riconciliazione seriale |
+| fa3db4b | Tabella migrazione e confine di fiducia nella SPEC |
+| cd2d567 / 9522a88 | Classificazione identità legacy e test |
+| 5b4cb8c / fca0ff9 | CurrentImageNvs e test persistenza |
+| 2e6d9a1 | Persistenza identità OTA confermata prima della cancellazione expected |
+| ec231c3 | Accettazione automatica della candidata verificata |
+| cd786b0 | CI incrementale ridotta a native-tests e signed C3 integrated; suite completa su workflow_dispatch |
+| 9eef856 | Rilascio automatico storage con controlli e audit FAT limitato |
+| b028ddc / 665ca95 | Separazione guardia storage da validazione tecnica e test |
+| 2cd3123 | Separazione readiness STA autenticata da guardia storage |
+| 7bf0e0b | Limitazione handback automatico alla nuova accettazione, indicatore RAM |
+
+### Prossimo task prioritario — NON implementato
+
+Rendere persistente l'intenzione di handback automatico in NVS. In `firmware/main/probe_ota.inc`, `c3_ota_technical_tick` usa attualmente `static bool auto_handback_pending`: evita il rilascio indiscriminato di HOLD successivi, ma perde l'intenzione al reboot. Auditare anche la possibilità di una nuova sessione mentre l'intenzione RAM è ancora pendente. Non trattare ACCEPTED storico come autorizzazione al rilascio.
+
+Progettare record associato all'identità verificata e alla specifica transizione OTA; gestire ordine di commit/readback rispetto ad ACCEPTED e interlock, invalidazione prima di nuove sessioni e rilascio manuale, errori NVS, riavvio tra ogni scrittura, idempotenza e marker obsoleto. Verificare anche la finestra tra rilascio interlock e avvio storage. Conservare guardie di ownership, host release, FAT, lavori incompleti e lease. Aggiungere test native con fault injection. Non cancellare NVS indiscriminatamente. Il disegno del record non è ancora deciso.
+
+### Lavori residui
+
+1. Completare handback persistente e revisione transizioni automatiche.
+2. Completare OTA con SD assente e con lavori offline pendenti, separando ammissione firmware da rilascio storage; nessun bypass di I/O attivo o espulsione host.
+3. Riconciliazione seriale: audit trust chain e migrazione record legacy; non fidarsi del solo SHA o di chiavi fornite dall'immagine. Nessun Secure Boot hardware abilitato; non programmare eFuse. Se autenticità indipendente non dimostrabile, percorso di recupero esplicito e sicuro.
+4. Verificare rollback e interruzioni alimentazione secondo matrice SPEC 09.
+5. Semplificare pagina Firmware e LCD: aggiornamento GitHub/BIN, progresso, riavvio, verifica, esito e diagnostica; rimuovere comandi manuali dal flusso ordinario.
+6. Test native/browser, CI completa tramite workflow_dispatch, aggiornamento SPEC e handoff; build firmata locale e collaudo fisico ESP32/Hach prima di merge/release.
+
+L'utente ha autorizzato tutti i commit necessari senza approvazioni intermedie. Non effettuare flash intermedi. Nessun reset distruttivo autorizzato. Backup SMB e altre evoluzioni fuori ambito. Le sezioni storiche seguenti restano riferimento per le funzionalità precedenti, non autorizzano l'installazione del candidato attuale.
+
+---
+
 ## 16/12/2026 — Candidato unico pronto per build firmata e collaudo fisico
 
 **Stato corrente (prevale sulle indicazioni CI/flash degli incrementi sottostanti):** candidato software `b0c0c383ac15b0cb472ecdfd73eec64ceca9cb75`, branch `feature/webapp-display-refinement`, CI finale **9/9 PASS**.
