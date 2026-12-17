@@ -30,3 +30,28 @@ P0 complete audit of boot, trial, expected record, maintenance, storage guard, f
 
 ## Open decisions
 Exact legacy migration and independently anchored serial authenticity mechanism require audit of ota_inspect_image, bootloader signing trust and serial provisioning. No automatic trust based on candidate-supplied key or hash alone. Whether native UNDEFINED can be safely commissioned depends on verified boot/partition contract. Current physical device can be reset for testing only with explicit scope for configuration loss; no destructive command authorized by this specification.
+
+
+## P1 migration decision table (implementation design)
+Apply in priority order; no row authorizes storage handback. Native boot reconciliation and independently verified authenticity are prerequisites, not consequences of rewriting a trial record.
+
+| Legacy evidence | Native observation | Required action |
+| --- | --- | --- |
+| Any | Invalid image, incoherent selection, invalid expected record | Recovery; preserve evidence |
+| Valid expected intent | NEW or PENDING_VERIFY matching intent | Resume native update validation; retain rollback deadline |
+| Valid expected intent | VALID matching selected running image | Finish interrupted confirmation idempotently |
+| Valid expected intent | Demonstrated rollback | Record rollback; preserve storage guard |
+| Valid expected intent | Interrupted selection without demonstrated rollback | Preserve intent; explicit recovery |
+| Absent expected intent | PENDING_VERIFY or NEW | Recovery; do not confirm unknown intent |
+| Terminal trial, exact running identity | VALID, selected equals running | Admit firmware after local checks |
+| Terminal trial, different identity, same or different slot | VALID, selected equals running | Require independently anchored authenticity; replace historical identity only, do not assert rollback |
+| Absent trial | VALID, selected equals running | Commission only with verified authenticity |
+| Open/prepared/restore trial without expected intent | VALID, selected equals running | Preserve evidence; resolve only with verified identity and unambiguous transition, otherwise recovery |
+| Invalid trial | Any | Preserve evidence; authenticated recovery |
+| Any | Native state absent/undefined | Preserve existing bootstrap contract; no general automatic acceptance |
+
+### Trust boundary
+Audit finding: ota_stage.cpp uses esp_image_verify, project/version contract and partition digest in ota_inspect_image. The digest identifies bytes but is not an independent trust anchor. With hardware Secure Boot disabled, do not infer serial authenticity from successful image inspection alone. Automatic serial reconciliation remains gated until an independently provisioned verification mechanism is established. Ordinary OTA continues using existing signed-update verification. Do not enable eFuses as part of migration.
+
+### Persistence and testing
+Keep existing record encodings readable. Before changing the schema, establish an explicit current-image record independent of predecessor availability, and a recoverable ordering for writes and readback. Never clear expected intent before its terminal outcome is durable. Fixtures must cover each table row, repeated recovery, and interrupted writes. Storage admission remains separate and retains host-release and unfinished-transaction evidence.
