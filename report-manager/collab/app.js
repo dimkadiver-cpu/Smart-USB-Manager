@@ -290,6 +290,7 @@ function closePrint(){
   $("#print-preview").hidden=true;$("#print-area").replaceChildren();$("#app").inert=false;
   $("#print-report").focus();
 }
+let printCollaudo=true; // Standalone browser test only; field bundle disables the print watermark.
 function renderPrint(){
   const rows=finalRows(state.report).map(row=>({...row,note:state.notes.get(row.recordKey)||""})),operator=$("#report-operator").value.trim();
   if(!operator)throw Error("Specificare operatore report");
@@ -307,20 +308,24 @@ function renderPrint(){
   area.replaceChildren();preview.hidden=false;$("#app").inert=true;
   function page(){
     const sheet=document.createElement("section");sheet.className="print-page";
-    sheet.innerHTML='<article class="print-content"><header class="print-header"><div class="print-lab">'+(printLogo?'<img class="print-logo" alt="Logo aziendale" src="'+esc(printLogo)+'">':"")+'<strong>'+esc(h["header-org"])+'</strong></div><div class="print-title-cell"><h1>'+esc(h["header-title"])+'</h1><div>'+esc(h["header-method"])+'</div></div><div class="print-doc"><strong>'+esc(h["header-code"])+'</strong><div>'+esc(h["header-issued"])+'</div><div>'+esc(h["header-effective"])+'</div></div></header><div class="print-meta"><strong>'+esc(meta.company)+'</strong><div>'+esc(meta.instrument)+'</div><div>'+esc(meta.site)+'</div>'+(meta.date?'<div>Data report: '+esc(meta.date)+'</div>':"")+'</div><table class="print-table"><colgroup><col style="width:20%"><col style="width:25%"><col style="width:20%"><col></colgroup><thead><tr><th>DATA</th><th>N° LIMS</th><th>LETTURA NTU</th><th>NOTE</th></tr></thead><tbody></tbody></table><footer class="print-footer">'+(meta.asset?'<div class="print-asset">Cespite: '+esc(meta.asset)+'</div>':"")+'<div class="print-summary"><span>Campioni: <strong>'+samples+'</strong> · QC: <strong>'+qc+'</strong></span>'+(meta.loq!==null?'<span>LOQ: '+esc(meta.loq)+' NTU</span>':"")+'</div><div class="print-signoff"><strong>Operatore: '+esc(meta.operator)+'</strong>'+(meta.signature?'<div class="print-signature">Firma: <span></span></div>':"")+'</div><div class="print-bottom"><span>COLLAUDO — non valido come report operativo</span><span class="print-number">Pagina 999 di 999</span></div></footer></article>';
+    sheet.innerHTML='<article class="print-content"><header class="print-header"><div class="print-lab">'+(printLogo?'<img class="print-logo" alt="Logo aziendale" src="'+esc(printLogo)+'">':"")+'<strong>'+esc(h["header-org"])+'</strong></div><div class="print-title-cell"><h1>'+esc(h["header-title"])+'</h1><div>'+esc(h["header-method"])+'</div></div><div class="print-doc"><strong>'+esc(h["header-code"])+'</strong><div>'+esc(h["header-issued"])+'</div><div>'+esc(h["header-effective"])+'</div></div></header><div class="print-meta"><div class="print-meta-group"><strong>'+esc(meta.company)+'</strong><div>'+esc(meta.site)+'</div></div><div class="print-meta-group"><strong>'+esc(meta.instrument)+'</strong>'+(meta.asset?'<div>Cespite: '+esc(meta.asset)+'</div>':"")+'</div>'+(meta.date?'<div class="print-meta-date">Data report: '+esc(meta.date)+'</div>':"")+'</div><table class="print-table"><colgroup><col style="width:20%"><col style="width:25%"><col style="width:20%"><col></colgroup><thead><tr><th>DATA</th><th>N° LIMS</th><th>LETTURA NTU</th><th>NOTE</th></tr></thead><tbody></tbody></table><footer class="print-footer"><div class="print-summary" hidden><span>Campioni: <strong>'+samples+'</strong> · QC: <strong>'+qc+'</strong></span>'+(meta.loq!==null?'<span>LOQ: '+esc(meta.loq)+' NTU</span>':"")+'</div><div class="print-signoff" hidden><strong>Operatore: '+esc(meta.operator)+'</strong>'+(meta.signature?'<div class="print-signature">Firma: <span></span></div>':"")+'</div><div class="print-bottom">'+(printCollaudo?'<span>COLLAUDO — non valido come report operativo</span>':"")+'<span class="print-number">Pagina 999 di 999</span></div></footer></article>';
     area.append(sheet);return sheet;
   }
   const maxHeight=274*96/25.4; // 277 mm printable height minus 3 mm layout tolerance.
+  const showFinal=(p,show)=>{for(const el of p.querySelectorAll(".print-summary,.print-signoff"))el.hidden=!show;};
+  const overflows=p=>p.querySelector(".print-content").getBoundingClientRect().height>maxHeight;
   let sheet=page(),body=sheet.querySelector("tbody");
   try{
     for(const [i,row] of rows.entries()){
       const tr=document.createElement("tr");tr.innerHTML="<td>"+esc(analysisDate(row.timestamp))+"</td><td>"+esc(row.id)+"</td><td>"+esc(row.ntu)+"</td><td>"+esc(row.note)+"</td>";
-      body.append(tr);
-      if(sheet.querySelector(".print-content").getBoundingClientRect().height>maxHeight){
-        tr.remove();
+      // Reserve summary/signature space only when adding the actual last row.
+      const final=i===rows.length-1;
+      body.append(tr);showFinal(sheet,final);
+      if(overflows(sheet)){
+        tr.remove();showFinal(sheet,false);
         if(!body.rows.length)throw Error("Intestazione o misura troppo lunga per una pagina A4");
-        sheet=page();body=sheet.querySelector("tbody");body.append(tr);
-        if(sheet.querySelector(".print-content").getBoundingClientRect().height>maxHeight)throw Error("Misura troppo lunga per una pagina A4");
+        sheet=page();body=sheet.querySelector("tbody");body.append(tr);showFinal(sheet,final);
+        if(overflows(sheet))throw Error("Misura troppo lunga per una pagina A4");
       }
     }
     const pages=[...area.querySelectorAll(".print-page")];

@@ -87,6 +87,7 @@ fieldArchive.className="lab-files";
 fieldArchive.innerHTML='<button id="field-archive" class="btn primary" disabled>Leggi archivio dal dongle</button>';
 $("#archive-view").prepend(fieldArchive);
 document.title="Smart USB Manager — Torbidità";
+printCollaudo=false;
 document.querySelector(".mode small").textContent="MODALITÀ DI LAVORO";
 document.querySelector(".mode strong").textContent="Connessione…";
 const group=document.querySelector(".status-group");

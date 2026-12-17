@@ -20,17 +20,20 @@
 .print-header h1{font:bold 12pt/1.15 Arial,sans-serif;letter-spacing:0;text-align:center;margin:0}
 .print-doc{display:flex;flex-direction:column;justify-content:center;font:9pt/1.2 Arial,sans-serif;min-width:0}
 .print-doc>*{padding:1mm 1.5mm}.print-doc>*+*{border-top:0.6pt solid #222}
-.print-meta{display:grid;gap:0.5mm;padding:0 1mm 2mm;min-height:11mm;font:10.5pt/1.2 Arial,sans-serif}
+.print-meta{display:grid;grid-template-columns:1fr 1fr;gap:0.5mm 5mm;padding:0 1mm 2mm;min-height:11mm;font:10.5pt/1.2 Arial,sans-serif}
+.print-meta-group{display:grid;align-content:start;gap:0.5mm;min-width:0}.print-meta-date{grid-column:1/-1}
 .print-table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0;font:10.5pt/1.2 Arial,sans-serif}
 .print-table th,.print-table td{height:6mm;border:0.5pt solid #222;padding:0.6mm 1.5mm;vertical-align:middle;white-space:pre-wrap;overflow-wrap:anywhere;color:#111;background:white;text-align:left}
 .print-table th{font-weight:bold;text-align:center}.print-table td:first-child,.print-table td:nth-child(3){text-align:center;font-variant-numeric:tabular-nums}
 .print-footer{margin:0;padding:0;color:#111;background:none;border:0;font:9.5pt/1.2 Arial,sans-serif}
-.print-asset{padding:1mm 0 0}
+.print-table tbody tr:last-child td{border-bottom:0.5pt solid #222}
+.print-footer [hidden]{display:none!important}
 .print-summary,.print-bottom{display:flex;justify-content:space-between;gap:3mm;align-items:baseline}
 .print-summary{margin-top:5mm}
 .print-signoff{display:flex;justify-content:space-between;align-items:baseline;gap:2mm;margin:10mm 0 3mm}
 .print-signature{display:flex;align-items:baseline;gap:2mm;white-space:nowrap}.print-signature span{display:inline-block;width:42mm;border-bottom:0.5pt solid #555}
 #report-grid .report-note-editor{font-size:12px;width:100%;min-width:0;height:20px;box-sizing:border-box;padding:0 4px}.report-session{padding:8px 14px;border-bottom:1px solid var(--line)}.report-session summary{cursor:pointer;font-size:13px;font-weight:600}.report-session .lab-fields{margin-top:8px}
+.print-number{margin-left:auto}
 .print-bottom{margin-top:2mm;padding-top:1mm;border-top:0.5pt solid #aeb5bd;font-size:8pt}
 /* Apply fixed page-height only after measuring natural content for pagination. */
 .print-page.is-paginated .print-content{min-height:274mm;display:flex;flex-direction:column}
