@@ -99,5 +99,18 @@ static void lcd_layout(){
     assert(panel_text_width(13,2,1)<=150&&panel_text_width(14,1,1)<=150&&panel_text_width(4,3,2)<=150);
     Snapshot s;s.phase=Phase::TRANSFERRING;s.progress_known=true;s.bytes_written=8192;s.bytes_total=8192;
     assert(lcd_progress(s)==100);s.phase=Phase::VERIFYING;assert(lcd_progress(s)==-1);
+    s.phase=Phase::VERIFIED;
+    assert(!std::strcmp(lcd_operational_label(s,false,false,false),"VERIFICATO"));
+    assert(!std::strcmp(lcd_operational_label(s,false,false,true),"CONTROLLA WEB"));
+    s.phase=Phase::REBOOT_SELECTED;
+    assert(!std::strcmp(lcd_operational_label(s,false,false,false),"RIAVVIO"));
+    s.phase=Phase::PENDING_VERIFY;
+    assert(!std::strcmp(lcd_operational_label(s,false,false,false),"CONTROLLO"));
+    assert(!std::strcmp(lcd_operational_label(s,true,false,false),"CONVALIDA DA WEB"));
+    s.phase=Phase::CONFIRMED;
+    assert(!std::strcmp(lcd_operational_label(s,false,true,false),"ATTESA MEMORIA"));
+    assert(panel_text_width(std::strlen("ATTESA MEMORIA"),2,1)<=150);
+    assert(panel_text_width(std::strlen("CONTROLLA WEB"),2,1)<=150);
+    assert(panel_text_width(std::strlen("VEDI INTERFACCIA"),1,1)<=150);
 }
 int main(){failures();lcd_layout();static_assert(std::is_trivially_copyable<Snapshot>::value,"bounded POD snapshot");manual();pull_cancel();boot();routes_and_guard();std::cout<<"PASS OTA monitor policy: manual, pull/cancel, boot, routes, guard correlation\n";}

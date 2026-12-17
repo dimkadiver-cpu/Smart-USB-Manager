@@ -124,16 +124,17 @@ public:
     }
     // Dedicated 160x80 OTA view. Only the serialized LCD owner calls this.
     // Unknown/non-transfer phases never draw a fabricated percentage.
-    void show_ota(const char *phase,int percent,bool warning=false){
+    void show_ota(const char *phase,int percent,bool warning=false,bool service=false){
 #ifdef CONFIG_SMART_USB_POC_LCD
         if(!ready_||!phase||strlen(phase)>=sizeof(last_ota_phase_)||
            panel_text_width(strlen(phase),2,1)>150||percent < -1||percent>100)return;
         constexpr uint16_t blue=0x653f,white=0xffff,amber=0xfe60,red=0xfb8e;
-        const bool full=!ota_drawn_;
+        const bool full=!ota_drawn_||last_ota_service_!=service;
         if(full){
             fill(0,0,160,80,0);
             text(panel_center(13,2,1),2,"AGGIORNAMENTO",blue,2,2,1);
-            text(panel_center(14,1,1),67,"NON SCOLLEGARE",amber,1,2,1);
+            const char *footer=service?"VEDI INTERFACCIA":"NON SCOLLEGARE";
+            text(panel_center(strlen(footer),1,1),67,footer,amber,1,2,1);
         }
         if(full||strcmp(last_ota_phase_,phase)||last_ota_warning_!=warning){
             fill(0,15,160,19,0);
@@ -154,9 +155,9 @@ public:
             }
             last_ota_percent_=percent;
         }
-        ota_drawn_=true;drawn_=false;ap_credentials_=false;
+        last_ota_service_=service;ota_drawn_=true;drawn_=false;ap_credentials_=false;
 #else
-        (void)phase;(void)percent;(void)warning;
+        (void)phase;(void)percent;(void)warning;(void)service;
 #endif
     }
     // New initial password: eight digits, rendered in a single large row.
@@ -222,7 +223,7 @@ private:
 #ifdef CONFIG_SMART_USB_POC_LCD
     char last_ip_[22]{},last_sd_[12]{},last_network_[5]{};
     bool drawn_=false,rotated_=false,ap_credentials_=false,last_reset_admin_=false;
-    bool ota_drawn_=false,last_ota_warning_=false;
+    bool ota_drawn_=false,last_ota_warning_=false,last_ota_service_=false;
     char last_ota_phase_[24]{};
     int last_ota_percent_=-2;
     PanelMode last_mode_=PanelMode::ERROR;

@@ -52,6 +52,10 @@ CI task 5 secondo incremento 50057622892 PASS. Controller OTA C3 seleziona e ria
 
 CI riavvio automatico 50058945478 PASS. Conferma iniziale BIN/GitHub aggiornata; comandi reboot, confirm, ACK, accettazione/ripristino e riconciliazione seriale spostati in Diagnostica avanzata, annullamento nel monitor. Esito rollback e attesa memoria distinti. Test browser aggiornati per collocazione controlli; CI pendente. Monitor dopo riavvio può richiedere nuova autenticazione; il firmware prosegue localmente.
 
+### Task 7 — LCD OTA
+
+CI task 6 50060189757 e 50060189804 PASS. LCD aggiornato alle fasi automatiche: VERIFICATO, RIAVVIO, CONTROLLO, MEMORIA/ATTESA MEMORIA. Conservata convalida web eccezionale bootstrap e indirizzo/AP nelle condizioni di recupero. Nessuna percentuale inventata fuori trasferimento; segnalazione errore/servizio. Test layout estesi, CI e verifica fisica pendenti.
+
 ### Lavori residui
 
 1. Task 1 CI PASS; revisione transizioni e test fisici nella matrice finale.

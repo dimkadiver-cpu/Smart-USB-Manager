@@ -122,13 +122,15 @@ private:
 inline const char *lcd_label(Phase p,Source source){
     switch(p){
         case Phase::PREPARING:return "PREPARA";
-        case Phase::FETCH_MANIFEST:return "MANIFEST";
+        case Phase::FETCH_MANIFEST:return "PREPARAZIONE";
         case Phase::CONNECTING:return "CONNESSIONE";
         case Phase::TRANSFERRING:return source==Source::MANUAL?"CARICAMENTO":"DOWNLOAD";
         case Phase::VERIFYING:return "VERIFICA";
-        case Phase::VERIFIED:case Phase::REBOOT_SELECTED:return "RIAVVIA DA WEB";
-        case Phase::PENDING_VERIFY:return "CONFERMA DA WEB";
-        case Phase::CONFIRMED:return "CONFERMATO";
+        case Phase::VERIFIED:return "VERIFICATO";
+        case Phase::REBOOT_SELECTED:return "RIAVVIO";
+        case Phase::PENDING_VERIFY:return "CONTROLLO";
+        case Phase::CONFIRMED:return "MEMORIA";
+        case Phase::RELEASED:return "ACQUISIZIONE";
         case Phase::ROLLED_BACK:return "ROLLBACK";
         case Phase::INTERRUPTED:return "INTERROTTO";
         case Phase::FAILED:case Phase::ERROR:case Phase::CLEANUP_REQUIRED:return "ERRORE";
@@ -139,6 +141,14 @@ inline const char *lcd_label(Phase p,Source source){
 }
 inline bool lcd_warning(Phase p){
     return p==Phase::FAILED||p==Phase::ERROR||p==Phase::CLEANUP_REQUIRED||p==Phase::ROLLED_BACK||p==Phase::INTERRUPTED;
+}
+// Bootstrap retains its exceptional explicit confirmation. A READY/HOLD
+// with confirmed firmware and pending durable handback checks storage locally.
+inline const char *lcd_operational_label(const Snapshot &s,bool bootstrap,bool waiting_storage,bool selection_failed){
+    if(selection_failed)return "CONTROLLA WEB";
+    if(s.phase==Phase::PENDING_VERIFY&&bootstrap)return "CONVALIDA DA WEB";
+    if(waiting_storage)return "ATTESA MEMORIA";
+    return lcd_label(s.phase,s.source);
 }
 inline int lcd_progress(const Snapshot &s){
     return s.phase==Phase::TRANSFERRING?s.percent():-1;

@@ -83,3 +83,7 @@ The local controller may acknowledge an exact PREPARED update with absent expect
 
 ### P4 — Guided OTA UI
 Initial authenticated BIN/GitHub transfer authorizes installation and automatic reboot after worker verification and cleanup, retaining all native selection and durable checks. Web monitor is observational; cancellation remains available only when authorized. Manual reboot/confirm/ACK, trial accept/restore and serial recovery are exceptional diagnostics, not ordinary workflow. Authentication may be required again to observe post-reboot status; local verification and handback do not depend on the browser. Physical validation pending.
+
+
+### P4 — LCD automatic update flow
+Replace ordinary manual reboot/confirm prompts with verified, restarting, local check and storage-wait labels. Keep exceptional bootstrap confirmation explicit. Show actual transfer progress only, return to ordinary IP/acquisition screen after release, and retain AP/offline recovery address display. Service failures direct the operator to web diagnostics. LCD timing and readability require physical testing.

@@ -410,25 +410,33 @@ static Snapshot view_locked(){
 }
 static bool render_lcd(bool show_ap,bool sta){
     auto s=snapshot();
+    bool bootstrap=false,waiting_storage=false,selection_failed=false;
     if(!s.active){
-        // Recovery AP/address must remain reachable/visible after an error.
+        // Preserve the address/credentials screen on recovery AP or offline.
         if(show_ap||!sta)return false;
         ProbeOtaLock lock(0);if(!lock)return false;
         s=view_locked();
+        bootstrap=probe_ota_boot.disposition==D::PENDING_BOOTSTRAP;
+        selection_failed=s.phase==Phase::VERIFIED&&controller_error!=Error::NONE;
+        // Only a live durable handback intent denotes automatic memory checks.
+        smartusb::c3::TrialRecord trial;
+        const bool handback=smartusb::c3::TrialNvs::read(trial)==smartusb::c3::TrialLoad::VALID&&trial.auto_handback();
+        waiting_storage=handback&&probe_ota_boot.disposition==D::READY&&
+            !strcmp(c3_technical_result,"WAITING_STORAGE");
+        // Preserve normal address visibility for historical/exceptional HOLD.
+        if(s.phase==Phase::CONFIRMED&&probe_ota_boot.disposition==D::READY&&!handback)return false;
+        if(waiting_storage&&(c3_split_storage_pending()||ownership.failed()))return false;
     }
-    // A reconciled trial in HOLD is an operator decision, not a transfer.
-    // Keep the IP and persistent PROVA HOLD status visible on the normal LCD.
-    if(!s.active&&s.phase==Phase::CONFIRMED&&
-       probe_ota_boot.disposition==D::READY)return false;
     if(s.phase==Phase::IDLE||s.phase==Phase::RELEASED||
        (s.phase==Phase::HOLD_UNKNOWN&&!s.op_id)||
        (s.phase==Phase::ERROR&&!s.op_id))return false;
     field_lcd.rotate(device_settings.rotated);
-    field_lcd.show_ota(s.cancel_requested&&s.active?"ANNULLAMENTO":lcd_label(s.phase,s.source),
-        s.cancel_requested&&s.active?-1:lcd_progress(s),lcd_warning(s.phase));
+    const bool warning=lcd_warning(s.phase)||selection_failed;
+    field_lcd.show_ota(s.cancel_requested&&s.active?"ANNULLAMENTO":lcd_operational_label(s,bootstrap,waiting_storage,selection_failed),
+        s.cancel_requested&&s.active?-1:lcd_progress(s),warning,waiting_storage||warning);
     if(field_lcd.pwm_ready())field_lcd.brightness(device_settings.lcd_normal);
     field_led.configure(device_settings.led_enabled,device_settings.led_brightness);
-    field_led.color(255,lcd_warning(s.phase)?0:110,0);
+    field_led.color(255,warning?0:110,0);
     return true;
 }
 static bool json(const Snapshot &s,char *out,size_t cap){
