@@ -1260,7 +1260,7 @@ function secureRender(){
   $("#serial-recovery-info").textContent=serialMismatch?"Immagine installata diversa dal registro OTA. SHA-256 rilevato: "+(o.running_sha256||"—")+(o.can_reconcile_serial?"":" · Riconciliazione non disponibile in questo stato."):"Identità del firmware non verificata; nessun rilascio autorizzato.";
   $("#serial-recovery-run").disabled=!fresh||!logged||secureBusy||!o?.can_reconcile_serial||!/^[a-fA-F0-9]{64}$/.test($("#serial-recovery-hash").value);
   if(!serialMismatch)$("#serial-recovery-hash").value="";
-  $("#firmware-last-state").textContent=serialMismatch?"Registro precedente non corrispondente al firmware installato":trialPhase==="SERIAL_RECONCILED"?"Firmware seriale riconciliato · "+(o?.version||""):trialPhase==="ACCEPTED"?"Firmware accettato · "+(o?.version||""):otaMonitorLast?otaPhaseLabels[otaMonitorLast.phase]+(otaMonitorLast.target_version?" · "+otaMonitorLast.target_version:""):"Nessun esito verificabile.";
+  $("#firmware-last-state").textContent=serialMismatch?"Registro precedente non corrispondente al firmware installato":trialPhase==="SERIAL_RECONCILED"?"Firmware seriale riconciliato · "+(o?.version||""):trialPhase==="ACCEPTED"&&o?.technical_check==="WAITING_STORAGE"?"Firmware accettato · memoria in attesa di verifica":trialPhase==="ACCEPTED"?"Firmware accettato · "+(o?.version||""):otaMonitorLast?otaPhaseLabels[otaMonitorLast.phase]+(otaMonitorLast.target_version?" · "+otaMonitorLast.target_version:""):"Nessun esito verificabile.";
   firmwareTechnical.hidden=!logged;
   firmwareManual.hidden=guided&&active;
   releaseOtaPanel.hidden=!guided||active;
@@ -1274,6 +1274,7 @@ function secureRender(){
     guided&&o.can_confirm?"Accedere dalla rete STA e confermare il firmware prima della scadenza.":
     guided&&o.can_ack?"Verificare l'esito del boot e riconciliare il record.":
     guided&&o.can_reboot&&secureOtaToken?"Immagine verificata: controllare SHA-256 e confermare il riavvio.":
+    guided&&o.technical_check==="WAITING_STORAGE"?"Firmware verificato. La memoria non è ancora autorizzata: verificare la microSD; se assente, inserirla a dispositivo spento. Nessuna esposizione USB prima dei controlli.":
     guided&&o.offline_ota_entry===true?"Memoria non disponibile. È possibile aggiornare il firmware senza SD; l’acquisizione resta sospesa. Selezionare il BIN firmato.":
     guided&&o.can_begin&&o.state==="READY"?"Selezionare il BIN firmato per preparare l'aggiornamento; l'acquisizione si avvia solo con il pulsante dedicato.":
     guided&&o.can_release?"Per avviare l’acquisizione: Sistema e diagnostica.":

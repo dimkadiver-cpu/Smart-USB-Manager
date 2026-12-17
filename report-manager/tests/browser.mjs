@@ -597,6 +597,15 @@ const test=async function(csv,fieldMode){
       otaFixture={version:versionA,running:0,selected:0,state:"READY",phase:"IDLE",lease:false,can_begin:true,can_release:false,offline_ota_entry:true};
       await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.offline_ota_entry===true);
       assert(secureFirmware.offline_ota_entry&&!$("#secure-ota-file").closest("label").hidden,"offline storage failure permits manual BIN selection");
+      // A verified update with no usable SD must not be presented as a
+      // firmware failure or offer an unauthorized acquisition release.
+      Object.assign(otaFixture,{phase:"HOLD",offline_ota_entry:false,trial_phase:"ACCEPTED",technical_check:"WAITING_STORAGE",can_release:false});
+      await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.technical_check==="WAITING_STORAGE");
+      assert($("#firmware-last-state").textContent.includes("memoria in attesa")&&
+        $("#secure-ota-hint").textContent.includes("dispositivo spento")&&$("#secure-ota-release").disabled,
+        "accepted firmware without SD keeps storage disabled and explains wait");
+      Object.assign(otaFixture,{phase:"IDLE",offline_ota_entry:true,trial_phase:"LEGACY",technical_check:"NOT_REQUIRED"});
+      await secureAdminRefresh();await until(()=>!secureRefreshing&&secureFirmware?.offline_ota_entry===true);
       const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(8192)],"candidate.bin",{type:"application/octet-stream"}));
       $("#secure-ota-file").files=dt.files;$("#secure-ota-file").dispatchEvent(new Event("change"));
       $("#secure-ota-enter").click();await until(()=>operationDialog.open);$("#field-operation-accept").click();

@@ -1,6 +1,6 @@
 ## 17/12/2026 — SPEC 09 in corso: handoff di ripresa (NON pronto per flash)
 
-**Questo aggiornamento prevale sulle precedenti indicazioni di candidato pronto.** Branch `feature/webapp-display-refinement`; implementazione task 1 in `024b44f9dc74505c5204f0214e9f873a5861b184` e successivo incremento di test/diagnostica incluso in questo aggiornamento. CI precedente 7bf0e0b verificata success (run 50045905173); nuova CI da verificare. Specifica: `docs/specs/09-firmware-update-simplification.md`. Nessun merge, release, build firmata o collaudo fisico della SPEC 09.
+**Questo aggiornamento prevale sulle precedenti indicazioni di candidato pronto.** Branch `feature/webapp-display-refinement`; implementazione task 1 in `024b44f9dc74505c5204f0214e9f873a5861b184` e successivo incremento di test/diagnostica incluso in questo aggiornamento. CI precedente 7bf0e0b verificata success (run 50045905173); CI task 1 verificata: run 50048773220, native-tests e signed C3 integrated PASS; altri job saltati come previsto. Specifica: `docs/specs/09-firmware-update-simplification.md`. Nessun merge, release, build firmata o collaudo fisico della SPEC 09.
 
 ### Contesto e incrementi eseguiti
 
@@ -24,10 +24,14 @@ Il dispositivo aveva mantenuto HOLD dopo flash seriale e recupero storage; il pu
 
 Persistenza dell'intenzione di handback nella stessa scrittura del record trial_v1 con stato ACCEPTED_HAND_BACK (10), legato alla coppia precedente/candidata. Non armare ACCEPTED storico. Retry in HOLD dopo reboot solo con identità corrente/running esatta, native READY/VALID, expected assente, assenza lease/staging e guardie storage esistenti. Dopo rilascio interlock durevole consumare il marker prima di avvio MSC; al boot con RELEASED consumare prima di nuovo HOLD o esposizione storage. Nuova sessione o rilascio manuale invalidano l'intenzione; scrittura incerta blocca transizione. Se consumo incerto al boot, bloccare storage mantenendo la diagnostica. Vecchi record restano leggibili; firmware legacy non riconosce stato 10, nessun downgrade arbitrario. Test mock NVS su read/write/commit/readback, interlock HOLD/RELEASED e marker obsoleto; non equivalgono a interruzioni fisiche. Nessun flash.
 
+### Task 2 — OTA senza microSD (guard CLEAN): implementato, CI da verificare
+
+Corretto il blocco configurazione/recovery rete in IDLE senza SD (prima can_begin poteva essere true ma impossibile configurare STA). Distinte evidenze: audit fallito, controller deinizializzato, lavori osservati e assenza esposizione host; nessuna inferenza di FAT pulita da SD non leggibile. Stesso predicato di quiescenza per ammissione HOLD e stato can_begin; verifica prima di consumare handback precedente. Firmware accettato con SD assente mostra attesa memoria; non espone MSC, non richiede ejection fittizia. Test nativi e fixture browser aggiunti. Lavori offline noti e guard CONSULTING restano task successivo. Nessuna prova fisica.
+
 ### Lavori residui
 
-1. Verificare CI task 1 e revisione transizioni automatiche; test fisici nella matrice finale.
-2. Completare OTA con SD assente e con lavori offline pendenti, separando ammissione firmware da rilascio storage; nessun bypass di I/O attivo o espulsione host.
+1. Task 1 CI PASS; revisione transizioni e test fisici nella matrice finale.
+2. Verificare CI task 2. Prossimo task: OTA con lavori offline pendenti (guard CONSULTING e transazioni note), separando ammissione firmware da rilascio storage; nessun bypass di I/O attivo o espulsione host.
 3. Riconciliazione seriale: audit trust chain e migrazione record legacy; non fidarsi del solo SHA o di chiavi fornite dall'immagine. Nessun Secure Boot hardware abilitato; non programmare eFuse. Se autenticità indipendente non dimostrabile, percorso di recupero esplicito e sicuro.
 4. Verificare rollback e interruzioni alimentazione secondo matrice SPEC 09.
 5. Semplificare pagina Firmware e LCD: aggiornamento GitHub/BIN, progresso, riavvio, verifica, esito e diagnostica; rimuovere comandi manuali dal flusso ordinario.

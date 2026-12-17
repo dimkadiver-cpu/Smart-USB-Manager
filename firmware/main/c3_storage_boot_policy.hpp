@@ -54,6 +54,13 @@ constexpr bool may_finish_unmounted_checkpoint(const StorageBootFacts &f,bool du
 // Admission for OTA only, never for acquisition or filesystem access.
 // A failed read-only boot inspection may leave the SD unavailable but the
 // controller positively quiescent. No client input can supply these facts.
+// Missing/unreadable media is not evidence that its filesystem is clean.
+// Only a completed read-only inspection with controller deinitialized can
+// classify storage as unavailable for firmware-only operation.
+constexpr bool offline_media_unavailable(bool audit_verified,bool controller_quiescent,
+                                         bool work_pending,bool host_never_exposed,bool fault){
+    return !audit_verified&&controller_quiescent&&!work_pending&&host_never_exposed&&!fault;
+}
 struct OfflineOtaFacts {
     BootInterlock interlock=BootInterlock::INVALID;
     StorageGuard guard=StorageGuard::INVALID;
@@ -63,12 +70,28 @@ struct OfflineOtaFacts {
     bool owner_none=false,msc_absent=false,fat_unmounted=false,no_known_work=false;
     bool busy=false,fault=false,storage_allowed=false;
 };
-constexpr bool offline_ota_entry(const OfflineOtaFacts &f){
+constexpr bool offline_network_recovery(const OfflineOtaFacts &f){
+    // Protected network/admin recovery does not itself admit an image.
+    // No access to SD and no storage guard transition is authorized.
     return f.interlock==BootInterlock::RELEASED&&f.guard==StorageGuard::CLEAN&&
-        f.ota==BootDisposition::READY&&f.expected_absent&&f.terminal_trial&&f.stage_idle&&
+        f.ota==BootDisposition::READY&&f.expected_absent&&f.stage_idle&&
         f.storage_unavailable&&f.controller_quiescent&&f.host_never_exposed&&
         f.owner_none&&f.msc_absent&&f.fat_unmounted&&f.no_known_work&&
         !f.busy&&!f.fault&&!f.storage_allowed;
+}
+constexpr bool offline_ota_entry(const OfflineOtaFacts &f){
+    return offline_network_recovery(f)&&f.terminal_trial;
+}
+// A fresh or retained HOLD can be used without opening/mounting the SD.
+// The durable storage guard remains authoritative for acquisition only.
+constexpr bool offline_hold_resume(const MaintenanceFacts &f,BootInterlock interlock,
+                                   BootDisposition ota,bool expected_absent,
+                                   bool stage_idle,bool storage_allowed){
+    return interlock==BootInterlock::HOLD&&
+        (ota==BootDisposition::READY||ota==BootDisposition::BOOTSTRAP_REQUIRED)&&
+        expected_absent&&stage_idle&&!storage_allowed&&f.owner==Owner::NONE&&
+        !f.busy&&!f.fault&&!f.unfinished_work&&f.host_release_verified&&
+        f.msc_stopped&&f.fat_unmounted;
 }
 enum class RecoveryWork { UNKNOWN, NO_PENDING, READY, DONE, CLEANUP, AMBIGUOUS };
 enum class RecoveryAction { BLOCK, VERIFY_NO_WORK, RECONCILE };

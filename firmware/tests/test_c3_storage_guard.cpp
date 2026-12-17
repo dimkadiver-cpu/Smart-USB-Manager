@@ -76,22 +76,52 @@ static void offline_ota_matrix(){
     f.expected_absent=f.terminal_trial=f.stage_idle=true;
     f.storage_unavailable=f.controller_quiescent=f.host_never_exposed=true;
     f.owner_none=f.msc_absent=f.fat_unmounted=f.no_known_work=true;
-    assert(offline_ota_entry(f));
+    assert(offline_ota_entry(f)&&offline_network_recovery(f));
+    // Network commissioning without SD must not depend on trial identity,
+    // but that identity remains mandatory for actual OTA admission.
+    auto identity_unknown=f;identity_unknown.terminal_trial=false;
+    assert(offline_network_recovery(identity_unknown)&&!offline_ota_entry(identity_unknown));
     for(auto member:{&OfflineOtaFacts::expected_absent,&OfflineOtaFacts::terminal_trial,
                      &OfflineOtaFacts::stage_idle,&OfflineOtaFacts::storage_unavailable,
                      &OfflineOtaFacts::controller_quiescent,&OfflineOtaFacts::host_never_exposed,
                      &OfflineOtaFacts::owner_none,&OfflineOtaFacts::msc_absent,
                      &OfflineOtaFacts::fat_unmounted,&OfflineOtaFacts::no_known_work}){
         auto bad=f;bad.*member=false;assert(!offline_ota_entry(bad));
+        if(member!=&OfflineOtaFacts::terminal_trial)assert(!offline_network_recovery(bad));
     }
     for(auto member:{&OfflineOtaFacts::busy,&OfflineOtaFacts::fault,&OfflineOtaFacts::storage_allowed}){
-        auto bad=f;bad.*member=true;assert(!offline_ota_entry(bad));
+        auto bad=f;bad.*member=true;assert(!offline_ota_entry(bad)&&!offline_network_recovery(bad));
     }
     for(auto guard:{StorageGuard::ABSENT,StorageGuard::INVALID,StorageGuard::CONSULTING}){
-        auto bad=f;bad.guard=guard;assert(!offline_ota_entry(bad));
+        auto bad=f;bad.guard=guard;assert(!offline_ota_entry(bad)&&!offline_network_recovery(bad));
     }
     auto bad=f;bad.interlock=BootInterlock::HOLD;assert(!offline_ota_entry(bad));
     bad=f;bad.ota=BootDisposition::PENDING_UPDATE;assert(!offline_ota_entry(bad));
+    // No card: failed audit with positive host deinit and no observed work
+    // admits only firmware/network, never storage. No deinit = fail closed.
+    for(unsigned bits=0;bits<32;++bits)
+        assert(offline_media_unavailable(bits&1,bits&2,bits&4,bits&8,bits&16)==(bits==10));
+    // After OTA or a power cut, HOLD needs no SD audit or mount to resume.
+    MaintenanceFacts held;held.host_release_verified=held.msc_stopped=held.fat_unmounted=true;
+    assert(offline_hold_resume(held,BootInterlock::HOLD,BootDisposition::READY,true,true,false));
+    assert(offline_hold_resume(held,BootInterlock::HOLD,BootDisposition::BOOTSTRAP_REQUIRED,true,true,false));
+    for(auto member:{&MaintenanceFacts::host_release_verified,&MaintenanceFacts::msc_stopped,&MaintenanceFacts::fat_unmounted}){
+        auto x=held;x.*member=false;
+        assert(!offline_hold_resume(x,BootInterlock::HOLD,BootDisposition::READY,true,true,false));
+    }
+    for(auto member:{&MaintenanceFacts::busy,&MaintenanceFacts::fault,&MaintenanceFacts::unfinished_work}){
+        auto x=held;x.*member=true;
+        assert(!offline_hold_resume(x,BootInterlock::HOLD,BootDisposition::READY,true,true,false));
+    }
+    for(auto owner:{Owner::USB_HOST,Owner::FIRMWARE}){
+        auto x=held;x.owner=owner;
+        assert(!offline_hold_resume(x,BootInterlock::HOLD,BootDisposition::READY,true,true,false));
+    }
+    assert(!offline_hold_resume(held,BootInterlock::RELEASED,BootDisposition::READY,true,true,false));
+    assert(!offline_hold_resume(held,BootInterlock::HOLD,BootDisposition::PENDING_UPDATE,true,true,false));
+    assert(!offline_hold_resume(held,BootInterlock::HOLD,BootDisposition::READY,false,true,false));
+    assert(!offline_hold_resume(held,BootInterlock::HOLD,BootDisposition::READY,true,false,false));
+    assert(!offline_hold_resume(held,BootInterlock::HOLD,BootDisposition::READY,true,true,true));
 }
 int main(){
     offline_ota_matrix();

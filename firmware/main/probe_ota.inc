@@ -70,12 +70,12 @@ static bool c3_trial_terminal_slot(){
     smartusb::ExpectedImage actual;
     return load==smartusb::c3::TrialLoad::VALID&&c3_cached_running_identity(actual)&&smartusb::c3::trial_terminal_image(load,r,actual);
 }
-static bool c3_can_enter_offline_ota(){
+static smartusb::c3::OfflineOtaFacts c3_offline_ota_facts(){
     using namespace smartusb;
     using namespace smartusb::c3;
     OfflineOtaFacts f;
     f.interlock=InterlockNvs::read();f.guard=StorageGuardNvs::read();
-    f.ota=probe_ota_boot.disposition;
+    f.ota=smartusb::ota_boot_snapshot().disposition;
     ExpectedImage expected;
     f.expected_absent=probe_ota_boot.record_state==ExpectedState::ABSENT&&
         ExpectedImageNvs::read(expected)==ExpectedState::ABSENT;
@@ -87,10 +87,23 @@ static bool c3_can_enter_offline_ota(){
     f.host_never_exposed=!runtime_host_exposed;
     f.owner_none=ownership.owner()==Owner::NONE;
     f.msc_absent=storage==nullptr;f.fat_unmounted=fat_card==nullptr;
-    f.no_known_work=c3_offline_ota_unavailable;
+    // No observed pending work is not a claim that an unreadable card is clean.
+    f.no_known_work=!c3_offline_work_pending;
     f.busy=ownership.busy();f.fault=ownership.failed();
     f.storage_allowed=runtime_storage_allowed;
-    return offline_ota_entry(f);
+    return f;
+}
+static bool c3_can_enter_offline_ota(){
+    return smartusb::c3::offline_ota_entry(c3_offline_ota_facts());
+}
+static bool c3_can_resume_ota_hold(){
+    using namespace smartusb;
+    ExpectedImage expected;
+    return probe_ota_maintenance.state()==MaintenanceState::HOLD&&
+        probe_ota_maintenance.generation()==0&&
+        c3::offline_hold_resume(probe_ota_facts(),InterlockNvs::read(),
+            ota_boot_snapshot().disposition,ExpectedImageNvs::read(expected)==ExpectedState::ABSENT,
+            !probe_ota_token[0]&&!probe_ota_stage.verified(),runtime_storage_allowed);
 }
 static bool c3_trial_exact_running(const smartusb::ExpectedImage &expected){
     smartusb::VerifiedOtaImage image;
@@ -373,6 +386,10 @@ static bool probe_ota_network_allowed(){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     // Network/admin access may recover a separate blocked storage domain.
     // OTA entry/release remain independently gated by runtime/owner/HOLD.
+    // Clean boot without a usable SD must still permit protected STA setup,
+    // confirmation/cancellation and AP recovery. Otherwise OTA can be
+    // advertised yet unreachable when no saved STA connection exists.
+    if(smartusb::c3::offline_network_recovery(c3_offline_ota_facts()))return true;
     if(probe_ota_maintenance.state()==M::IDLE&&c3_split_storage_pending())
         return probe_ota_boot.disposition==D::READY&&!runtime_host_exposed&&!storage&&!fat_card&&ownership.owner()==Owner::NONE;
 #endif
@@ -437,7 +454,10 @@ static esp_err_t probe_ota_status(httpd_req_t *req){
     const bool offline_begin=sta&&!lease&&c3_can_enter_offline_ota();
     begin=begin||offline_begin;
     const bool terminal=d!=D::REBOOT_SELECTED&&c3_trial_terminal_slot();
-    if(d!=D::REBOOT_SELECTED)begin=begin&&terminal;
+    if(d!=D::REBOOT_SELECTED){
+        begin=begin&&terminal;
+        if(state==M::HOLD)begin=begin&&c3_can_resume_ota_hold();
+    }
     // Preparation is NOT staging permission. Explicit PC safe eject and the
     // consultation route still verify revision and ownership, without SD qualification.
     const bool prepare=sta&&!lease&&d==D::READY&&state==M::IDLE&&terminal&&
@@ -529,6 +549,12 @@ static esp_err_t probe_ota_enter(httpd_req_t *req){
 #ifdef CONFIG_SMART_USB_C3_INTEGRATED
     if(d!=D::REBOOT_SELECTED&&!c3_trial_terminal_slot())
         return probe_reject(req,"409 Conflict","OTA_TRIAL_OPEN_OR_INVALID");
+    // Validate the no-media/retained HOLD route before consuming a prior
+    // handback intent. The ordinary PC route retains its original checks.
+    if((d==D::READY||d==D::BOOTSTRAP_REQUIRED)&&state==M::HOLD&&!c3_can_resume_ota_hold())
+        return probe_reject(req,"409 Conflict","HOLD unavailable; storage or OTA not quiescent");
+    if(state==M::IDLE&&!runtime_storage_allowed&&!c3_can_enter_offline_ota())
+        return probe_reject(req,"409 Conflict","Offline firmware admission unavailable");
     // Authenticated new session supersedes any previous one-shot handback.
     // Fail closed on an uncertain NVS write; never enter a new HOLD with it.
     if(d!=D::REBOOT_SELECTED&&!smartusb::c3::TrialNvs::consume_handback())
