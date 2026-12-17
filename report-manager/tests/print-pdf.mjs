@@ -21,6 +21,11 @@ try{
   const txt=run("pdftotext",["-layout",pdf,"-"]);
   for(let i=1;i<=n;i++){const id="SYN"+String(i).padStart(4,"0");if(txt.split(id).length!==2)throw Error("Missing/duplicate PDF ID "+id);}
   for(let i=1;i<=count;i++)if(!txt.includes("Pagina "+i+" di "+count))throw Error("Missing page number "+i);
+  const pageTexts=txt.split("\f").filter(t=>t.trim());
+  if(pageTexts.length!==count)throw Error("Unexpected PDF text page count");
+  for(const label of ["LAB TEST","SEDE TEST","Hach TL2310","ASSET TEST"]){
+    if(!pageTexts[0].includes(label)||txt.split(label).length!==2||pageTexts.slice(1).some(t=>t.includes(label)))throw Error("Identification must appear only on first page: "+label);
+  }
   if(!txt.includes("TORBIDITÀ NTU")||!txt.includes("ASSET TEST")||txt.split("OPERATORE TEST").length!==2||!txt.includes("01/01/2026"))throw Error("Missing PDF header");
   const bbox=run("pdftotext",["-bbox",pdf,"-"]);
   const left=[...bbox.matchAll(/<word xMin="([\d.]+)"/g)].map(m=>Number(m[1]));
