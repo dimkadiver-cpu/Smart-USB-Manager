@@ -250,6 +250,32 @@ static void c3_ota_technical_tick(bool (*local_check)()){
     const bool confirmed=probe_ota_boot.disposition==D::CONFIRMED&&
         probe_ota_boot.record_state==smartusb::ExpectedState::VALID&&
         probe_ota_boot.expected.kind==smartusb::ExpectedKind::UPDATE;
+    // SPEC09: finish a technically confirmed update even after reboot between
+    // ACK and acceptance. Require the independently persisted OTA identity;
+    // a legacy or serial mismatch cannot enter this path.
+    if(!pending&&!confirmed&&probe_ota_boot.disposition==D::READY&&
+       probe_ota_boot.record_state==smartusb::ExpectedState::ABSENT&&
+       probe_ota_boot.observed.running_state==smartusb::NativeOtaState::VALID&&
+       probe_ota_boot.observed.running==probe_ota_boot.observed.selected&&
+       probe_ota_maintenance.state()==M::HOLD){
+        using namespace smartusb;
+        using namespace smartusb::c3;
+        TrialRecord trial;ExpectedImage current,actual;
+        if(TrialNvs::read(trial)==TrialLoad::VALID&&
+           (trial.state==TrialState::OPEN||trial.compatible())&&
+           CurrentImageNvs::read(current)==ExpectedState::VALID&&
+           current==trial.candidate&&c3_cached_running_identity(actual)&&actual==current&&
+           local_check&&local_check()){
+            const auto f=probe_ota_facts();
+            if(InterlockNvs::read()==BootInterlock::HOLD&&f.owner==Owner::NONE&&
+               !f.busy&&!f.fault&&!f.unfinished_work&&f.host_release_verified&&
+               f.msc_stopped&&f.fat_unmounted&&!probe_ota_token[0]){
+                trial.state=TrialState::ACCEPTED;
+                c3_technical_result=TrialNvs::save(trial)?"AUTO_ACCEPTED":"AUTO_ACCEPT_FAILED";
+            }
+        }
+        return;
+    }
     if((!pending&&!confirmed)||c3_technical_attempted)return;
     const auto facts=probe_ota_facts();
     smartusb::c3::next::TechnicalFacts t;
