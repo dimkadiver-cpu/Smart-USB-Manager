@@ -60,6 +60,10 @@ CI task 6 50060189757 e 50060189804 PASS. LCD aggiornato alle fasi automatiche: 
 
 CI LCD 50062104109 PASS. Aggiunta sequenza integrata con adapter NVS effettivi su mock: PREPARED, expected_v1, selezione/pending/VALID o rollback simulati, commit/readback incerti, erase matching, handback e ammissione storage. Nessuna autorizzazione da HOLD o record storico. CI nuova pendente; non è prova di atomicità flash reale né test fisico.
 
+### Task 9 — CI completa avviata tramite push
+
+Task 8 CI 50063528178: native-tests e signed C3 integrated PASS. Il pulsante Run workflow non è disponibile nella UI del repository; workflow_dispatch sul branch di sviluppo non è sufficiente. Ripristinata temporaneamente la matrice completa anche per push su feature/webapp-display-refinement: native, ESP32-S3, quattro profili signed OTA, SMB e monitor probe. Nessuna modifica firmware; risultati da verificare. Dopo la validazione decidere se ripristinare CI incrementale. Nessun flash, merge o release.
+
 ### Lavori residui
 
 1. Task 1 CI PASS; revisione transizioni e test fisici nella matrice finale.

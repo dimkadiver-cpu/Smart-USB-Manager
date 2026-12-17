@@ -13,7 +13,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash firmware/tests/run.sh
   esp32s3:
-    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/feature/webapp-display-refinement'
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
     timeout-minutes: 30
@@ -117,7 +116,6 @@ jobs:
           test "$(cat commit.txt)" = "$GITHUB_SHA"
           sha256sum -c SHA256SUMS
   smb-compile-only:
-    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/feature/webapp-display-refinement'
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
     timeout-minutes: 30
@@ -164,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/feature/webapp-display-refinement') && '["isolated","integrated","c3-foundation","c3-integrated"]' || '["c3-integrated"]') }}
+        profile: [isolated, integrated, c3-foundation, c3-integrated]
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
     timeout-minutes: 30
@@ -345,7 +343,6 @@ jobs:
           git diff --exit-code -- dependencies.lock
 
   ota-monitor-probe-compile-only:
-    if: github.event_name == 'workflow_dispatch' || github.ref != 'refs/heads/feature/webapp-display-refinement'
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.4@sha256:b9f2d6ea1c19e0c9f7959bdb74a9e3c775642f9d0f3b841937c5fa3363db892b
     timeout-minutes: 15
