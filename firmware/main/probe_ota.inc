@@ -261,6 +261,40 @@ static void c3_ota_technical_tick(bool (*local_check)()){
         using namespace smartusb;
         using namespace smartusb::c3;
         TrialRecord trial;ExpectedImage current,actual;
+        // Storage admission is separate from firmware acceptance. Retry on
+        // subsequent ticks, but throttle the offline FAT audit.
+        static uint64_t next_release_check=0;
+        if(TrialNvs::read(trial)==TrialLoad::VALID&&trial.state==TrialState::ACCEPTED&&
+           CurrentImageNvs::read(current)==ExpectedState::VALID&&
+           current==trial.terminal_image()&&c3_cached_running_identity(actual)&&actual==current&&
+           local_check&&local_check()&&probe_now()>=next_release_check){
+            next_release_check=probe_now()+30000;
+            const auto f=probe_ota_facts();
+            ExpectedImage expected;
+            if(InterlockNvs::read()==BootInterlock::HOLD&&
+               ExpectedImageNvs::read(expected)==ExpectedState::ABSENT&&
+               !probe_ota_token[0]&&!probe_ota_stage.verified()&&
+               f.owner==Owner::NONE&&!f.busy&&!f.fault&&!f.unfinished_work&&
+               f.host_release_verified&&f.msc_stopped&&f.fat_unmounted&&
+               storage_boot_allowed(StorageGuardNvs::read())&&c3_trial_release_verified()){
+                smartusb::c3::fat32::ProbeResult probe{};
+                if(c3_inspect_offline(false,probe)&&!probe.work_pending){
+                    const bool durable=InterlockNvs::release_from_hold();
+                    if(!durable||!probe_ota_maintenance.release(f,true,durable)){
+                        probe_ota_maintenance.fault();ownership.fault();
+                        c3_technical_result="AUTO_RELEASE_FAILED";
+                    }else if(!runtime_start_released_storage()){
+                        probe_ota_maintenance.fault();
+                        c3_technical_result="AUTO_STORAGE_START_FAILED";
+                    }else{
+                        c3_technical_result="AUTO_RELEASED";
+                        c3_monitor_note_release();
+                    }
+                    probe_ota_boot=smartusb::ota_boot_snapshot();
+                }else c3_technical_result="WAITING_STORAGE";
+            }
+            return;
+        }
         if(TrialNvs::read(trial)==TrialLoad::VALID&&
            (trial.state==TrialState::OPEN||trial.compatible())&&
            CurrentImageNvs::read(current)==ExpectedState::VALID&&
